@@ -15,18 +15,52 @@ Native production builds point at this origin
 store reviewers would hit a broken sign-in/API. Offline catalogue
 browsing would still work, but do not submit until fixed:
 
-1. Redeploy the Expo Router web/API app to the production host
-   (EAS Hosting `eas deploy` or your previous hosting setup — see the
-   Deployment section of README.md).
-2. Set server envs on the host: `DATABASE_URL`, `NEON_AUTH_BASE_URL`,
-   `NEON_AUTH_JWKS_URL`, `EXPO_PUBLIC_NEON_AUTH_URL`, `TMDB_API_KEY`,
-   `OPENROUTER_API_KEY`, `ADMIN_USER_IDS`. Confirm `GET /api/health`
-   returns 200.
-3. In Neon Auth, add trusted origin `https://cineyar.altctrlai.com`
+**Recommended host: Vercel** (repo is already configured — verified
+locally that the Expo Vercel adapter serves the site and API routes):
+
+1. Log in / link the project (one time):
+   ```bash
+   npx vercel login
+   npx vercel link        # creates/links the Vercel project; Node 22+ via package.json engines
+   ```
+   The repo already contains `api/index.ts` (expo-server Vercel
+   adapter) and `vercel.json` (build `npx expo export -p web`, output
+   `dist/client`, function bundles `dist/server/**`, 60 s timeout).
+2. Add Production environment variables in the Vercel dashboard
+   (Settings → Environment Variables) — values are in `.env.local`:
+   `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`,
+   `NEON_AUTH_JWKS_URL`, `EXPO_PUBLIC_NEON_AUTH_URL`,
+   `EXPO_PUBLIC_APP_ORIGIN=https://cineyar.altctrlai.com`,
+   `EXPO_PUBLIC_API_URL=https://cineyar.altctrlai.com`,
+   `OPENROUTER_SITE_URL=https://cineyar.altctrlai.com`,
+   `TMDB_API_KEY`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`,
+   `OPENROUTER_EMBED_MODEL`, `OPENROUTER_RERANK_MODEL`,
+   `ADMIN_USER_IDS`, plus optional `NEON_AI_GATEWAY_*`,
+   `EXPO_PUBLIC_SENTRY_DSN`.
+   (Inspect locally: `sed -E 's/=.*/=***/' .env.local`)
+3. Deploy:
+   ```bash
+   npx vercel deploy --prod
+   ```
+4. Attach the custom domain **cineyar.altctrlai.com** in Vercel
+   (Settings → Domains) and point DNS at your registrar for
+   `altctrlai.com` to it (Vercel shows the exact CNAME/A records;
+   TLS is automatic). Remove the domain from the old host first if
+   it is still attached there.
+5. Confirm `GET https://cineyar.altctrlai.com/api/health` returns 200.
+6. In Neon Auth, add trusted origin `https://cineyar.altctrlai.com`
    (`neon neon-auth domain add https://cineyar.altctrlai.com`) and make
    sure verification/reset emails link to this origin.
-4. Confirm the privacy policy URL used in the listing is live:
+7. Confirm the privacy policy URL used in the listing is live:
    https://cineyar.altctrlai.com/legal/privacy
+
+Notes: the Expo Vercel adapter is marked experimental in Expo's docs
+(it is the documented third-party path; verified working here for SSR
++ API routes). Vercel function timeout is set to 60 s — the AI ticket
+routes are the heaviest; raise/confirm on your plan if they time out.
+The daily scripts (`cleanup`, `send-release-reminders`) are plain Node
+scripts — run them from GitHub Actions/cron with `DATABASE_URL` as a
+secret; release reminders also materialize in-app on open.
 
 ## 1. ✅ EAS project linked
 

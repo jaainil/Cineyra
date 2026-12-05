@@ -94,5 +94,8 @@
     "store:assets": "python3 scripts/generate-store-assets.py",
     "store:mockups": "node scripts/render-device-mockups.mjs"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  }
 }

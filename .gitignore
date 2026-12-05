@@ -51,3 +51,6 @@ example
 store-assets/raw-captures/
 store-assets/play/mockups-flat/
 store-assets/apple/iphone/mockups-flat/
+
+# Vercel
+.vercel
