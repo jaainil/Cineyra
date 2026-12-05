@@ -8,11 +8,13 @@ import type { RecommendationMovie } from '@/types/movie';
 export function RecommendationFeedbackSheet({
   movie,
   busy,
+  error,
   onClose,
   onSelect,
 }: {
   movie: RecommendationMovie | null;
   busy?: boolean;
+  error?: string;
   onClose: () => void;
   onSelect: (action: FeedbackAction) => void;
 }) {
@@ -29,6 +31,9 @@ export function RecommendationFeedbackSheet({
           <Text style={styles.hint}>
             Your feedback changes the next lineup. It never changes your ratings or reviews.
           </Text>
+          {error ? (
+            <Text accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text>
+          ) : null}
           {FEEDBACK_LABELS.map((option) => {
             const icon =
               option.action === 'more_like_this' ? 'sparkles-outline'
@@ -142,5 +147,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   disabled: { opacity: 0.55 },
+  errorText: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
   pressed: { opacity: 0.8 },
 });

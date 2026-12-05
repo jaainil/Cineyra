@@ -1,7 +1,14 @@
 /** Shared request validation for values written to the database. */
 
-export function readMediaType(value: unknown): 'movie' | 'tv' {
-  return value === 'tv' ? 'tv' : 'movie';
+/**
+ * Strict media-type parsing: omitted values default to 'movie' (back-compat
+ * for clients that never send it), but any other unrecognized value is null
+ * so routes can 400 instead of silently filing a TV entry under 'movie'.
+ */
+export function readMediaType(value: unknown): 'movie' | 'tv' | null {
+  if (value === undefined || value === null || value === '' || value === 'movie') return 'movie';
+  if (value === 'tv') return 'tv';
+  return null;
 }
 
 export function readTitle(value: unknown, max = 300): string | null {
@@ -49,4 +56,20 @@ export function readPositiveInt(value: unknown, max = 2_147_483_647): number | n
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > max) return null;
   return parsed;
+}
+
+/**
+ * Strict integer query-param parsing: `2.5`/`abc` yield null instead of being
+ * forwarded to SQL LIMIT (Postgres 500) or TMDB (with_genres=NaN). Callers
+ * decide whether null means "use the default" or "400".
+ */
+export function parseBoundedInt(
+  value: string | number | null | undefined,
+  min: number,
+  max: number,
+): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || !Number.isFinite(parsed)) return null;
+  return Math.min(max, Math.max(min, parsed));
 }

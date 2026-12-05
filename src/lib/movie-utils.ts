@@ -3,7 +3,7 @@ import type { LibraryEntry, MovieSummary } from '@/types/movie';
 export function entryToMovie(entry: LibraryEntry): MovieSummary {
   return {
     id: entry.movieId,
-    mediaType: 'movie',
+    mediaType: entry.mediaType,
     title: entry.title,
     overview: '',
     posterPath: entry.posterPath,

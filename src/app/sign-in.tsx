@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -45,7 +45,9 @@ function finishAuth() {
 export default function SignInScreen() {
   const { user, isLoading, signIn, signUp, signOut, resendVerification, verifyEmailCode } = useAuth();
   const params = useLocalSearchParams<{ mode?: string }>();
-  const [mode, setMode] = useState<Mode>(params.mode === 'signin' ? 'signin' : 'signup');
+  const [mode, setMode] = useState<Mode>(params.mode === 'signup' ? 'signup' : 'signin');
+  const identifierRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [name, setName] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -302,6 +304,7 @@ export default function SignInScreen() {
                     autoCapitalize="words"
                     autoComplete="name"
                     returnKeyType="next"
+                    onSubmitEditing={() => identifierRef.current?.focus()}
                   />
                 )}
 
@@ -316,6 +319,8 @@ export default function SignInScreen() {
                   autoComplete={isSignup ? 'email' : 'username'}
                   keyboardType="email-address"
                   returnKeyType="next"
+                  inputRef={identifierRef}
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                 />
 
                 <Field
@@ -328,6 +333,7 @@ export default function SignInScreen() {
                   autoComplete={isSignup ? 'new-password' : 'current-password'}
                   secureTextEntry={!showPassword}
                   returnKeyType="go"
+                  inputRef={passwordRef}
                   onSubmitEditing={() => void submit()}
                   right={
                     <Pressable hitSlop={10} onPress={() => setShowPassword((v) => !v)}>
@@ -372,22 +378,27 @@ export default function SignInScreen() {
                         />
                         <Pressable
                           accessibilityRole="button"
-                          disabled={verifying || code.length < 4}
+                          disabled={verifying || code.length < 4 || !pendingEmail}
                           onPress={() => void verify()}
                           style={({ pressed }) => [
                             styles.codeButton,
                             pressed && styles.pressed,
-                            (verifying || code.length < 4) && styles.codeButtonDisabled,
+                            (verifying || code.length < 4 || !pendingEmail) && styles.codeButtonDisabled,
                           ]}>
                           <Text style={styles.codeButtonText}>
                             {verifying ? 'Checking…' : 'Verify'}
                           </Text>
                         </Pressable>
                       </View>
+                      {!pendingEmail ? (
+                        <Text style={styles.verifyHint}>
+                          Enter the email address on your account above to use the code or resend the link.
+                        </Text>
+                      ) : null}
                       <View style={styles.verifyActions}>
                         <Pressable
                           accessibilityRole="button"
-                          disabled={resending}
+                          disabled={resending || !pendingEmail}
                           onPress={() => void resend()}
                           style={({ pressed }) => [styles.verifyAction, pressed && styles.pressed]}>
                           <Text style={styles.verifyActionText}>
@@ -417,7 +428,7 @@ export default function SignInScreen() {
                 ) : null}
 
                 {error ? (
-                  <View style={styles.errorBox}>
+                  <View accessibilityLiveRegion="polite" style={styles.errorBox}>
                     <Ionicons name="alert-circle" size={16} color={colors.danger} />
                     <Text style={styles.errorText}>{error}</Text>
                   </View>
@@ -481,11 +492,13 @@ function Field({
   label,
   icon,
   right,
+  inputRef,
   ...inputProps
 }: TextInputProps & {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   right?: React.ReactNode;
+  inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
 }) {
   const [focused, setFocused] = useState(false);
 
@@ -498,6 +511,7 @@ function Field({
           placeholderTextColor={colors.textFaint}
           selectionColor={colors.gold}
           {...inputProps}
+          ref={inputRef}
           onFocus={(event) => {
             setFocused(true);
             inputProps.onFocus?.(event);
@@ -518,6 +532,9 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.ink,
+    // Backdrop posters intentionally bleed off-edge; clip them so web
+    // doesn't gain a horizontal scrollbar (scrollWidth > viewport).
+    overflow: 'hidden',
   },
   flex: { flex: 1 },
   safe: { flex: 1 },
@@ -740,6 +757,12 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontFamily: fonts.body,
     fontSize: 11.5,
+    lineHeight: 16,
+  },
+  verifyHint: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 11,
     lineHeight: 16,
   },
   verifyActions: {

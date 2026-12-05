@@ -1,4 +1,5 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
 import { respondToTag } from '@/server/community';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { invalidateRecommendations } from '@/server/recommendations';
@@ -15,7 +16,9 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  const body = await request.json().catch(() => null);
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
   const reviewId = Number((body as Record<string, unknown> | null)?.reviewId);
   const action = (body as Record<string, unknown> | null)?.action;
   if (!Number.isSafeInteger(reviewId) || reviewId < 1 ||

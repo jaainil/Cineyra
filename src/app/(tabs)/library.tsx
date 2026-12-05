@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -18,7 +18,9 @@ import { LibraryCard } from '@/components/ui/library-card';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
+import type { LibraryEntry } from '@/types/movie';
 import { useLibrary } from '@/lib/library-context';
+import { useTabScrollToTop } from '@/lib/tab-scroll';
 
 type Segment = 'watchlist' | 'watched' | 'favorites';
 type KindFilter = 'all' | 'movie' | 'tv';
@@ -39,12 +41,14 @@ export default function LibraryScreen() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { entries, refresh, isLoading } = useLibrary();
+  const { entries, refresh, isLoading, loadError } = useLibrary();
   const { segment: segmentParam } = useLocalSearchParams<{ segment?: string }>();
   const requestedSegment = Array.isArray(segmentParam) ? segmentParam[0] : segmentParam;
   const segment: Segment = SEGMENTS.some((item) => item.key === requestedSegment)
     ? (requestedSegment as Segment)
     : 'watchlist';
+  const listRef = useRef<React.ComponentRef<typeof FlatList<LibraryEntry>>>(null);
+  useTabScrollToTop('library', listRef);
   const [refreshing, setRefreshing] = useState(false);
   const [kind, setKind] = useState<KindFilter>('all');
 
@@ -102,6 +106,7 @@ export default function LibraryScreen() {
   return (
     <View style={styles.root}>
       <FlatList
+        ref={listRef}
         key={`library-${columns}`}
         data={list}
         numColumns={columns}
@@ -202,6 +207,15 @@ export default function LibraryScreen() {
               </Text>
             ) : isLoading && !all.length ? (
               <PosterGridSkeleton cardWidth={cardWidth} gap={gap} count={columns * 2} />
+            ) : loadError && !all.length ? (
+              <EmptyState
+                compact
+                icon="cloud-offline-outline"
+                title="Couldn’t sync your library"
+                body={loadError}
+                actionLabel="Retry"
+                onAction={() => void refresh()}
+              />
             ) : (
               <EmptyState
                 compact

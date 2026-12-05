@@ -49,9 +49,9 @@ export default function ForgotPasswordScreen() {
         returnKeyType="go"
         onSubmitEditing={() => void submit()}
       />
-      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
       <AuthButton label="Send reset code" busy={busy} onPress={() => void submit()} />
-      <AuthLink label="Back to sign in" onPress={() => router.back()} />
+      <AuthLink label="Back to sign in" onPress={() => (router.canGoBack() ? router.back() : router.replace('/sign-in?mode=signin'))} />
     </AuthPage>
   );
 }

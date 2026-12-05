@@ -1,5 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { apiError } from '@/server/log';
 import { backfillWatchTime } from '@/server/watch-time';
 
 export async function POST(request: Request) {
@@ -14,6 +15,10 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  const result = await backfillWatchTime(userId);
-  return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
+  try {
+    const result = await backfillWatchTime(userId);
+    return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    return apiError(request, 'account.backfill', error);
+  }
 }

@@ -130,8 +130,7 @@ export default function CalendarScreen() {
 
   async function onRefresh() {
     setRefreshing(true);
-    query.refresh();
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await query.refreshAndWait();
     setRefreshing(false);
   }
 
@@ -173,7 +172,8 @@ export default function CalendarScreen() {
             <View style={styles.monthTextWrap}>
               <Text style={styles.monthLabel}>{monthLabel}</Text>
               <Text style={styles.monthSub}>
-                {items.length} notable {items.length === 1 ? 'release' : 'releases'}
+                {(timing === 'announced' ? announced.length : items.length)} notable{' '}
+                {(timing === 'announced' ? announced.length : items.length) === 1 ? 'release' : 'releases'}
               </Text>
             </View>
             <Pressable
@@ -183,7 +183,7 @@ export default function CalendarScreen() {
             </Pressable>
           </View>
 
-          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
             <Chip label="All releases" active={filter === 'all'} onPress={() => setFilter('all')} />
             <Chip label="Movies" active={filter === 'movie'} onPress={() => setFilter('movie')} />
             <Chip label="TV seasons" active={filter === 'tv'} onPress={() => setFilter('tv')} />

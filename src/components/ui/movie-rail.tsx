@@ -83,6 +83,7 @@ export function MovieRail({
         renderItem={({ item, index }) => (
           <PosterCard
             movie={item}
+            mediaType={mediaType}
             width={cardWidth}
             rank={ranked ? rankOffset + index + 1 : undefined}
             entry={getEntryFor(mediaType, item.id)}

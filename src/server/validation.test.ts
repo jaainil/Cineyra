@@ -34,7 +34,8 @@ describe('request validation', () => {
 
   it('normalises media types and titles', () => {
     expect(readMediaType('tv')).toBe('tv');
-    expect(readMediaType('show')).toBe('movie');
+    expect(readMediaType(undefined)).toBe('movie');
+    expect(readMediaType('show')).toBeNull();
     expect(readTitle('  Dune  ')).toBe('Dune');
     expect(readTitle('   ')).toBeNull();
     expect(readTitle('x'.repeat(400))).toHaveLength(300);

@@ -1,10 +1,15 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { getSettings, saveSettings, type UserSettings } from '@/server/settings';
 
 export async function GET(request: Request) {
   const userId = await getUserId(request);
   if (!userId) return unauthorized();
+  const limited = await enforceRateLimit(request, {
+    name: 'settings-read', limit: 120, windowSeconds: 60, userId,
+  });
+  if (limited) return limited;
   const settings = await getSettings(userId);
   return Response.json({ settings }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
@@ -21,7 +26,9 @@ export async function PATCH(request: Request) {
   });
   if (limited) return limited;
 
-  const body = await request.json().catch(() => null);
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
   if (!body || typeof body !== 'object') {
     return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
   }

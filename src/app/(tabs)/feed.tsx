@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,13 +18,21 @@ import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { useTabScrollToTop } from '@/lib/tab-scroll';
 import type { Review } from '@/types/movie';
 
 export default function FeedScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const feed = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=30');
+  const listRef = useRef<React.ComponentRef<typeof FlatList<Review>>>(null);
+  useTabScrollToTop('feed', listRef);
   const [refreshing, setRefreshing] = useState(false);
+  const [extraReviews, setExtraReviews] = useState<Review[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState('');
+  const [reachedEnd, setReachedEnd] = useState(false);
+  const baseFirstId = useRef<number | null>(null);
   const [unread, setUnread] = useState(0);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
 
@@ -44,16 +52,53 @@ export default function FeedScreen() {
 
   async function onRefresh() {
     setRefreshing(true);
-    feed.refresh();
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await feed.refreshAndWait();
     setRefreshing(false);
   }
 
-  const reviews = (feed.data?.reviews ?? []).filter((review) => !hidden.has(review.id));
+  const baseReviews = useMemo(() => feed.data?.reviews ?? [], [feed.data]);
+  const firstId = baseReviews[0]?.id ?? null;
+  useEffect(() => {
+    if (baseFirstId.current === null) {
+      baseFirstId.current = firstId;
+      return;
+    }
+    if (baseFirstId.current !== firstId) {
+      baseFirstId.current = firstId;
+      setExtraReviews([]);
+      setReachedEnd(false);
+      setMoreError('');
+    }
+  }, [firstId]);
+
+  const reviews = [...baseReviews, ...extraReviews].filter((review) => !hidden.has(review.id));
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || reachedEnd || !feed.data) return;
+    setLoadingMore(true);
+    setMoreError('');
+    try {
+      const offset = baseReviews.length + extraReviews.length;
+      const page = await api<{ reviews: Review[] }>(
+        `/api/reviews?feed=1&limit=30&offset=${offset}`,
+      );
+      const incoming = page.reviews ?? [];
+      if (incoming.length < 30) setReachedEnd(true);
+      setExtraReviews((previous) => {
+        const seen = new Set([...baseReviews, ...previous].map((review) => review.id));
+        return [...previous, ...incoming.filter((review) => !seen.has(review.id))];
+      });
+    } catch (error) {
+      setMoreError(error instanceof Error ? error.message : 'Could not load more reviews.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, reachedEnd, feed.data, baseReviews, extraReviews]);
 
   return (
     <View style={styles.root}>
       <FlatList
+        ref={listRef}
         data={reviews}
         keyExtractor={(review) => String(review.id)}
         contentContainerStyle={[
@@ -89,6 +134,8 @@ export default function FeedScreen() {
                   </Pressable>
                 ) : null}
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh reviews"
                   onPress={() => feed.refresh()}
                   style={({ pressed }) => [styles.refresh, pressed && styles.pressed]}>
                   <Ionicons name="refresh" size={17} color={colors.gold} />
@@ -138,11 +185,39 @@ export default function FeedScreen() {
           />
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
+        onEndReachedThreshold={0.4}
+        onEndReached={() => void loadMore()}
+        ListFooterComponent={
+          loadingMore ? (
+            <View style={styles.loading}>
+              <ActivityIndicator color={colors.gold} />
+            </View>
+          ) : moreError ? (
+            <View style={styles.moreErrorWrap}>
+              <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>{moreError}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading more reviews"
+                onPress={() => void loadMore()}
+                style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}>
+                <Text style={styles.retryButtonText}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           feed.isLoading ? (
             <View style={styles.loading}>
               <ActivityIndicator color={colors.gold} />
             </View>
+          ) : feed.error && !feed.data ? (
+            <EmptyState
+              icon="cloud-offline-outline"
+              title="Couldn’t load The Reel"
+              body={feed.error}
+              actionLabel="Retry"
+              onAction={feed.refresh}
+            />
           ) : (
             <EmptyState
               icon="chatbubble-ellipses-outline"
@@ -273,6 +348,32 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   separator: { height: 12 },
+  moreErrorWrap: {
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 16,
+  },
+  moreErrorText: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    textAlign: 'center',
+  },
+  retryButton: {
+    minHeight: 44,
+    paddingHorizontal: 22,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panelRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryButtonText: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+  },
   loading: { paddingVertical: 60, alignItems: 'center' },
   pressed: { opacity: 0.7 },
 });

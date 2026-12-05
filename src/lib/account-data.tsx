@@ -91,7 +91,7 @@ function createAccountStore(userId?: string) {
         else return JSON.parse(localStorage.getItem(key) ?? 'null') as LineupSnapshot | null;
       } else {
         const file = new File(Paths.cache, key);
-        if (snapshot) file.writeSync(JSON.stringify(snapshot));
+        if (snapshot) void Promise.resolve(file.write(JSON.stringify(snapshot))).catch(() => undefined);
         else if (file.exists) return JSON.parse(file.textSync()) as LineupSnapshot;
       }
     } catch {
@@ -139,7 +139,7 @@ function createAccountStore(userId?: string) {
     const request = {
       version,
       showNow,
-      done: api<RecommendationFeed>('/api/recommendations').then((feed) => {
+      done: api<RecommendationFeed>('/api/recommendations', { timeoutMs: 30_000 }).then((feed) => {
         if (!active || feedVersion !== version) return;
         baseFeed = feed;
         fetchedAt = Date.now();
@@ -170,6 +170,46 @@ function createAccountStore(userId?: string) {
     invalidateLineup();
   }
 
+  function clearStoredFeed() {
+    if (!userId) return;
+    const key = `cineyra.lineup.v3.${userId}`;
+    try {
+      if (Platform.OS === 'web') {
+        localStorage.removeItem(key);
+      } else {
+        const file = new File(Paths.cache, key);
+        if (file.exists) void Promise.resolve(file.delete()).catch(() => undefined);
+      }
+    } catch {
+      // Best-effort cleanup.
+    }
+  }
+
+  function backfillDoneToday(): boolean {
+    if (!userId) return true;
+    const key = `cineyra.backfill.${userId}`;
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      if (Platform.OS === 'web') return localStorage.getItem(key) === today;
+      const file = new File(Paths.cache, key);
+      return file.exists && file.textSync().trim() === today;
+    } catch {
+      return false;
+    }
+  }
+
+  function markBackfillDone() {
+    if (!userId) return;
+    const key = `cineyra.backfill.${userId}`;
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      if (Platform.OS === 'web') localStorage.setItem(key, today);
+      else void Promise.resolve(new File(Paths.cache, key).write(today)).catch(() => undefined);
+    } catch {
+      // Best-effort.
+    }
+  }
+
   function start() {
     if (!userId) return;
     active = true;
@@ -183,11 +223,16 @@ function createAccountStore(userId?: string) {
     void refreshProfile();
     void refreshRecommendations();
     // Owner-only runtime backfill; public profile reads never trigger TMDB work.
-    void api('/api/account/backfill', { method: 'POST' })
-      .then(() => {
-        if (active) void refreshProfile();
-      })
-      .catch(() => undefined);
+    // Once per day per device: previously this fired on every cold start and
+    // the server ran aggregate reads even when nothing was missing.
+    if (!backfillDoneToday()) {
+      void api('/api/account/backfill', { method: 'POST' })
+        .then(() => {
+          markBackfillDone();
+          if (active) void refreshProfile();
+        })
+        .catch(() => undefined);
+    }
 
     const unsubscribe = subscribeToApiMutations((path, result) => {
       if (!active) return;
@@ -252,6 +297,7 @@ function createAccountStore(userId?: string) {
     });
     return () => {
       active = false;
+      clearStoredFeed();
       profileVersion++;
       feedVersion++;
       clearTimeout(profileTimer);

@@ -34,7 +34,9 @@ export type CatalogSearch = {
 
 export type MovieSummary = {
   id: number;
-  mediaType: 'movie';
+  // Widened from the 'movie' literal so library entries can round-trip
+  // through entryToMovie without losing that they are series.
+  mediaType: MediaKind;
   title: string;
   overview: string;
   posterPath: string | null;
@@ -261,6 +263,8 @@ export type PublicProfile = {
   reviews: Review[];
   favorites: LibraryEntry[];
   taste: TasteProfile | null;
+  /** False when the owner hid watch time; clients must hide the card, not show 0m. */
+  showWatchTime?: boolean;
 };
 export type CommunityStats = {
   ratingCount: number;

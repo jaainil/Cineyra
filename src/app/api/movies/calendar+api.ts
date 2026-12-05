@@ -1,8 +1,7 @@
 import { getRequestCountry } from '@/server/region';
 import { getReleaseCalendar, getSeasonReleases } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
-
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+import { readReleaseDate } from '@/server/validation';
 
 function monthBounds() {
   const now = new Date();
@@ -21,10 +20,12 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const defaults = monthBounds();
-  const from = url.searchParams.get('from') ?? defaults.from;
-  const to = url.searchParams.get('to') ?? defaults.to;
+  // readReleaseDate rejects impossible dates like 2026-02-30 (regex alone
+  // lets them through and JS Date silently normalizes them).
+  const from = readReleaseDate(url.searchParams.get('from') ?? defaults.from);
+  const to = readReleaseDate(url.searchParams.get('to') ?? defaults.to);
 
-  if (!DATE.test(from) || !DATE.test(to)) {
+  if (!from || !to) {
     return Response.json({ error: 'Use YYYY-MM-DD dates' }, { status: 400 });
   }
   if (from > to) {

@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,15 +19,18 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { MovieRail } from '@/components/ui/movie-rail';
 import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
+import { Skeleton } from '@/components/ui/skeleton';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { countryFlag, countryLabel } from '@/constants/countries';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useAccountData } from '@/lib/account-data';
 import { api } from '@/lib/api';
+import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/lib/auth-context';
 import { formatWatchTime } from '@/lib/format';
 import { entryToMovie } from '@/lib/movie-utils';
 import { useLibrary } from '@/lib/library-context';
+import { useTabScrollToTop } from '@/lib/tab-scroll';
 import type { Review, TasteDnaBar } from '@/types/movie';
 
 export default function ProfileScreen() {
@@ -36,21 +38,31 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { refresh: refreshLibrary } = useLibrary();
   const { profile, profileLoading, profileError, recommendations, refreshProfile } = useAccountData();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useTabScrollToTop('profile', scrollRef);
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [handle, setHandle] = useState('');
   const [bio, setBio] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const tasteDna = recommendations?.tasteDna;
 
-  const favorites = useMemo(
+  const movieFavorites = useMemo(
     () => (profile?.favorites ?? [])
       .filter((entry) => entry.mediaType === 'movie')
       .map(entryToMovie),
     [profile]
   );
+  const seriesFavorites = useMemo(
+    () => (profile?.favorites ?? [])
+      .filter((entry) => entry.mediaType === 'tv')
+      .map(entryToMovie),
+    [profile]
+  );
+  const hasFavorites = movieFavorites.length > 0 || seriesFavorites.length > 0;
 
   const tasteSummary = useMemo(() => {
     if (!profile?.taste) return '';
@@ -94,6 +106,7 @@ export default function ProfileScreen() {
   async function saveProfile() {
     if (saving) return;
     setSaving(true);
+    setSaveError('');
     try {
       await api('/api/profile', {
         method: 'PATCH',
@@ -105,13 +118,20 @@ export default function ProfileScreen() {
       });
       setEditing(false);
     } catch (error) {
-      Alert.alert(
-        'Could not save profile',
-        error instanceof Error ? error.message : 'Try again in a moment.'
-      );
+      setSaveError(error instanceof Error ? error.message : 'Could not save profile. Try again in a moment.');
     } finally {
       setSaving(false);
     }
+  }
+
+  async function confirmSignOut() {
+    const confirmed = await confirmAction({
+      title: 'Sign out?',
+      message: editing ? 'Your unsaved profile edits will be discarded.' : undefined,
+      confirmLabel: 'Sign out',
+      destructive: true,
+    });
+    if (confirmed) await signOut();
   }
 
   const stats = profile?.stats ?? {
@@ -122,16 +142,43 @@ export default function ProfileScreen() {
     watchMinutes: 0,
   };
   const reviews: Review[] = profile?.reviews ?? [];
-  const memberSince = profile
-    ? new Date(profile.createdAt).toLocaleDateString('en-IN', {
-        month: 'long',
-        year: 'numeric',
-      })
+  const joinedDate = profile?.createdAt ? new Date(profile.createdAt) : null;
+  const memberSince = joinedDate && !Number.isNaN(joinedDate.getTime())
+    ? joinedDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
     : '';
+
+  if (!profile && profileLoading) {
+    return (
+      <View style={[styles.root, styles.loadingGate]}>
+        <Skeleton width="55%" height={11} />
+        <Skeleton width={76} height={76} radius={38} />
+        <Skeleton width="45%" height={22} />
+        <Skeleton width="35%" height={12} />
+        <Skeleton width="100%" height={84} radius={radius.lg} />
+        <Skeleton width="100%" height={84} radius={radius.lg} />
+      </View>
+    );
+  }
+
+  if (!profile && profileError) {
+    return (
+      <View style={[styles.root, styles.loadingGate]}>
+        <EmptyState
+          icon="cloud-offline-outline"
+          title="Couldn’t load your profile"
+          body={profileError}
+          actionLabel="Retry"
+          onAction={() => void refreshProfile()}
+        />
+      </View>
+    );
+  }
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.root}
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         styles.content,
         { paddingTop: insets.top + 10, paddingBottom: 140 },
@@ -149,7 +196,9 @@ export default function ProfileScreen() {
       <View style={styles.headerRow}>
         <Text style={styles.eyebrow}>YOUR SCREENING ROOM</Text>
         <Pressable
-          onPress={() => void signOut()}
+          accessibilityRole="button"
+          accessibilityLabel="Sign out"
+          onPress={() => void confirmSignOut()}
           style={({ pressed }) => [styles.signOutTop, pressed && styles.pressed]}>
           <Ionicons name="log-out-outline" size={16} color={colors.textFaint} />
         </Pressable>
@@ -177,8 +226,11 @@ export default function ProfileScreen() {
 
         <View style={styles.identityActions}>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View your public profile"
+            disabled={!profile}
             onPress={() => profile && router.push(`/user/${profile.username}`)}
-            style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed, !profile && styles.disabledHint]}>
             <Ionicons name="person-outline" size={15} color={colors.text} />
             <Text style={styles.ghostText}>Your profile</Text>
           </Pressable>
@@ -226,6 +278,9 @@ export default function ProfileScreen() {
             maxLength={280}
             style={[styles.input, styles.bioInput]}
           />
+          {saveError ? (
+            <Text accessibilityLiveRegion="polite" style={styles.saveErrorText}>{saveError}</Text>
+          ) : null}
           <View style={styles.editActions}>
             <Pressable
               onPress={() => setEditing(false)}
@@ -374,15 +429,30 @@ export default function ProfileScreen() {
         </Pressable>
       )}
 
-      {favorites.length > 0 ? (
-        <MovieRail
-          title="Favourite films"
-          eyebrow="The ones you keep coming back to"
-          movies={favorites}
-          cardWidth={120}
-          actionLabel="See all"
-          onAction={() => router.push('/library-sheet?segment=favorites')}
-        />
+      {hasFavorites ? (
+        <>
+          {movieFavorites.length > 0 ? (
+            <MovieRail
+              title="Favourite films"
+              eyebrow="The ones you keep coming back to"
+              movies={movieFavorites}
+              cardWidth={120}
+              actionLabel="See all"
+              onAction={() => router.push('/library-sheet?segment=favorites')}
+            />
+          ) : null}
+          {seriesFavorites.length > 0 ? (
+            <MovieRail
+              title="Favourite series"
+              eyebrow="The shows you keep coming back to"
+              movies={seriesFavorites}
+              mediaType="tv"
+              cardWidth={120}
+              actionLabel="See all"
+              onAction={() => router.push('/library-sheet?segment=favorites')}
+            />
+          ) : null}
+        </>
       ) : (
         <View style={styles.promptCard}>
           <View style={styles.promptIcon}>
@@ -431,7 +501,7 @@ export default function ProfileScreen() {
           icon="person-circle-outline"
           label="Profile"
           value={profile ? `@${profile.username}` : ''}
-          onPress={() => profile && router.push(`/user/${profile.username}`)}
+          onPress={profile ? () => router.push(`/user/${profile.username}`) : undefined}
         />
         <View style={styles.settingsDivider} />
         <SettingsRow
@@ -451,7 +521,7 @@ export default function ProfileScreen() {
           icon="log-out-outline"
           label="Sign out"
           danger
-          onPress={() => void signOut()}
+          onPress={() => void confirmSignOut()}
         />
       </View>
 
@@ -535,6 +605,21 @@ function SettingsRow({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
+  loadingGate: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+    paddingHorizontal: 20,
+  },
+  saveErrorText: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  disabledHint: {
+    opacity: 0.45,
+  },
   content: { paddingHorizontal: 20, gap: spacing.xl },
   headerRow: {
     flexDirection: 'row',

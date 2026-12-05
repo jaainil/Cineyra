@@ -29,7 +29,8 @@ export default function NotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [tagError, setTagError] = useState('');
+  const [tagError, setTagError] = useState<{ id: number; message: string } | null>(null);
+  const [loadError, setLoadError] = useState('');
 
   const load = useCallback(async () => {
     if (!user) {
@@ -40,10 +41,13 @@ export default function NotificationsScreen() {
     try {
       const result = await api<{ notifications: AppNotification[] }>('/api/notifications');
       setNotifications(result.notifications);
+      setLoadError('');
       // Mark everything read once the screen has been seen.
       void api('/api/notifications', { method: 'POST' }).catch(() => undefined);
-    } catch {
-      setNotifications([]);
+    } catch (error) {
+      // Keep any already-loaded list; only an empty, failed first load shows
+      // the error state (previously masqueraded as "Nothing yet").
+      setLoadError(error instanceof Error ? error.message : 'Could not load notifications.');
     } finally {
       setLoading(false);
     }
@@ -70,7 +74,7 @@ export default function NotificationsScreen() {
   async function respond(item: AppNotification, action: 'accept' | 'decline') {
     if (!item.reviewId || busyId !== null) return;
     setBusyId(item.id);
-    setTagError('');
+    setTagError(null);
     try {
       await api('/api/tags', {
         method: 'POST',
@@ -86,10 +90,13 @@ export default function NotificationsScreen() {
       if (action === 'accept') void refreshLibrary();
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
-        setTagError('This tag request is no longer available.');
+        setTagError({ id: item.id, message: 'This tag request is no longer available.' });
         await load();
       } else {
-        setTagError(error instanceof Error ? error.message : 'Could not update this request. Try again.');
+        setTagError({
+          id: item.id,
+          message: error instanceof Error ? error.message : 'Could not update this request. Try again.',
+        });
       }
     } finally {
       setBusyId(null);
@@ -121,13 +128,12 @@ export default function NotificationsScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
-                onPress={() => router.back()}
+                onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
                 style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
                 <Ionicons name="arrow-back" size={20} color={colors.text} />
               </Pressable>
               <Text style={styles.title}>Notifications</Text>
             </View>
-            {tagError ? <Text accessibilityLiveRegion="polite" style={styles.tagError}>{tagError}</Text> : null}
           </View>
         }
         renderItem={({ item }) => {
@@ -137,7 +143,7 @@ export default function NotificationsScreen() {
             ? { title: item.title ?? 'Release reminder', body: item.body ?? '' }
             : { title: `${actor} tagged you in a review`, body: item.body ?? 'Share your take on it too.' };          return (
             <Pressable
-              accessibilityRole="button"
+              accessibilityRole={item.movieId ? 'button' : undefined}
               accessibilityLabel={copy.title}
               onPress={() => open(item)}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
@@ -173,6 +179,9 @@ export default function NotificationsScreen() {
                     : copy.body}
                 </Text>
                 <Text style={styles.time}>{timeAgo(item.createdAt)}</Text>
+                {tagError?.id === item.id ? (
+                  <Text accessibilityLiveRegion="polite" style={styles.tagError}>{tagError.message}</Text>
+                ) : null}
               </View>
               {!item.read ? <View style={styles.unread} /> : null}
               {item.type === 'review_tag' && item.tagStatus === 'pending' ? (
@@ -214,6 +223,14 @@ export default function NotificationsScreen() {
             <View style={styles.loading}>
               <ActivityIndicator color={colors.gold} />
             </View>
+          ) : loadError && user ? (
+            <EmptyState
+              icon="cloud-offline-outline"
+              title="Couldn’t load notifications"
+              body={loadError}
+              actionLabel="Retry"
+              onAction={() => void load()}
+            />
           ) : (
             <EmptyState
               icon="notifications-outline"

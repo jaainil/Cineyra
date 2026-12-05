@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Platform, StyleSheet, Text } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
 
 import { AuthButton, AuthField, AuthLink, AuthPage } from '@/components/ui/auth-page';
 import { colors, fonts } from '@/constants/tokens';
@@ -21,6 +21,8 @@ export default function ResetPasswordScreen() {
   const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isLinkFlow = !!token;
 
@@ -65,14 +67,26 @@ export default function ResetPasswordScreen() {
       }
     }
 
-    if (Platform.OS !== 'web') {
-      Alert.alert('Password updated', 'Sign in with your new password.');
-    }
-    router.replace('/sign-in?mode=signin');
+    // Inline confirmation on every platform (Alert.alert is a no-op on web,
+    // so web users previously got no feedback before the redirect).
+    setNotice('Password updated. Sign in with your new password.');
+    redirectTimer.current = setTimeout(() => {
+      router.replace('/sign-in?mode=signin');
+    }, 1400);
   }
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => () => {
+    if (redirectTimer.current) clearTimeout(redirectTimer.current);
+  }, []);
+
   async function resend() {
-    if (resending || busy) return;
+    if (resending || busy || resendCooldown > 0) return;
     const cleanEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError('Enter the email on your account.');
@@ -81,6 +95,7 @@ export default function ResetPasswordScreen() {
     setError('');
     setNotice('');
     setResending(true);
+    setResendCooldown(60);
     const result = await requestPasswordReset(cleanEmail);
     setResending(false);
     if (!result.ok) {
@@ -161,13 +176,23 @@ export default function ResetPasswordScreen() {
         placeholder="Repeat the password"
       />
 
-      {!!notice && <Text style={styles.notice}>{notice}</Text>}
-      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!notice && (
+        <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>
+      )}
+      {!!error && (
+        <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
+      )}
 
       <AuthButton label="Update password" busy={busy} onPress={() => void submit()} />
       {!isLinkFlow ? (
         <AuthLink
-          label={resending ? 'Sending…' : 'Send a new code'}
+          label={
+            resending
+              ? 'Sending…'
+              : resendCooldown > 0
+                ? `Send a new code in ${resendCooldown}s`
+                : 'Send a new code'
+          }
           onPress={() => void resend()}
         />
       ) : null}

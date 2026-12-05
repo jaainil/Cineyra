@@ -4,7 +4,7 @@ import { openRouterConfigured, openRouterJson } from '@/server/openrouter';
 
 type CoachResult = { questions?: string[] };
 
-export const POST = aiRoute('review-coach', { hourly: 60, daily: 30 }, async ({ body, signal, charge }) => {
+export const POST = aiRoute('review-coach', { hourly: 60, daily: 30 }, async ({ body, signal, deadlineAt, charge }) => {
   const title =
     body && typeof body.title === 'string' ? body.title.trim().slice(0, 180) : '';
   const genres = Array.isArray(body?.genres)
@@ -43,7 +43,7 @@ export const POST = aiRoute('review-coach', { hourly: 60, daily: 30 }, async ({ 
     },
   ];
 
-  const options = { temperature: 0.7, maxTokens: 350, signal };
+  const options = { temperature: 0.7, maxTokens: 350, signal, deadlineAt };
   const cloud = await openRouterJson<CoachResult>(messages, options);
   const result = Array.isArray(cloud?.data.questions) ? cloud.data : await chatJson<CoachResult>(messages, options);
 

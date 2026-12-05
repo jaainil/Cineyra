@@ -510,6 +510,7 @@ function normalizeSearchItem(raw: RawRecord, mediaType: MediaKind): SearchItem {
 
 let searchCorpus: { at: number; items: SearchItem[] } | null = null;
 let searchCorpusRequest: Promise<SearchItem[]> | null = null;
+let searchCorpusFailedAt = 0;
 
 /** Popular and acclaimed films and series, used only to recover typo'd searches. */
 export function getSearchCorpus(): Promise<SearchItem[]> {
@@ -517,9 +518,19 @@ export function getSearchCorpus(): Promise<SearchItem[]> {
     return Promise.resolve(searchCorpus.items);
   }
   if (searchCorpusRequest) return searchCorpusRequest;
-  searchCorpusRequest = buildSearchCorpus().finally(() => {
-    searchCorpusRequest = null;
-  });
+  // Negative-cache failures briefly: during a TMDB outage the corpus never
+  // populates, and without this every typo search re-fires ~18 requests.
+  if (!searchCorpus && searchCorpusFailedAt && Date.now() - searchCorpusFailedAt < 60_000) {
+    return Promise.resolve([]);
+  }
+  searchCorpusRequest = buildSearchCorpus()
+    .then((items) => {
+      if (!items.length) searchCorpusFailedAt = Date.now();
+      return items;
+    })
+    .finally(() => {
+      searchCorpusRequest = null;
+    });
   return searchCorpusRequest;
 }
 
@@ -849,6 +860,36 @@ export async function getMovieSummary(id: number) {
   return normalizeSummary(await tmdb<RawRecord>(`/movie/${id}`, {}, MOVIE_POOL_TTL));
 }
 
+/**
+ * Resolve the canonical title/poster/release date for a catalog id.
+ * Returns null when TMDB cannot be read (caller keeps client values).
+ */
+export async function resolveCatalogTitle(
+  mediaType: 'movie' | 'tv',
+  id: number,
+): Promise<{ title: string; posterPath: string | null; releaseDate: string | null } | null> {
+  try {
+    if (mediaType === 'tv') {
+      const show = await getShow(id);
+      if (!show?.title) return null;
+      return {
+        title: show.title,
+        posterPath: show.posterPath ?? null,
+        releaseDate: show.releaseDate ?? show.firstAirDate ?? null,
+      };
+    }
+    const movie = await getMovieSummary(id);
+    if (!movie?.title) return null;
+    return {
+      title: movie.title,
+      posterPath: movie.posterPath ?? null,
+      releaseDate: movie.releaseDate ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function getMovieRuntime(id: number): Promise<number | null> {
   try {
     const raw = await tmdb<RawRecord>(`/movie/${id}`, {}, 24 * 60 * 60 * 1000);
@@ -859,9 +900,18 @@ export async function getMovieRuntime(id: number): Promise<number | null> {
   }
 }
 
-function normalizePersonCredit(raw: RawRecord, kind: 'cast' | 'crew'): PersonCredit {
+function normalizePersonCredit(
+  raw: RawRecord,
+  kind: 'cast' | 'crew',
+  mediaType: 'movie' | 'tv'
+): PersonCredit {
+  const summary = normalizeSummary(raw);
   return {
-    ...normalizeSummary(raw),
+    ...summary,
+    mediaType,
+    // TV credits carry name/first_air_date instead of title/release_date.
+    title: summary.title !== 'Untitled' ? summary.title : String(raw.name ?? raw.title ?? 'Untitled'),
+    releaseDate: summary.releaseDate ?? raw.first_air_date ?? null,
     character: kind === 'cast' ? raw.character || null : null,
     job: kind === 'crew' ? raw.job || null : null,
     department: kind === 'cast' ? 'Acting' : raw.department || null,
@@ -898,25 +948,32 @@ export async function searchPeople(query: string, signal?: AbortSignal): Promise
 export async function getPerson(id: number): Promise<PersonDetail | null> {
   try {
     const raw = await tmdb<RawRecord>(`/person/${id}`, {
-      append_to_response: 'movie_credits',
+      append_to_response: 'movie_credits,tv_credits',
     });
 
-    const cast = Array.isArray(raw.movie_credits?.cast) ? raw.movie_credits.cast : [];
-    const crew = Array.isArray(raw.movie_credits?.crew) ? raw.movie_credits.crew : [];
-    const byMovie = new Map<number, PersonCredit>();
+    // Merge filmography across movies AND series. Movie/TV ids overlap
+    // numerically, so the dedupe key must include the media type.
+    const byCredit = new Map<string, PersonCredit>();
+    const addCredits = (section: RawRecord | undefined, mediaType: 'movie' | 'tv') => {
+      const cast = Array.isArray(section?.cast) ? section.cast : [];
+      const crew = Array.isArray(section?.crew) ? section.crew : [];
+      for (const credit of cast) {
+        const normalized = normalizePersonCredit(credit, 'cast', mediaType);
+        const key = `${mediaType}:${normalized.id}`;
+        if (!Number.isSafeInteger(normalized.id) || byCredit.has(key)) continue;
+        byCredit.set(key, normalized);
+      }
+      for (const credit of crew) {
+        const normalized = normalizePersonCredit(credit, 'crew', mediaType);
+        const key = `${mediaType}:${normalized.id}`;
+        if (!Number.isSafeInteger(normalized.id) || byCredit.has(key)) continue;
+        byCredit.set(key, normalized);
+      }
+    };
+    addCredits(raw.movie_credits, 'movie');
+    addCredits(raw.tv_credits, 'tv');
 
-    for (const credit of cast) {
-      const normalized = normalizePersonCredit(credit, 'cast');
-      if (!Number.isSafeInteger(normalized.id) || byMovie.has(normalized.id)) continue;
-      byMovie.set(normalized.id, normalized);
-    }
-    for (const credit of crew) {
-      const normalized = normalizePersonCredit(credit, 'crew');
-      if (!Number.isSafeInteger(normalized.id) || byMovie.has(normalized.id)) continue;
-      byMovie.set(normalized.id, normalized);
-    }
-
-    const credits = [...byMovie.values()].sort((a, b) => {
+    const credits = [...byCredit.values()].sort((a, b) => {
       const left = a.releaseDate ?? '';
       const right = b.releaseDate ?? '';
       if (!left && !right) return b.popularity - a.popularity;
@@ -1098,6 +1155,11 @@ export async function getShow(id: number, country: string = DEFAULT_COUNTRY_CODE
   }
 }
 
+/**
+ * Season episodes, or null when TMDB could not be read. Callers must not
+ * conflate null (outage/unknown season) with a genuinely empty season —
+ * tv/progress previously reported a TMDB outage as a 400 "no episodes aired".
+ */
 export async function getSeason(id: number, season: number) {
   try {
     const raw = await tmdb<RawRecord>(`/tv/${id}/season/${season}`);
@@ -1107,7 +1169,7 @@ export async function getSeason(id: number, season: number) {
       runtime: Number(episode.runtime ?? 0) || null,
     }));
   } catch {
-    return [];
+    return null;
   }
 }
 

@@ -139,6 +139,18 @@ export default function CollectionsScreen() {
                 );
               })}
             </View>
+          ) : query.error && !query.data ? (
+            <View style={styles.empty}>
+              <Ionicons name="cloud-offline-outline" size={22} color={colors.danger} />
+              <Text style={styles.emptyTitle}>Collections didn’t load</Text>
+              <Text style={styles.emptyBody}>{query.error}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={query.refresh}
+                style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}>
+                <Text style={styles.retryButtonText}>Retry</Text>
+              </Pressable>
+            </View>
           ) : (
             <View style={styles.empty}>
               <Ionicons name="albums-outline" size={22} color={colors.textFaint} />
@@ -292,6 +304,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
   },
   loading: { paddingVertical: 60, alignItems: 'center' },
+  retryButton: {
+    minHeight: 44,
+    paddingHorizontal: 22,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panelRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryButtonText: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+  },
   empty: {
     alignItems: 'center',
     gap: 6,

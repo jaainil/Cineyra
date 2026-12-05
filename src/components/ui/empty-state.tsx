@@ -29,6 +29,8 @@ export function EmptyState({
       <Text style={styles.body}>{body}</Text>
       {actionLabel && onAction ? (
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
           onPress={onAction}
           style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
           <Text style={styles.actionText}>{actionLabel}</Text>

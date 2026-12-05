@@ -23,13 +23,16 @@ export async function getUserCountry(userId: string): Promise<string> {
   if (hit && Date.now() - hit.at < TTL) return hit.country;
 
   let country = DEFAULT_COUNTRY_CODE;
+  let loaded = false;
   try {
     const preferences = await getPreferences(userId);
     country = normalizeCountryCode(preferences?.country) ?? DEFAULT_COUNTRY_CODE;
+    loaded = true;
   } catch {
-    // A missing database or migration should not break public catalogue reads.
+    // A missing database or migration should not break public catalogue reads,
+    // but don't cache the fallback as if it were the user's real country.
   }
-  cache.set(userId, { at: Date.now(), country });
+  if (loaded) cache.set(userId, { at: Date.now(), country });
   if (cache.size > 5000) {
     const oldest = cache.keys().next().value;
     if (oldest) cache.delete(oldest);

@@ -512,14 +512,15 @@ function watchlistMovie(seed: WatchlistSeed): MovieSummary {
 
 async function buildCandidates(input: {
   taste: TasteProfile | null;
-  profile: TasteDnaProfile;
-  liked: Seed[];
+  profilePromise: Promise<TasteDnaProfile>;
+  likedPromise: Promise<Seed[]>;
   country: string;
   context?: RecommendationContext;
 }) {
-  const { taste, profile, liked, country, context } = input;
+  const { taste, country, context, profilePromise, likedPromise } = input;
   const candidates = new Map<number, Candidate>();
-  const excludedIds = new Set(liked.map((seed) => seed.movie.id));
+  let poolDeadlinePassed = false;
+  const excludedIds = new Set<number>();
   const runtime = runtimeParams(context);
 
   function addPool(
@@ -534,6 +535,7 @@ async function buildCandidates(input: {
     }
   ) {
     const { industryKey, directorName, seedTitle, seedWeight = 0, strength = 1, source } = options;
+    if (poolDeadlinePassed) return;
     for (const movie of movies) {
       if (!Number.isInteger(movie.id) || !movie.posterPath || excludedIds.has(movie.id)) continue;
       if (movie.voteCount < 60 && !seedWeight) continue;
@@ -558,6 +560,40 @@ async function buildCandidates(input: {
     }
   }
 
+  const genrePool = (genre: number, voteCount: number, strength: number, source: string) =>
+    discoverMoviePool({
+      with_genres: genre,
+      sort_by: 'vote_average.desc',
+      'vote_count.gte': voteCount,
+      ...runtime,
+    }, 1, country).then((movies) => addPool(movies, { strength, source }));
+
+  const industryPool = (key: string) => {
+    const language = INDUSTRY_BY_KEY.get(key)?.language;
+    if (!language) return Promise.resolve();
+    return discoverMoviePool({
+      with_original_language: language,
+      with_origin_country: INDUSTRY_COUNTRIES[key],
+      sort_by: 'vote_average.desc',
+      'vote_count.gte': 200,
+      ...runtime,
+    }, 1, country).then((movies) =>
+      addPool(movies, { industryKey: key, strength: 0.6, source: 'industry' })
+    );
+  };
+
+  const languagePool = (language: string, genre?: number) =>
+    discoverMoviePool({
+      with_original_language: language,
+      ...(genre ? { with_genres: genre } : {}),
+      sort_by: 'vote_average.desc',
+      'vote_count.gte': 120,
+      ...runtime,
+    }, 1, country).then((movies) => addPool(movies, { strength: 0.42, source: 'language' }));
+
+  // Phase 1: pools that need only the saved taste profile / request context.
+  // These now run CONCURRENTLY with seed loading (previously the whole build
+  // waited for seeds, then for pools — up to ~16s of sequential TMDB time).
   const tasks: Promise<void>[] = [
     discoverMoviePool({ sort_by: 'vote_average.desc', 'vote_count.gte': 800, ...runtime }, 1, country)
       .then((movies) => addPool(movies, { strength: 0.38, source: 'quality' })),
@@ -566,52 +602,27 @@ async function buildCandidates(input: {
     tasks.push(getTrendingMoviePool().then((movies) =>
       addPool(movies, { strength: 0.3, source: 'trending' })
     ));
+    // A controlled exploration pool, deliberately behind the main shelves.
+    tasks.push(discoverMoviePool({
+      sort_by: 'vote_average.desc',
+      'vote_count.gte': 100,
+    }, 2, country).then((movies) => addPool(movies, { strength: 0.18, source: 'exploration' })));
   }
 
-  const explicitGenres = [...new Set([
-    ...(taste?.genres ?? []).map((genre) => genre.id),
-    ...profile.dna.genres.filter((bar) => bar.affinity > 0.6).map((bar) => Number(bar.key)),
-  ])].filter((id) => Number.isInteger(id));
-  for (const genre of explicitGenres.slice(0, 5)) {
-    tasks.push(discoverMoviePool({
-      with_genres: genre,
-      sort_by: 'vote_average.desc',
-      'vote_count.gte': 250,
-      ...runtime,
-    }, 1, country).then((movies) => addPool(movies, { strength: 0.45, source: 'explicit-genre' })));
+  const tasteGenres = [...new Set((taste?.genres ?? []).map((genre) => genre.id))]
+    .filter((id) => Number.isInteger(id));
+  for (const genre of tasteGenres.slice(0, 5)) {
+    tasks.push(genrePool(genre, 250, 0.45, 'explicit-genre'));
   }
 
-  const industryKeys = [...new Set([
-    ...(taste?.industries ?? []),
-    ...profile.dna.industries.filter((bar) => bar.affinity > 0.6).map((bar) => bar.key),
-  ])];
-  for (const key of industryKeys.slice(0, 4)) {
-    const language = INDUSTRY_BY_KEY.get(key)?.language;
-    if (!language) continue;
-    tasks.push(discoverMoviePool({
-      with_original_language: language,
-      with_origin_country: INDUSTRY_COUNTRIES[key],
-      sort_by: 'vote_average.desc',
-      'vote_count.gte': 200,
-      ...runtime,
-    }, 1, country).then((movies) =>
-      addPool(movies, { industryKey: key, strength: 0.6, source: 'industry' })
-    ));
+  const tasteIndustries = [...new Set(taste?.industries ?? [])];
+  for (const key of tasteIndustries.slice(0, 4)) {
+    tasks.push(industryPool(key));
   }
 
-  const languageCodes = [...new Set([
-    ...(taste?.languages ?? []),
-    ...profile.dna.languages.filter((bar) => bar.affinity > 0.6).map((bar) => bar.key),
-  ])];
-  for (const language of languageCodes.slice(0, 4)) {
-    const genre = explicitGenres[0];
-    tasks.push(discoverMoviePool({
-      with_original_language: language,
-      ...(genre ? { with_genres: genre } : {}),
-      sort_by: 'vote_average.desc',
-      'vote_count.gte': 120,
-      ...runtime,
-    }, 1, country).then((movies) => addPool(movies, { strength: 0.42, source: 'language' })));
+  const tasteLanguages = [...new Set(taste?.languages ?? [])];
+  for (const language of tasteLanguages.slice(0, 4)) {
+    tasks.push(languagePool(language, tasteGenres[0]));
   }
 
   for (const director of (taste?.directors ?? []).slice(0, 3)) {
@@ -625,19 +636,13 @@ async function buildCandidates(input: {
     ));
   }
 
-  const moods = [...new Set([
-    ...(taste?.moods ?? []),
-    ...(context?.moods ?? []),
-    ...profile.dna.emotions.filter((bar) => bar.affinity > 0.6).map((bar) => bar.key),
-  ])] as Vibe[];
-  const moodGenres = [...new Set(moods.flatMap((mood) => MOOD_GENRES[mood] ?? []))];
-  for (const genre of moodGenres.slice(0, 5)) {
-    tasks.push(discoverMoviePool({
-      with_genres: genre,
-      sort_by: 'vote_average.desc',
-      'vote_count.gte': 150,
-      ...runtime,
-    }, 1, country).then((movies) => addPool(movies, { strength: 0.5, source: 'mood' })));
+  const immediateMoodGenres = new Set<number>();
+  const immediateMoods = [...new Set([...(taste?.moods ?? []), ...(context?.moods ?? [])])] as Vibe[];
+  for (const genre of immediateMoods.flatMap((mood) => MOOD_GENRES[mood] ?? [])) {
+    immediateMoodGenres.add(genre);
+  }
+  for (const genre of [...immediateMoodGenres].slice(0, 5)) {
+    tasks.push(genrePool(genre, 150, 0.5, 'mood'));
   }
 
   if (context?.company && COMPANY_GENRES[context.company].length) {
@@ -650,28 +655,84 @@ async function buildCandidates(input: {
     }, 1, country).then((movies) => addPool(movies, { strength: 0.52, source: 'company' })));
   }
 
-  if (!context?.maxRuntime) {
-    for (const seed of liked.slice(0, 3)) {
-      tasks.push(getMovieRecommendationPool(seed.movie.id).then((movies) =>
-        addPool(movies, {
-          seedTitle: seed.movie.title,
-          seedWeight: Math.abs(seed.signal.score) * seed.signal.confidence,
-          strength: 0.65,
-          source: 'seed-similar',
-        })
-      ));
-    }
-    // A controlled exploration pool, deliberately behind the main shelves.
-    tasks.push(discoverMoviePool({
-      sort_by: 'vote_average.desc',
-      'vote_count.gte': 100,
-    }, 2, country).then((movies) => addPool(movies, { strength: 0.18, source: 'exploration' })));
-  }
+  // Phase 2: pools that need the computed Taste DNA profile and/or the loaded
+  // seeds. Starts as soon as both resolve, overlapping phase 1.
+  const dependent = (async () => {
+    const [profile, liked] = await Promise.all([profilePromise, likedPromise]);
+    for (const seed of liked) excludedIds.add(seed.movie.id);
+    const extra: Promise<void>[] = [];
 
-  await Promise.allSettled(tasks);
+    const dnaGenres = profile.dna.genres
+      .filter((bar) => bar.affinity > 0.6)
+      .map((bar) => Number(bar.key))
+      .filter((id) => Number.isInteger(id) && !tasteGenres.includes(id));
+    for (const genre of dnaGenres.slice(0, Math.max(0, 5 - tasteGenres.length))) {
+      extra.push(genrePool(genre, 250, 0.45, 'explicit-genre'));
+    }
+
+    const dnaIndustries = profile.dna.industries
+      .filter((bar) => bar.affinity > 0.6)
+      .map((bar) => bar.key)
+      .filter((key) => !tasteIndustries.includes(key));
+    for (const key of dnaIndustries.slice(0, Math.max(0, 4 - tasteIndustries.length))) {
+      extra.push(industryPool(key));
+    }
+
+    const dnaLanguages = profile.dna.languages
+      .filter((bar) => bar.affinity > 0.6)
+      .map((bar) => bar.key)
+      .filter((key) => !tasteLanguages.includes(key));
+    for (const language of dnaLanguages.slice(0, Math.max(0, 4 - tasteLanguages.length))) {
+      extra.push(languagePool(language, tasteGenres[0]));
+    }
+
+    const dnaMoods = profile.dna.emotions
+      .filter((bar) => bar.affinity > 0.6)
+      .map((bar) => bar.key) as Vibe[];
+    const dnaMoodGenres = [...new Set([
+      ...immediateMoods.flatMap((mood) => MOOD_GENRES[mood] ?? []),
+      ...dnaMoods.flatMap((mood) => MOOD_GENRES[mood] ?? []),
+    ])].filter((genre) => !immediateMoodGenres.has(genre));
+    for (const genre of dnaMoodGenres.slice(0, Math.max(0, 5 - immediateMoodGenres.size))) {
+      extra.push(genrePool(genre, 150, 0.5, 'mood'));
+    }
+
+    if (!context?.maxRuntime) {
+      for (const seed of liked.slice(0, 3)) {
+        extra.push(getMovieRecommendationPool(seed.movie.id).then((movies) =>
+          addPool(movies, {
+            seedTitle: seed.movie.title,
+            seedWeight: Math.abs(seed.signal.score) * seed.signal.confidence,
+            strength: 0.65,
+            source: 'seed-similar',
+          })
+        ));
+      }
+    }
+
+    await Promise.allSettled(extra);
+  })();
+  tasks.push(dependent);
+
+  // Bound the fan-out: pools that miss the deadline are dropped instead of
+  // holding the whole lineup hostage to the slowest TMDB call.
+  await Promise.race([
+    Promise.allSettled(tasks),
+    new Promise((resolve) => setTimeout(() => {
+      poolDeadlinePassed = true;
+      resolve(undefined);
+    }, 10_000)),
+  ]);
   // The offline catalog has no runtime metadata, so it cannot satisfy a hard
   // runtime constraint.
   if (!context?.maxRuntime) addPool(offlineMovies, { strength: 0.45, source: 'catalog' });
+  // Prune the user's own seed titles if they slipped in via phase-1 pools
+  // before the seed list resolved (the exclusions query filters the rest).
+  const liked = await Promise.race([
+    likedPromise.catch(() => [] as Seed[]),
+    new Promise<Seed[]>((resolve) => setTimeout(() => resolve([]), 0)),
+  ]);
+  for (const seed of liked) candidates.delete(seed.movie.id);
   return candidates;
 }
 
@@ -793,21 +854,37 @@ async function buildRecommendations(userId: string): Promise<RecommendationFeed>
   );
   if (!positive.length && !negative.length && !tastePreferences) return empty;
 
-  const seeds = await loadSeeds([...positive.slice(0, 12), ...negative.slice(0, 4)], 16);
+  // Seeds and profile resolve concurrently with the taste-only candidate
+  // pools inside buildCandidates (previously fully sequential).
+  const seedsPromise = loadSeeds([...positive.slice(0, 12), ...negative.slice(0, 4)], 16);
+  const profilePromise = (async () => {
+    const seeds = await seedsPromise;
+    const likedSeeds = seeds.filter((seed) => seed.signal.score > 0.05);
+    const seedVibes = await getCommunityVibes(likedSeeds.map((seed) => seed.movie.id)).catch(
+      () => new Map<number, Map<string, number>>()
+    );
+    return {
+      seeds,
+      profile: buildTasteProfile({
+        taste,
+        signals,
+        seeds: seeds.map(({ movie, signal }) => ({ movie, signal })),
+        communityVibes: seedVibes,
+        updatedAt: taste?.updatedAt,
+      }),
+    };
+  })();
+  const candidates = await buildCandidates({
+    taste,
+    profilePromise: profilePromise.then((result) => result.profile),
+    likedPromise: profilePromise.then((result) =>
+      result.seeds.filter((seed) => seed.signal.score > 0.05)
+    ),
+    country,
+  });
+  const { seeds, profile } = await profilePromise;
   const liked = seeds.filter((seed) => seed.signal.score > 0.05);
   const disliked = seeds.filter((seed) => seed.signal.score < -0.05);
-  const seedVibes = await getCommunityVibes(liked.map((seed) => seed.movie.id)).catch(
-    () => new Map<number, Map<string, number>>()
-  );
-  const profile = buildTasteProfile({
-    taste,
-    signals,
-    seeds: seeds.map(({ movie, signal }) => ({ movie, signal })),
-    communityVibes: seedVibes,
-    updatedAt: taste?.updatedAt,
-  });
-
-  const candidates = await buildCandidates({ taste, profile, liked, country });
   const candidateIds = [...candidates.keys()];
   const [excluded, communityVibes, genreCraft] = await Promise.all([
     getRecommendationExclusions(userId, candidateIds),
@@ -855,21 +932,36 @@ export async function getContextualRecommendations(
   const signals = consolidateSignals(rawSignals, { starterMovieIds, feedback });
   const positive = signals.filter((signal) => signal.score > 0.05);
   const negative = signals.filter((signal) => signal.score < -0.05);
-  const seeds = await loadSeeds([...positive.slice(0, 10), ...negative.slice(0, 3)], 13);
+  const seedsPromise = loadSeeds([...positive.slice(0, 10), ...negative.slice(0, 3)], 13);
+  const profilePromise = (async () => {
+    const seeds = await seedsPromise;
+    const likedSeeds = seeds.filter((seed) => seed.signal.score > 0.05);
+    const seedVibes = await getCommunityVibes(likedSeeds.map((seed) => seed.movie.id)).catch(
+      () => new Map<number, Map<string, number>>()
+    );
+    return {
+      seeds,
+      profile: buildTasteProfile({
+        taste,
+        signals,
+        seeds: seeds.map(({ movie, signal }) => ({ movie, signal })),
+        communityVibes: seedVibes,
+        updatedAt: taste?.updatedAt,
+      }),
+    };
+  })();
+  const candidates = await buildCandidates({
+    taste,
+    profilePromise: profilePromise.then((result) => result.profile),
+    likedPromise: profilePromise.then((result) =>
+      result.seeds.filter((seed) => seed.signal.score > 0.05)
+    ),
+    country,
+    context,
+  });
+  const { seeds, profile } = await profilePromise;
   const liked = seeds.filter((seed) => seed.signal.score > 0.05);
   const disliked = seeds.filter((seed) => seed.signal.score < -0.05);
-  const seedVibes = await getCommunityVibes(liked.map((seed) => seed.movie.id)).catch(
-    () => new Map<number, Map<string, number>>()
-  );
-  const profile = buildTasteProfile({
-    taste,
-    signals,
-    seeds: seeds.map(({ movie, signal }) => ({ movie, signal })),
-    communityVibes: seedVibes,
-    updatedAt: taste?.updatedAt,
-  });
-
-  const candidates = await buildCandidates({ taste, profile, liked, country, context });
   const candidateIds = [...candidates.keys()];
   const [excluded, communityVibes, genreCraft] = await Promise.all([
     getRecommendationExclusions(userId, candidateIds),

@@ -135,9 +135,14 @@ export async function searchCatalog(rawQuery: string, page = 1): Promise<Catalog
   let results: SearchItem[] = [];
   let source: CatalogSearch['source'] = 'tmdb';
   let fuzzy = false;
+  // Real TMDB pagination totals. Previously discarded and replaced with a
+  // hardcoded totalPages=5 and the length of the ranked slice, so clients
+  // stopped at page 5 and showed counts that didn't match reality.
+  let exactTotals: { totalPages: number; totalResults: number } | null = null;
 
   try {
     const exact = await searchMulti(query, page);
+    exactTotals = { totalPages: exact.totalPages, totalResults: exact.totalResults };
     results = rankByRelevance(query, exact.results);
     const bestExact = searchWithFuse(query, results, 1)[0]?.score ?? 1;
 
@@ -174,10 +179,13 @@ export async function searchCatalog(rawQuery: string, page = 1): Promise<Catalog
     }
   }
 
+  const useExactTotals = !fuzzy && source === 'tmdb' && exactTotals !== null;
   const data: CatalogSearch = {
     page,
-    totalPages: fuzzy ? 1 : source === 'tmdb' ? 5 : 1,
-    totalResults: results.length,
+    totalPages: useExactTotals && exactTotals
+      ? Math.max(page, Math.min(500, exactTotals.totalPages))
+      : 1,
+    totalResults: useExactTotals && exactTotals ? exactTotals.totalResults : results.length,
     results: results.slice(0, 40),
     source,
     fuzzy,

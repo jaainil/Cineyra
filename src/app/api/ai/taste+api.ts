@@ -111,7 +111,7 @@ function stringList(value: unknown, limit: number) {
     .slice(0, limit).map((item) => item.trim().slice(0, 120)) : [];
 }
 
-export const POST = aiRoute('taste', { hourly: 30, daily: 20 }, async ({ body, signal, charge }) => {
+export const POST = aiRoute('taste', { hourly: 30, daily: 20 }, async ({ body, signal, deadlineAt, charge }) => {
   const description =
     body && typeof body.description === 'string'
       ? body.description.trim().slice(0, 800)
@@ -155,7 +155,7 @@ export const POST = aiRoute('taste', { hourly: 30, daily: 20 }, async ({ body, s
   if (openRouterConfigured() || aiGatewayConfigured()) {
     const quota = await charge();
     if (quota) return quota;
-    const options = { temperature: 0.5, maxTokens: 500, signal };
+    const options = { temperature: 0.5, maxTokens: 500, signal, deadlineAt };
     const cloud = await openRouterJson<AiTaste>(messages, options);
     ai = cloud?.data ?? await chatJson<AiTaste>(messages, options);
     if (!ai || ![ai.industries, ai.genres, ai.directors].some(Array.isArray)) ai = null;
@@ -180,7 +180,14 @@ export const POST = aiRoute('taste', { hourly: 30, daily: 20 }, async ({ body, s
   const directorNames = ai
     ? stringList(ai.directors, 4)
     : fallback.directors.map((director) => director.name);
-  const directors = await resolveDirectors(directorNames, signal);
+  const remaining = deadlineAt - Date.now();
+  const directors =
+    remaining > 1200
+      ? await resolveDirectors(
+          directorNames,
+          AbortSignal.any([signal, AbortSignal.timeout(Math.max(300, remaining - 700))]),
+        )
+      : [];
 
   return Response.json({
     suggestion: {

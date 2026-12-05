@@ -86,6 +86,26 @@ export default function ScanTicketScreen() {
     }
   }
 
+  // Guests must sign in BEFORE entering anything: previously a guest could
+  // scan, match and fill every field, then Confirm pushed /sign-in and the
+  // post-auth dismissTo('/profile') discarded the image and all entered data.
+  if (!user) {
+    return (
+      <DiscoveryScreen title="Scan a movie ticket">
+        <Text style={s.body}>
+          Sign in to log a ticket — your screening history is saved to your profile.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Sign in to scan a ticket"
+          style={s.action}
+          onPress={() => router.push('/sign-in?mode=signin')}>
+          <Text style={s.actionText}>Sign in to continue</Text>
+        </Pressable>
+      </DiscoveryScreen>
+    );
+  }
+
   async function save() {
     if (!user) return router.push('/sign-in');
     if (!movie || busy) return;
@@ -110,7 +130,7 @@ export default function ScanTicketScreen() {
     <DiscoveryScreen title="Scan a movie ticket">
       <Text style={s.body}>Add a ticket photo or screenshot, then check the details before saving.</Text>
       <View style={s.row}>
-        <Chip label="Choose screenshot" active onPress={() => { if (!busy) void scan(false); }} />
+        <Chip label="Choose screenshot" onPress={() => { if (!busy) void scan(false); }} />
         <Chip label="Take photo" onPress={() => { if (!busy) void scan(true); }} />
       </View>
       {!!image && <Image source={image} style={{ height: 140 }} contentFit="contain" />}
@@ -124,7 +144,18 @@ export default function ScanTicketScreen() {
       <Text style={s.heading}>Match the film</Text>
       <DiscoveryInput label="Movie title" value={title} onChangeText={(value) => { setTitle(value); setMovie(undefined); }} />
       {movie ? (
-        <Text style={s.body}>Selected: {movie.title} ({releaseYear(movie.releaseDate)})</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text style={[s.body, { flex: 1 }]}>
+            Selected: {movie.title} ({releaseYear(movie.releaseDate)})
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change matched film"
+            hitSlop={8}
+            onPress={() => setMovie(undefined)}>
+            <Text style={{ color: colors.gold, fontSize: 13 }}>Change</Text>
+          </Pressable>
+        </View>
       ) : (
         <>
           {fuzzy && !!matches.data?.results.length ? (

@@ -1,4 +1,4 @@
-import { getSql } from '@/server/db';
+import { getSql, lockWrite } from '@/server/db';
 import { getSettings } from '@/server/settings';
 import { getMovieSummary, getShow } from '@/server/tmdb';
 import type { MediaKind } from '@/types/movie';
@@ -82,7 +82,10 @@ export async function materializeReleaseReminders(userId: string) {
   if (!settings.releaseReminders) return;
 
   const sql = getSql();
-  await sql`
+  // Serialize per user: this runs on (read) notification polls, and two
+  // concurrent polls would otherwise both pass the NOT EXISTS check and
+  // insert duplicate reminders.
+  await sql.transaction([lockWrite(sql, `release-reminders:${userId}`), sql`
     with due as (
       select r.movie_id, r.media_type, r.title, r.release_date, r.lead_days
       from public.release_reminders r
@@ -103,5 +106,5 @@ export async function materializeReleaseReminders(userId: string) {
         else title || ' releases on ' || to_char(release_date, 'DD Mon YYYY') || '.'
       end
     from due
-  `;
+  `]);
 }

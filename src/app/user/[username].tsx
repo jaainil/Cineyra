@@ -20,7 +20,7 @@ import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
-import { useApi } from '@/hooks/use-api';
+import { isNotFoundMessage, useApi } from '@/hooks/use-api';
 import { useAuth } from '@/lib/auth-context';
 import { formatWatchTime } from '@/lib/format';
 import { entryToMovie } from '@/lib/movie-utils';
@@ -43,9 +43,15 @@ export default function UserProfileScreen() {
 
   const profile = query.data?.profile ?? null;
   const isMe = !!profile && profile.id === user?.id;
-  const favorites = useMemo(
+  const movieFavorites = useMemo(
     () => (profile?.favorites ?? [])
       .filter((entry) => entry.mediaType === 'movie')
+      .map(entryToMovie),
+    [profile]
+  );
+  const seriesFavorites = useMemo(
+    () => (profile?.favorites ?? [])
+      .filter((entry) => entry.mediaType === 'tv')
       .map(entryToMovie),
     [profile]
   );
@@ -59,33 +65,41 @@ export default function UserProfileScreen() {
 
   async function onRefresh() {
     setRefreshing(true);
-    query.refresh();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await query.refreshAndWait();
     setRefreshing(false);
   }
 
   if (!profile) {
+    const goBack = () => (router.canGoBack() ? router.back() : router.replace('/feed'));
     return (
       <View style={styles.center}>
         {query.isLoading ? (
           <ActivityIndicator color={colors.gold} />
+        ) : query.error && !isNotFoundMessage(query.error) ? (
+          <EmptyState
+            icon="cloud-offline-outline"
+            title="Couldn’t load this profile"
+            body={query.error}
+            actionLabel="Retry"
+            onAction={query.refresh}
+          />
         ) : (
           <EmptyState
             icon="person-outline"
             title="Profile not found"
             body="This cinephile may have changed their username."
             actionLabel="Go back"
-            onAction={() => router.back()}
+            onAction={goBack}
           />
         )}
       </View>
     );
   }
 
-  const memberSince = new Date(profile.createdAt).toLocaleDateString('en-IN', {
-    month: 'long',
-    year: 'numeric',
-  });
+  const joinedDate = profile.createdAt ? new Date(profile.createdAt) : null;
+  const memberSince = joinedDate && !Number.isNaN(joinedDate.getTime())
+    ? joinedDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+    : '';
 
   return (
     <View style={styles.root}>
@@ -131,7 +145,7 @@ export default function UserProfileScreen() {
           />
           <Text style={styles.name}>{profile.displayName}</Text>
           <Text style={styles.handle}>@{profile.username}</Text>
-          <Text style={styles.joined}>Joined {memberSince}</Text>
+          {memberSince ? <Text style={styles.joined}>Joined {memberSince}</Text> : null}
           {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
         </View>
 
@@ -143,15 +157,17 @@ export default function UserProfileScreen() {
           <Stat value={profile.stats.favorites} label="Favourites" accent />
         </View>
 
-        <View style={styles.watchTime}>
-          <View style={styles.watchTimeIcon}>
-            <Ionicons name="time-outline" size={17} color={colors.gold} />
+        {profile.showWatchTime !== false ? (
+          <View style={styles.watchTime}>
+            <View style={styles.watchTimeIcon}>
+              <Ionicons name="time-outline" size={17} color={colors.gold} />
+            </View>
+            <View style={styles.watchTimeText}>
+              <Text style={styles.watchTimeLabel}>COLLECTIVE WATCH TIME</Text>
+              <Text style={styles.watchTimeValue}>{formatWatchTime(profile.stats.watchMinutes)}</Text>
+            </View>
           </View>
-          <View style={styles.watchTimeText}>
-            <Text style={styles.watchTimeLabel}>COLLECTIVE WATCH TIME</Text>
-            <Text style={styles.watchTimeValue}>{formatWatchTime(profile.stats.watchMinutes)}</Text>
-          </View>
-        </View>
+        ) : null}
 
         {profile.taste ? (
           <View style={styles.taste}>
@@ -211,11 +227,20 @@ export default function UserProfileScreen() {
           </View>
         ) : null}
 
-        {favorites.length ? (
+        {movieFavorites.length ? (
           <MovieRail
             title="Favourite films"
             eyebrow={`The canon of ${profile.displayName.split(' ')[0]}`}
-            movies={favorites}
+            movies={movieFavorites}
+            cardWidth={120}
+          />
+        ) : null}
+        {seriesFavorites.length ? (
+          <MovieRail
+            title="Favourite series"
+            eyebrow={`The canon of ${profile.displayName.split(' ')[0]}`}
+            movies={seriesFavorites}
+            mediaType="tv"
             cardWidth={120}
           />
         ) : null}
@@ -227,6 +252,11 @@ export default function UserProfileScreen() {
           />
           {profile.reviews.length ? (
             <View style={styles.reviewList}>
+              {profile.stats.reviews > profile.reviews.length ? (
+                <Text style={styles.showingNote}>
+                  Showing {profile.reviews.length} of {profile.stats.reviews} reviews
+                </Text>
+              ) : null}
               {profile.reviews
                 .filter((review) => !hidden.has(review.id))
                 .map((review) => (
@@ -436,5 +466,11 @@ const styles = StyleSheet.create({
   },
   reviews: { gap: 12 },
   reviewList: { gap: 12 },
+  showingNote: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 11,
+    textAlign: 'center',
+  },
   pressed: { opacity: 0.7 },
 });

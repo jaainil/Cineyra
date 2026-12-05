@@ -6,6 +6,7 @@ import {
 } from '@/server/community';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { materializeReleaseReminders } from '@/server/release-reminders';
+import { apiError } from '@/server/log';
 
 export async function GET(request: Request) {
   const userId = await getUserId(request);
@@ -19,20 +20,24 @@ export async function GET(request: Request) {
   });
   if (limited) return limited;
 
-  const url = new URL(request.url);
-  if (url.searchParams.get('unread') === '1') {
-    const count = await getUnreadNotificationCount(userId);
-    return Response.json({ count }, { headers: { 'Cache-Control': 'private, no-store' } });
-  }
+  try {
+    const url = new URL(request.url);
+    if (url.searchParams.get('unread') === '1') {
+      const count = await getUnreadNotificationCount(userId);
+      return Response.json({ count }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
 
-  await materializeReleaseReminders(userId).catch((error) => {
-    console.error('[notifications] release reminder materialization failed', error);
-  });
-  const notifications = await getNotifications(userId);
-  return Response.json(
-    { notifications },
-    { headers: { 'Cache-Control': 'private, no-store' } }
-  );
+    await materializeReleaseReminders(userId).catch((error) => {
+      console.error('[notifications] release reminder materialization failed', error);
+    });
+    const notifications = await getNotifications(userId);
+    return Response.json(
+      { notifications },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  } catch (error) {
+    return apiError(request, 'notifications.read', error);
+  }
 }
 
 export async function POST(request: Request) {

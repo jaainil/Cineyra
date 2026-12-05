@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { AuthButton, AuthLink, AuthPage } from '@/components/ui/auth-page';
+import { AuthButton, AuthPage } from '@/components/ui/auth-page';
 import { colors, fonts } from '@/constants/tokens';
 import { authClient } from '@/lib/auth-client';
 import { useAuth } from '@/lib/auth-context';
@@ -15,7 +15,9 @@ export default function VerifyEmailScreen() {
   const token = Array.isArray(params.token) ? params.token[0] : params.token;
   const linkError = Array.isArray(params.error) ? params.error[0] : params.error;
   const { refresh } = useAuth();
-  const [state, setState] = useState<State>(linkError ? 'error' : token ? 'checking' : 'ok');
+  // No token (bare/deep-linked visit, stripped URL) must NOT claim success:
+  // only a token that verifies upstream may enter the 'ok' state.
+  const [state, setState] = useState<State>(linkError || !token ? 'error' : 'checking');
 
   useEffect(() => {
     if (!token) return;
@@ -72,9 +74,6 @@ export default function VerifyEmailScreen() {
         label="Go to sign in"
         onPress={() => router.replace('/sign-in?mode=signin')}
       />
-      {state === 'error' ? (
-        <AuthLink label="Back to sign in" onPress={() => router.replace('/sign-in?mode=signin')} />
-      ) : null}
     </AuthPage>
   );
 }

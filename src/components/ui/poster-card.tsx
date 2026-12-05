@@ -2,12 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
+import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { compactNumber, releaseYear } from '@/lib/format';
 import { COUNTDOWN_GRADIENTS, countdownTone, getReleaseStatus } from '@/lib/release';
-import type { LibraryEntry, MovieSummary } from '@/types/movie';
+import type { LibraryEntry, MediaKind, MovieSummary } from '@/types/movie';
 
 type PosterCardProps = {
   movie: MovieSummary;
@@ -24,9 +25,16 @@ type PosterCardProps = {
   /** Overrides the default votes/year line, e.g. "New season · 3 Dec". */
   subtitle?: string;
   onFeedback?: () => void;
+  /**
+   * Media kind for image recycling identity. MovieSummary.mediaType is always
+   * 'movie' by type, but rails/grids mix or override kinds (TV rails, Discover
+   * mixed results); without this, movie 500 and series 500 share a recycling
+   * key and can show each other's poster.
+   */
+  mediaType?: MediaKind;
 };
 
-export function PosterCard({
+function PosterCardComponent({
   movie,
   width = 136,
   rank,
@@ -39,8 +47,12 @@ export function PosterCard({
   badgeLabel,
   subtitle,
   onFeedback,
+  mediaType,
 }: PosterCardProps) {
-  const uri = posterUrl(movie.posterPath, 'w500');
+  const kind = mediaType ?? movie.mediaType;
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const posterSize = width <= 110 ? 'w185' : width <= 170 ? 'w342' : 'w500';
+  const uri = posterUrl(movie.posterPath, posterSize);
   const backdrop = movie.backdropPath ? backdropUrl(movie.backdropPath, 'w1280') : null;
   const release = getReleaseStatus(movie.releaseDate);
   const tone = countdownTone(release);
@@ -60,18 +72,31 @@ export function PosterCard({
   const card = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${movie.title}, ${releaseYear(movie.releaseDate)}${reason ? `. ${reason}` : ''}${subtitle ? `. ${subtitle}` : ''}`}
+      accessibilityLabel={[
+        movie.title,
+        releaseYear(movie.releaseDate),
+        typeLabel,
+        rank ? `ranked number ${rank}` : null,
+        entry?.status === 'watched' ? 'watched' : entry?.status === 'watchlist' ? 'on your watchlist' : null,
+        entry?.favorite ? 'favourite' : null,
+        entry?.rating ? `rated ${entry.rating} out of 10` : null,
+        communityCount ? `${communityCount} community reviews` : null,
+        statusLabel || null,
+        reason,
+        subtitle,
+      ].filter(Boolean).join(', ')}
       onPress={open}
       style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
       <View style={[styles.posterWrap, { height: width * 1.5 }]}>
-        {uri ? (
+        {uri && failedUri !== uri ? (
           <Image
             source={{ uri }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             cachePolicy="memory-disk"
-            recyclingKey={String(movie.id)}
+            recyclingKey={`${kind}:${movie.id}`}
             transition={200}
+            onError={() => setFailedUri(uri)}
           />
         ) : (
           <View style={[StyleSheet.absoluteFill, styles.placeholder]}>
@@ -163,6 +188,9 @@ export function PosterCard({
     </View>
   );
 }
+
+/** Memoized: rails/grids keep cards mounted while parents re-render. */
+export const PosterCard = memo(PosterCardComponent);
 
 const styles = StyleSheet.create({
   pressed: {

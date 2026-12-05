@@ -9,6 +9,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { StarRating } from '@/components/ui/rating';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
+import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/lib/auth-context';
 import { releaseYear, timeAgo } from '@/lib/format';
 import { verdictMeta } from '@/lib/verdict';
@@ -29,6 +30,21 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
   const [menuOpen, setMenuOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [hidden, setHidden] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  // Sync when the parent refetches (Feed focus) while this card stays
+  // mounted. Render-time adjustment (React docs pattern) instead of an
+  // effect, so optimistic local updates between refetches are preserved.
+  const [prevReview, setPrevReview] = useState(review);
+  if (
+    prevReview.id !== review.id ||
+    prevReview.likedByMe !== review.likedByMe ||
+    prevReview.likeCount !== review.likeCount
+  ) {
+    setPrevReview(review);
+    setLiked(review.likedByMe);
+    setLikeCount(review.likeCount);
+  }
 
   async function report() {
     try {
@@ -57,6 +73,13 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
   }
 
   async function remove() {
+    const confirmed = await confirmAction({
+      title: 'Delete this review?',
+      message: 'This permanently deletes your review. This cannot be undone.',
+      confirmLabel: 'Delete review',
+      destructive: true,
+    });
+    if (!confirmed) return;
     try {
       await api(`/api/reviews/${review.id}`, { method: 'DELETE' });
       setHidden(true);
@@ -180,9 +203,8 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
         </View>
       </View>
 
-      <Pressable
-        style={styles.body}
-        onPress={openTitle}>
+      <View style={styles.body}>
+        <Pressable onPress={openTitle} accessibilityRole="button" accessibilityLabel={`Open ${review.title}`}>
         {poster ? (
           <Image
             source={{ uri: poster }}
@@ -197,16 +219,24 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
             <Ionicons name="film-outline" size={18} color={colors.textFaint} />
           </View>
         )}
+        </Pressable>
         <View style={styles.bodyText}>
-          <Text style={styles.movieTitle} numberOfLines={1}>
-            {review.title}
-          </Text>
-          <Text style={styles.movieMeta}>{releaseYear(review.releaseDate)}</Text>
-          <Text style={styles.reviewBody} numberOfLines={compact ? 3 : 6}>
-            {review.body}
-          </Text>
+          <Pressable onPress={openTitle} accessibilityRole="button" accessibilityLabel={`Open ${review.title}`}>
+            <Text style={styles.movieTitle} numberOfLines={1}>
+              {review.title}
+            </Text>
+            <Text style={styles.movieMeta}>{releaseYear(review.releaseDate)}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? 'Collapse review' : 'Expand review'}
+            onPress={() => setExpanded((value) => !value)}>
+            <Text style={styles.reviewBody} numberOfLines={expanded ? undefined : compact ? 3 : 6}>
+              {review.body}
+            </Text>
+          </Pressable>
         </View>
-      </Pressable>
+      </View>
 
       {review.verdict ? (
         <View style={styles.verdict}>
@@ -233,9 +263,21 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
       ) : null}
 
       {review.tagged?.length ? (
-        <Text style={styles.tagged} numberOfLines={1}>
-          With {review.tagged.map((person) => `@${person.username}`).join(', ')}
-        </Text>
+        <View style={styles.taggedRow}>
+          <Text style={styles.tagged}>With </Text>
+          {review.tagged.map((person, index) => (
+            <Pressable
+              key={person.id}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${person.displayName}'s profile`}
+              hitSlop={6}
+              onPress={() => router.push(`/user/${person.username}`)}>
+              <Text style={styles.taggedHandle}>
+                @{person.username}{index < review.tagged.length - 1 ? ', ' : ''}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       ) : null}
 
       <View style={styles.footer}>
@@ -380,6 +422,17 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 10.5,
     marginTop: -4,
+  },
+  taggedRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    marginTop: -4,
+  },
+  taggedHandle: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 10.5,
   },
   genreRatings: {
     flexDirection: 'row',

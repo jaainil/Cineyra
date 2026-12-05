@@ -1,4 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
+import { apiError } from '@/server/log';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { readMediaType } from '@/server/validation';
 import {
@@ -29,7 +31,9 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  const body = await request.json().catch(() => null);
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
   const movieId = Number(body?.movieId);
   const leadDays = Number(body?.leadDays);
   if (!Number.isSafeInteger(movieId) || movieId < 1 || movieId > 2147483647 ||
@@ -39,11 +43,22 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const reminder = await saveReleaseReminder(userId, {
-    movieId,
-    mediaType: readMediaType(body?.mediaType),
-    leadDays: leadDays as ReminderLead,
-  });
+  const mediaType = readMediaType(body?.mediaType);
+  if (!mediaType) {
+    return Response.json({ error: 'mediaType must be movie or tv' }, { status: 400 });
+  }
+  let reminder: Awaited<ReturnType<typeof saveReleaseReminder>>;
+  try {
+    reminder = await saveReleaseReminder(userId, {
+      movieId,
+      mediaType,
+      leadDays: leadDays as ReminderLead,
+    });
+  } catch (error) {
+    // saveReleaseReminder resolves the title via TMDB, which throws on
+    // outage — surface a structured 5xx instead of a framework 500.
+    return apiError(request, 'reminders.create', error);
+  }
   if (!reminder) {
     return Response.json(
       { error: 'Only upcoming releases with a confirmed date can be followed.' },
@@ -66,6 +81,9 @@ export async function DELETE(request: Request) {
     return Response.json({ error: 'movieId is required' }, { status: 400 });
   }
   const mediaType = readMediaType(url.searchParams.get('mediaType'));
+  if (!mediaType) {
+    return Response.json({ error: 'mediaType must be movie or tv' }, { status: 400 });
+  }
   const removed = await deleteReleaseReminder(userId, movieId, mediaType);
   return Response.json({ removed }, { headers: NO_STORE });
 }

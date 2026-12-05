@@ -9,7 +9,6 @@ export async function startErrorTracking() {
   if (started || !ERROR_DSN) return;
   // Expo web renders the root layout on the server; never load the RN SDK there.
   if (Platform.OS === 'web' && typeof window === 'undefined') return;
-  started = true;
   try {
     const Sentry = await import('@sentry/react-native');
     Sentry.init({
@@ -28,7 +27,21 @@ export async function startErrorTracking() {
         return event;
       },
     });
+    // Only mark started after init succeeds; a transient import failure
+    // previously disabled tracking for the whole process lifetime.
+    started = true;
   } catch {
     // Monitoring must never block the app from starting.
+  }
+}
+
+/** Report a caught render error (e.g. from the root ErrorBoundary). */
+export async function captureError(error: unknown) {
+  if (!started || !ERROR_DSN) return;
+  try {
+    const Sentry = await import('@sentry/react-native');
+    Sentry.captureException(error);
+  } catch {
+    // Reporting must never crash the fallback UI.
   }
 }

@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { releaseYear } from '@/lib/format';
 import type { LibraryEntry } from '@/types/movie';
 
-export function LibraryCard({
+function LibraryCardComponent({
   entry,
   width,
   onPress,
@@ -16,23 +17,33 @@ export function LibraryCard({
   width: number;
   onPress: () => void;
 }) {
-  const uri = posterUrl(entry.posterPath, 'w500');
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const posterSize = width <= 110 ? 'w185' : width <= 170 ? 'w342' : 'w500';
+  const uri = posterUrl(entry.posterPath, posterSize);
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${entry.title}, ${releaseYear(entry.releaseDate)}`}
+      accessibilityLabel={[
+        entry.title,
+        releaseYear(entry.releaseDate),
+        entry.mediaType === 'tv' ? 'series' : 'film',
+        entry.status === 'watched' ? 'watched' : 'on your watchlist',
+        entry.favorite ? 'favourite' : null,
+        entry.rating ? `rated ${entry.rating} out of 10` : null,
+      ].filter(Boolean).join(', ')}
       onPress={onPress}
       style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
       <View style={[styles.posterWrap, { height: width * 1.5 }]}>
-        {uri ? (
+        {uri && failedUri !== uri ? (
           <Image
             source={{ uri }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             cachePolicy="memory-disk"
-            recyclingKey={String(entry.id)}
+            recyclingKey={`${entry.mediaType}:${entry.movieId}`}
             transition={200}
+            onError={() => setFailedUri(uri)}
           />
         ) : (
           <View style={[StyleSheet.absoluteFill, styles.placeholder]}>
@@ -70,6 +81,8 @@ export function LibraryCard({
     </Pressable>
   );
 }
+
+export const LibraryCard = memo(LibraryCardComponent);
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },

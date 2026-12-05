@@ -7,7 +7,6 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   Share,
@@ -161,6 +160,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const [episodeError, setEpisodeError] = useState('');
   const [optimisticRating, setOptimisticRating] = useState<number | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [reviewPrompt, setReviewPrompt] = useState(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
@@ -214,9 +215,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   }
 
   async function onWatchlist() {
-    if (!detail || !requireAuth()) return;
+    if (!detail || actionBusy || !requireAuth()) return;
+    setActionBusy(true);
+    setActionError('');
     const result = await toggleWatchlist(detail);
+    setActionBusy(false);
     if (result.ok) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    else if (!result.needsAuth) setActionError(result.error ?? 'Could not update your watchlist.');
   }
 
   useEffect(() => {
@@ -226,10 +231,16 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   }, [reviewPrompt]);
 
   async function onWatched() {
-    if (!detail || !requireAuth()) return;
+    if (!detail || actionBusy || !requireAuth()) return;
     const wasWatched = manuallyWatched;
+    setActionBusy(true);
+    setActionError('');
     const result = await toggleWatched(detail);
-    if (!result.ok) return;
+    setActionBusy(false);
+    if (!result.ok) {
+      if (!result.needsAuth) setActionError(result.error ?? 'Could not update watched status.');
+      return;
+    }
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (wasWatched) {
       setReviewPrompt(false);
@@ -239,9 +250,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   }
 
   async function onFavorite() {
-    if (!detail || !requireAuth()) return;
+    if (!detail || actionBusy || !requireAuth()) return;
+    setActionBusy(true);
+    setActionError('');
     const result = await toggleFavorite(detail);
+    setActionBusy(false);
     if (result.ok) void Haptics.selectionAsync();
+    else if (!result.needsAuth) setActionError(result.error ?? 'Could not update your favourite.');
   }
 
   async function onRate(value: number) {
@@ -252,7 +267,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     setBusy(false);
     if (!result.ok) {
       setOptimisticRating(undefined);
-      Alert.alert('Could not save your rating', result.error ?? 'Try again in a moment.');
+      setActionError(result.error ?? 'Could not save your rating.');
     } else {
       setOptimisticRating(undefined);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -302,17 +317,28 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
   if (!detail) {
     const loading = isMovie ? movieQuery.isLoading : showQuery.isLoading;
+    const loadError = isMovie ? movieQuery.error : showQuery.error;
+    const retry = isMovie ? movieQuery.refresh : showQuery.refresh;
+    const goBack = () => (router.canGoBack() ? router.back() : router.replace('/discover'));
     return (
       <View style={styles.loadingRoot}>
         {loading ? (
           <ActivityIndicator color={colors.gold} />
+        ) : loadError ? (
+          <EmptyState
+            icon="cloud-offline-outline"
+            title={isMovie ? 'Couldn’t load this film' : 'Couldn’t load this series'}
+            body={loadError}
+            actionLabel="Retry"
+            onAction={retry}
+          />
         ) : (
           <EmptyState
             icon="alert-circle-outline"
             title={isMovie ? 'Film not found' : 'Series not found'}
             body="This title may have moved, or the connection is down."
             actionLabel="Go back"
-            onAction={() => router.back()}
+            onAction={goBack}
           />
         )}
       </View>
@@ -551,18 +577,24 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             </View>
           ) : null}
 
+          {actionError ? (
+            <Text accessibilityLiveRegion="polite" style={styles.actionErrorText}>
+              {actionError}
+            </Text>
+          ) : null}
           <View style={styles.actions}>
             <ActionButton
               icon={entry?.status === 'watchlist' ? 'bookmark' : 'bookmark-outline'}
               label="Watchlist"
               active={entry?.status === 'watchlist'}
-              disabled={entry?.status === 'watched'}
+              disabled={entry?.status === 'watched' || actionBusy}
               onPress={() => void onWatchlist()}
             />
             <ActionButton
               icon={manuallyWatched ? 'checkmark-circle' : 'checkmark-circle-outline'}
               label={isMovie ? 'Watched' : 'Whole show'}
               active={manuallyWatched}
+              disabled={actionBusy}
               onPress={() => void onWatched()}
             />
             <ActionButton icon="create-outline" label="Review" onPress={openReview} />
@@ -662,7 +694,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   </Text>
                   <Text style={styles.collectionMeta}>Film collection</Text>
                 </View>
-                <Ionicons name="albums-outline" size={17} color={colors.gold} />
+                <Ionicons name="film-outline" size={15} color={colors.textFaint} />
               </View>
             </View>
           ) : null}
@@ -780,6 +812,17 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 </Text>
               ) : null}
               {episodesQuery.isLoading ? <ActivityIndicator color={colors.gold} /> : null}
+              {episodesQuery.error && !episodesQuery.data ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading episodes"
+                  hitSlop={8}
+                  onPress={episodesQuery.refresh}>
+                  <Text style={styles.episodeError}>
+                    Couldn’t load episodes. {episodesQuery.error} Tap to retry.
+                  </Text>
+                </Pressable>
+              ) : null}
               {seasonEpisodes.map((episode) => {
                 const log = loggedEpisodes.find(
                   (item) => item.season === selectedSeason?.number && item.episode === episode.number
@@ -1044,6 +1087,18 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               </View>
             ) : reviewsQuery.isLoading ? (
               <ActivityIndicator color={colors.gold} style={styles.reviewsLoading} />
+            ) : reviewsQuery.error && !reviewsQuery.data ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading reviews"
+                hitSlop={8}
+                onPress={reviewsQuery.refresh}
+                style={styles.firstReview}>
+                <Ionicons name="cloud-offline-outline" size={18} color={colors.danger} />
+                <Text style={styles.firstReviewText}>
+                  Couldn’t load reviews. Tap to retry.
+                </Text>
+              </Pressable>
             ) : !myReview ? (
               <View style={styles.firstReview}>
                 <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.gold} />
@@ -1877,6 +1932,13 @@ const styles = StyleSheet.create({
   },
   episodeActionText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 13 },
   episodeHint: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11.5 },
+  actionErrorText: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginBottom: 10,
+  },
   episodeError: { color: colors.danger, fontFamily: fonts.medium, fontSize: 12.5 },
   episodeRow: {
     flexDirection: 'row',

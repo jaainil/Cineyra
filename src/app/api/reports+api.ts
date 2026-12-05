@@ -1,4 +1,5 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
 import {
   isUuid,
   reportContent,
@@ -9,11 +10,13 @@ import { enforceRateLimit } from '@/server/rate-limit';
 import { getSql, lockWrite } from '@/server/db';
 
 function isAdmin(userId: string) {
+  // JWT `sub` casing isn't guaranteed; compare case-insensitively so an
+  // uppercase UUID pasted into ADMIN_USER_IDS still matches.
   return (process.env.ADMIN_USER_IDS ?? '')
     .split(',')
-    .map((id) => id.trim())
+    .map((id) => id.trim().toLowerCase())
     .filter(Boolean)
-    .includes(userId);
+    .includes(userId.toLowerCase());
 }
 
 export async function POST(request: Request) {
@@ -28,7 +31,9 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  const body = await request.json().catch(() => null);
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
   if (!body || typeof body !== 'object') {
     return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
@@ -67,6 +72,10 @@ export async function GET(request: Request) {
   if (!userId || !isAdmin(userId)) {
     return Response.json({ error: 'Not found' }, { status: 404 });
   }
+  const limited = await enforceRateLimit(request, {
+    name: 'reports-admin-read', limit: 60, windowSeconds: 60, userId,
+  });
+  if (limited) return limited;
 
   const sql = getSql();
   const rows = await sql`
@@ -89,8 +98,14 @@ export async function PATCH(request: Request) {
   if (!userId || !isAdmin(userId)) {
     return Response.json({ error: 'Not found' }, { status: 404 });
   }
+  const limited = await enforceRateLimit(request, {
+    name: 'reports-admin-write', limit: 60, windowSeconds: 60, userId,
+  });
+  if (limited) return limited;
 
-  const body = await request.json().catch(() => null);
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
   const reportId = Number((body as Record<string, unknown> | null)?.reportId);
   const action = (body as Record<string, unknown> | null)?.action;
   if (!Number.isSafeInteger(reportId) || reportId < 1 ||

@@ -178,13 +178,20 @@ export async function ensureProfile(userId: string) {
   return (existing[0] as Row | undefined) ?? null;
 }
 
-export async function getLibrary(userId: string): Promise<LibraryEntry[]> {
+export async function getLibrary(
+  userId: string,
+  limit = 10_000,
+  offset = 0,
+): Promise<LibraryEntry[]> {
   const sql = getSql();
+  const boundedLimit = Math.min(Math.max(Math.floor(limit) || 0, 0), 10_000);
+  const boundedOffset = Math.max(Math.floor(offset) || 0, 0);
   const rows = await sql`
     select id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes, tv_manually_watched
     from public.entries
     where user_id = ${userId}::uuid
-    order by updated_at desc
+    order by updated_at desc, id desc
+    limit ${boundedLimit} offset ${boundedOffset}
   `;
   return (rows as Row[]).map(mapEntry);
 }
@@ -319,7 +326,7 @@ export async function getMovieReviews(movieId: number, viewerId: string | null, 
   return (rows as Row[]).map((row) => mapReview(row, viewerId));
 }
 
-export async function getFeedReviews(viewerId: string | null, limit = 30): Promise<Review[]> {
+export async function getFeedReviews(viewerId: string | null, limit = 30, offset = 0): Promise<Review[]> {
   const sql = getSql();
   const rows = await sql`
     select r.id, r.movie_id, r.title, r.poster_path, r.release_date, r.rating, r.body,
@@ -343,8 +350,8 @@ export async function getFeedReviews(viewerId: string | null, limit = 30): Promi
     from public.reviews r
     join public.profiles p on p.id = r.user_id
     where public.can_view_community_review(r.user_id, ${viewerId}::uuid, r.status)
-    order by r.created_at desc
-    limit ${limit}
+    order by r.created_at desc, r.id desc
+    limit ${limit} offset ${offset}
   `;
   return (rows as Row[]).map((row) => mapReview(row, viewerId));
 }
@@ -710,6 +717,7 @@ async function buildProfile(
     reviews,
     favorites: (favoritesRows as Row[]).map(mapEntry),
     taste,
+    showWatchTime: settings.showWatchTime || viewerId === id,
   };
 }
 
@@ -749,11 +757,13 @@ export async function searchProfiles(
   if (trimmed.length < 2) return [];
 
   const sql = getSql();
-  const pattern = `%${trimmed}%`;
+  // Escape LIKE wildcards so `%`/`_` in the query match literally instead of
+  // enumerating every public profile (this endpoint is unauthenticated).
+  const pattern = `%${trimmed.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
   const rows = await sql`
     select id, username, display_name, avatar_url
     from public.profiles
-    where (username ilike ${pattern} or display_name ilike ${pattern})
+    where (username ilike ${pattern} escape '\' or display_name ilike ${pattern} escape '\')
       and (${excludeId}::uuid is null or id <> ${excludeId}::uuid)
       and public.can_view_community_profile(id, ${excludeId}::uuid)
     order by (lower(username) = lower(${trimmed})) desc, display_name

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type PropsWithChildren,
 } from 'react';
@@ -48,16 +49,21 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Bumped by sign-out: a session lookup that started before sign-out must
+  // not resurrect the signed-in UI when it resolves afterwards.
+  const authGeneration = useRef(0);
 
   const refresh = useCallback(async () => {
+    const generation = authGeneration.current;
     try {
       await hydrateAuthStorage();
       const { data } = await authClient.getSession();
+      if (generation !== authGeneration.current) return;
       setUser((data?.user as AuthUser | undefined) ?? null);
     } catch {
-      setUser(null);
+      if (generation === authGeneration.current) setUser(null);
     } finally {
-      setIsLoading(false);
+      if (generation === authGeneration.current) setIsLoading(false);
     }
   }, []);
 
@@ -283,6 +289,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const signOut = useCallback(async () => {
+    authGeneration.current += 1;
     try {
       await authClient.signOut();
     } catch {

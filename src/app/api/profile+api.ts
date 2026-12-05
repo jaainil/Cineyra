@@ -1,4 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
+import { apiError } from '@/server/log';
 import { getMyProfile, ensureProfile } from '@/server/community';
 import { getSql } from '@/server/db';
 import { enforceRateLimit } from '@/server/rate-limit';
@@ -33,12 +35,9 @@ export async function PATCH(request: Request) {
   });
   if (limited) return limited;
 
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
-  }
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
 
   await ensureProfile(userId);
   const sql = getSql();
@@ -47,6 +46,14 @@ export async function PATCH(request: Request) {
     typeof body?.displayName === 'string' ? body.displayName.trim().slice(0, 80) : null;
   const bio = typeof body?.bio === 'string' ? body.bio.trim().slice(0, 280) : null;
   const avatarUrl = body?.avatarUrl === undefined ? null : readAvatarUrl(body.avatarUrl);
+  // A non-empty but invalid avatar URL must fail loudly instead of silently
+  // keeping the old avatar while returning 200.
+  if (typeof body?.avatarUrl === 'string' && body.avatarUrl.trim() && avatarUrl === null) {
+    return Response.json(
+      { error: 'Avatar must be a valid HTTPS image URL.' },
+      { status: 400 },
+    );
+  }
   const username =
     typeof body?.username === 'string' ? body.username.trim().toLowerCase() : null;
 
@@ -74,7 +81,7 @@ export async function PATCH(request: Request) {
     if (error?.code === '23505') {
       return Response.json({ error: 'That username is already taken.' }, { status: 409 });
     }
-    throw error;
+    return apiError(request, 'profile.update', error);
   }
 
   const profile = await getMyProfile(userId, userId);

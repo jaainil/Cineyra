@@ -58,18 +58,29 @@ async function scheduleLocalReminder(reminder: Reminder) {
       importance: module.AndroidImportance.DEFAULT,
     });
   }
+  // Honor the chosen lead time (previously always release day 09:00, while
+  // the server-side in-app notification respected leadDays).
+  const release = new Date(`${reminder.releaseDate}T09:00:00`);
+  const triggerDate = new Date(release);
+  triggerDate.setDate(triggerDate.getDate() - (reminder.leadDays || 0));
+  const releaseLabel = new Date(`${reminder.releaseDate}T12:00:00`).toLocaleDateString();
+  const body = reminder.leadDays > 0
+    ? `Releases on ${releaseLabel} — ${reminder.leadDays} day${reminder.leadDays === 1 ? '' : 's'} to go.`
+    : `Releases today, ${releaseLabel}.`;
   await module.scheduleNotificationAsync({
     identifier: `release-${reminder.mediaType}-${reminder.movieId}`,
     content: {
       title: reminder.title,
-      body: `Releases on ${new Date(`${reminder.releaseDate}T12:00:00`).toLocaleDateString()}.`,
+      body,
       data: {
         url: reminder.mediaType === 'tv' ? `/tv/${reminder.movieId}` : `/movie/${reminder.movieId}`,
       },
     },
     trigger: {
       type: module.SchedulableTriggerInputTypes.DATE,
-      date: new Date(`${reminder.releaseDate}T09:00:00`),
+      // A trigger in the past fires immediately on most platforms; clamp to
+      // now so a same-day lead doesn't schedule a silently dropped alert.
+      date: triggerDate.getTime() > Date.now() ? triggerDate : new Date(),
       channelId: 'release-reminders',
     },
   });

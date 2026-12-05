@@ -34,6 +34,8 @@ type ApiOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   auth?: boolean;
+  /** Per-request override (the recommendations build can legitimately take >15s). */
+  timeoutMs?: number;
 };
 
 type MutationListener = (path: string, result: unknown) => void;
@@ -48,10 +50,11 @@ async function fetchWithTimeout(
   path: string,
   method: string,
   headers: Record<string, string>,
-  body: string | undefined
+  body: string | undefined,
+  timeoutMs: number = REQUEST_TIMEOUT_MS
 ) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(`${API_ORIGIN}${path}`, {
       method,
@@ -71,7 +74,11 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   if (options.body !== undefined) headers['content-type'] = 'application/json';
 
   let response: Response;
-  let attempt = 0;
+  // Separate retry budgets per failure class: a network failure followed by
+  // a 401 (or vice versa) must still get its own retry instead of sharing
+  // one counter and giving up.
+  let authRetried = false;
+  let transientRetried = false;
 
   while (true) {
     if (options.auth !== false) {
@@ -85,26 +92,27 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
         path,
         method,
         headers,
-        options.body !== undefined ? JSON.stringify(options.body) : undefined
+        options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        options.timeoutMs
       );
     } catch {
-      if (method === 'GET' && attempt === 0) {
-        attempt += 1;
+      if (method === 'GET' && !transientRetried) {
+        transientRetried = true;
         continue;
       }
       throw new ApiError('You appear to be offline or the request timed out.', 0);
     }
 
-    if (response.status === 401 && options.auth !== false && attempt === 0) {
+    if (response.status === 401 && options.auth !== false && !authRetried) {
+      authRetried = true;
       const refreshed = await refreshAuthToken();
       if (refreshed) {
-        attempt += 1;
         continue;
       }
     }
 
-    if (method === 'GET' && response.status >= 500 && attempt === 0) {
-      attempt += 1;
+    if (method === 'GET' && response.status >= 500 && !transientRetried) {
+      transientRetried = true;
       continue;
     }
 

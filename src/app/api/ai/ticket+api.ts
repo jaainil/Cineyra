@@ -2,7 +2,7 @@ import { aiError, aiRoute, readAiMedia } from '@/server/ai-request';
 import { openRouterConfigured, openRouterJson } from '@/server/openrouter';
 import { parseTicket, ticketFields } from '@/lib/ticket';
 
-export const POST = aiRoute('ticket', { hourly: 20, daily: 10, media: true }, async ({ body, signal, charge }) => {
+export const POST = aiRoute('ticket', { hourly: 20, daily: 10, media: true }, async ({ body, signal, deadlineAt, charge }) => {
   const image = readAiMedia(body.image, 'image');
   if (!image) return aiError(400, 'invalid_input', 'Choose a supported ticket image under 8 MB.');
   if (!openRouterConfigured()) return aiError(503, 'ai_unavailable', 'Ticket scanning is temporarily unavailable.');
@@ -29,7 +29,7 @@ export const POST = aiRoute('ticket', { hourly: 20, daily: 10, media: true }, as
         ],
       },
     ],
-    { temperature: 0, maxTokens: 1200, signal, retryTransient: true }
+    { temperature: 0, maxTokens: 1200, signal, retryTransient: true, deadlineAt }
   );
 
   if (typeof result?.data.text !== 'string') {

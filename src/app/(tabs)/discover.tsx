@@ -22,11 +22,13 @@ import { PosterCard } from '@/components/ui/poster-card';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
+import { api } from '@/lib/api';
 import { useAccountData } from '@/lib/account-data';
 import { useAuth } from '@/lib/auth-context';
 import { useLibrary } from '@/lib/library-context';
 import { offlineHome, offlineMovies, offlineSearch } from '@/lib/offline';
 import { logRecommendationImpressions } from '@/lib/recommendations';
+import { useTabScrollToTop } from '@/lib/tab-scroll';
 import type {
   CatalogSearch, CollectionPreview, MovieSummary, RecommendationMovie, SearchItem, SearchResults,
 } from '@/types/movie';
@@ -67,14 +69,18 @@ export default function DiscoverScreen() {
   const showForYou = sort === 'for_you' && hasPersonalized && !isSearching;
   const browseSort: BrowseSort = sort === 'for_you' ? 'popular' : sort;
 
+  /* eslint-disable react-hooks/set-state-in-effect -- sort resets when auth state changes */
   useEffect(() => {
     if (!user) {
-      if (!sortTouched.current) setSort('popular');
+      // Always reset: a touched 'for_you' sort would leave no chip selected
+      // for guests (the chip is hidden) while silently falling back.
+      setSort('popular');
       return;
     }
     if (!sortTouched.current && hasPersonalized) setSort('for_you');
     if (!sortTouched.current && recommendations && !hasPersonalized) setSort('popular');
   }, [user, hasPersonalized, recommendations]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const personalizedItems = useMemo<RecommendationMovie[]>(() => {
     if (!recommendations?.personalized) return [];
@@ -137,12 +143,15 @@ export default function DiscoverScreen() {
     isSearching ? `/api/search?query=${encodeURIComponent(debounced)}` : null
   );
   const collectionsQuery = useApi<{ collections: CollectionPreview[] }>('/api/collections');
+  const listRef = useRef<React.ComponentRef<typeof FlatList<DiscoverItem>>>(null);
+  useTabScrollToTop('discover', listRef);
   const [more, setMore] = useState<{
     key: string;
     items: MovieSummary[];
     page: number;
   }>({ key: '', items: [], page: 1 });
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState('');
 
   // Refresh regional results when the tab comes back into focus (for example
   // after the country was changed in onboarding).
@@ -178,14 +187,15 @@ export default function DiscoverScreen() {
   const results = useMemo<DiscoverItem[]>(() => {
     if (isSearching) {
       if (search.data) return search.data.results;
+      if (!search.error) return [];
       return offlineSearch(debounced).map((movie) => ({ ...movie, mediaType: 'movie' as const }));
     }
     if (showForYou) return personalizedResults;
-    const primary = movies.data?.results ?? (
-      genre
+    const primary = movies.data?.results ?? (movies.error
+      ? genre
         ? offlineMovies.filter((movie) => movie.genreIds.includes(genre))
         : [...offlineHome.popular]
-    );
+      : []);
     const extra = more.key === filterKey ? more.items : [];
     const seen = new Set<string>();
     const filmItems = [...primary, ...extra].flatMap((movie) => {
@@ -230,7 +240,7 @@ export default function DiscoverScreen() {
     }
     return mixed;
   }, [debounced, genre, isSearching, showForYou, personalizedResults,
-    includeSeries, more, movies.data, search.data, shows.data, filterKey]);
+    includeSeries, more, movies.data, movies.error, search.data, search.error, shows.data, filterKey]);
 
   const columns = width > 1000 ? 5 : width > 700 ? 4 : 3;
   const horizontalPadding = 20;
@@ -238,27 +248,28 @@ export default function DiscoverScreen() {
   const available = Math.min(width, 1100) - horizontalPadding * 2 - gap * (columns - 1);
   const cardWidth = Math.max(96, available / columns);
 
-  const canLoadMore = !isSearching && !showForYou && !!data && data.page < data.totalPages;
+  const lastLoadedPage = more.key === filterKey ? more.page : (data?.page ?? 1);
+  const canLoadMore = !isSearching && !showForYou && !!data && lastLoadedPage < data.totalPages;
 
   async function loadMore() {
     if (loadingMore) return;
     setLoadingMore(true);
+    setMoreError('');
     try {
       const nextPage = (more.key === filterKey ? more.page : 1) + 1;
-      const response = await fetch(
+      const payload = await api<SearchResults>(
         `/api/movies/discover?${genre ? `genre=${genre}&` : ''}sort=${browseSort}&page=${nextPage}`
       );
-      const payload = (await response.json()) as SearchResults;
       setMore({
         key: filterKey,
         items: [
           ...(more.key === filterKey ? more.items : []),
-          ...payload.results,
+          ...(Array.isArray(payload?.results) ? payload.results : []),
         ],
-        page: nextPage,
+        page: Number.isInteger(payload?.page) ? payload.page : nextPage,
       });
-    } catch {
-      // Silent; the button can be tapped again.
+    } catch (error) {
+      setMoreError(error instanceof Error ? error.message : 'Could not load more films.');
     } finally {
       setLoadingMore(false);
     }
@@ -267,6 +278,7 @@ export default function DiscoverScreen() {
   return (
     <View style={styles.root}>
       <FlatList
+        ref={listRef}
         key={`grid-${columns}`}
         data={results}
         numColumns={columns}
@@ -276,6 +288,7 @@ export default function DiscoverScreen() {
           { paddingTop: insets.top + 10, paddingBottom: 140 },
         ]}
         columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={styles.headerWrap}>
@@ -324,7 +337,11 @@ export default function DiscoverScreen() {
                 style={styles.searchInput}
               />
               {query.length > 0 ? (
-                <Pressable onPress={() => setQuery('')} hitSlop={10}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  onPress={() => setQuery('')}
+                  hitSlop={12}>
                   <Ionicons name="close-circle" size={17} color={colors.textFaint} />
                 </Pressable>
               ) : (
@@ -523,6 +540,7 @@ export default function DiscoverScreen() {
         renderItem={({ item }) => (
           <PosterCard
             movie={displayMovie(item)}
+            mediaType={item.mediaType}
             width={cardWidth}
             typeLabel={item.mediaType === 'tv' ? 'Series' : undefined}
             reason={showForYou && 'reason' in item ? item.reason : undefined}
@@ -555,7 +573,18 @@ export default function DiscoverScreen() {
           )
         }
         ListFooterComponent={
-          canLoadMore ? (
+          moreError ? (
+            <View style={styles.moreErrorWrap}>
+              <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>{moreError}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void loadMore()}
+                disabled={loadingMore}
+                style={({ pressed }) => [styles.loadMore, pressed && styles.pressed]}>
+                <Text style={styles.loadMoreText}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : canLoadMore ? (
             <Pressable
               onPress={() => void loadMore()}
               disabled={loadingMore}
@@ -806,6 +835,17 @@ const styles = StyleSheet.create({
   emptyWrap: {
     paddingVertical: 50,
     alignItems: 'center',
+  },
+  moreErrorWrap: {
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+  },
+  moreErrorText: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    textAlign: 'center',
   },
   loadMore: {
     marginTop: 18,

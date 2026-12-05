@@ -1,8 +1,10 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
 import { getSql } from '@/server/db';
 import { getSeason, getShow } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { deleteTvEntry, removeTvEpisodes, saveTvProgress } from '@/server/tv-progress';
+import { parseBoundedInt } from '@/server/validation';
 
 export async function GET(request: Request) {
   const userId = await getUserId(request);
@@ -14,16 +16,26 @@ export async function GET(request: Request) {
     userId,
   });
   if (limited) return limited;
-  return readProgress(userId);
+  const params = new URL(request.url).searchParams;
+  const limit = parseBoundedInt(params.get('limit'), 1, 10_000);
+  if (params.has('limit') && limit === null) {
+    return Response.json({ error: 'Invalid limit' }, { status: 400 });
+  }
+  const offset = parseBoundedInt(params.get('offset'), 0, 1_000_000) ?? 0;
+  return readProgress(userId, limit ?? 10_000, offset);
 }
 
-async function readProgress(userId: string) {
+async function readProgress(userId: string, episodesLimit = 10_000, episodesOffset = 0) {
   const sql = getSql();
   const [shows, episodes] = await Promise.all([
     sql`select movie_id as id, title, poster_path as "posterPath", release_date as "releaseDate"
         from public.entries where user_id = ${userId} and media_type = 'tv' order by updated_at desc`,
+    // Optional pagination for very large episode histories (bounded by the
+    // caller); the app's default read remains the complete set.
     sql`select show_id as "showId", season, episode, watched_at as "watchedAt"
-        from public.tv_episodes_watched where user_id = ${userId}`,
+        from public.tv_episodes_watched where user_id = ${userId}
+        order by watched_at desc, show_id, season, episode
+        limit ${Math.min(Math.max(Math.floor(episodesLimit) || 0, 0), 10_000)} offset ${Math.max(Math.floor(episodesOffset) || 0, 0)}`,
   ]);
   return Response.json({ shows, episodes }, { headers: { 'Cache-Control': 'no-store' } });
 }
@@ -38,7 +50,12 @@ export async function POST(request: Request) {
     userId,
   });
   if (limited) return limited;
-  const body = await request.json().catch(() => null);
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body as Record<string, any> | null;
+  if (!body || typeof body !== 'object') {
+    return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
   const id = body?.id;
   if (!Number.isInteger(id) || id < 1 || id > 2147483647 || typeof body.watched !== 'boolean') {
     return Response.json({ error: 'Invalid progress update' }, { status: 400 });
@@ -60,6 +77,13 @@ export async function POST(request: Request) {
   }
   if (watched) {
     const episodes = isSeason ? await getSeason(id, season) : [];
+    if (episodes === null) {
+      // TMDB could not be read — retryable 503, not "no episodes had aired".
+      return Response.json(
+        { error: 'Could not load episodes right now. Try again in a moment.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
     const available = episodes.filter((item) =>
       item.airDate && item.airDate <= (date ?? today) && (!isEpisode || item.number === episode)
     );

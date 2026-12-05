@@ -1,6 +1,7 @@
 import { searchCatalog } from '@/server/search';
 import { searchMovies } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { parseBoundedInt } from '@/server/validation';
 import type { MovieSummary, SearchResults } from '@/types/movie';
 
 export async function GET(request: Request) {
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const query = (url.searchParams.get('query') ?? '').trim();
-  const page = Math.min(10, Math.max(1, Number(url.searchParams.get('page') ?? '1') || 1));
+  const page = parseBoundedInt(url.searchParams.get('page'), 1, 10) ?? 1;
 
   // Empty queries keep the old discovery behaviour.
   if (!query) {
@@ -25,6 +26,18 @@ export async function GET(request: Request) {
   }
 
   const catalog = await searchCatalog(query, page);
+  // Exact TMDB hits: the dedicated movie endpoint returns true movie-only
+  // totals (the multi-search totals cover TV too, and filtering its slice
+  // fabricates counts). Fuzzy/offline catalog results keep catalog totals,
+  // which describe exactly the returned set.
+  if (!catalog.fuzzy && catalog.source === 'tmdb') {
+    const direct = await searchMovies(query, page);
+    return Response.json({ ...direct, fuzzy: false }, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
+      },
+    });
+  }
   const results: MovieSummary[] = catalog.results
     .filter((item) => item.mediaType === 'movie')
     .map((item) => ({

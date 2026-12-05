@@ -1,4 +1,5 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { readVerdict } from '@/lib/verdict';
 import { readVibes } from '@/lib/vibes';
@@ -13,9 +14,18 @@ import {
 } from '@/server/community';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
-import { readMediaType, readPosterPath, readReleaseDate, readTitle } from '@/server/validation';
+import { parseBoundedInt, readMediaType, readPosterPath, readReleaseDate, readTitle } from '@/server/validation';
+import { resolveCatalogTitle } from '@/server/tmdb';
 
 export async function GET(request: Request) {
+  try {
+    return await readReviews(request);
+  } catch (error) {
+    return apiError(request, 'reviews.read', error);
+  }
+}
+
+async function readReviews(request: Request) {
   const userId = await getUserId(request);
   const limited = await enforceRateLimit(request, {
     name: 'reviews-read',
@@ -32,8 +42,8 @@ export async function GET(request: Request) {
   const username = url.searchParams.get('username');
   if (url.searchParams.get('author') === 'me') {
     if (!userId) return unauthorized();
-    const offset = Math.max(0, Math.min(100_000, Number(url.searchParams.get('offset')) || 0));
-    const reviews = await getReviewsByAuthor(userId, userId, 24, Math.floor(offset));
+    const offset = parseBoundedInt(url.searchParams.get('offset'), 0, 100_000) ?? 0;
+    const reviews = await getReviewsByAuthor(userId, userId, 24, offset);
     return Response.json({ reviews }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
   const titleId = Number(movieParam);
@@ -65,9 +75,13 @@ export async function GET(request: Request) {
     return Response.json({ reviews, community }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
 
-  const limitParam = Number(url.searchParams.get('limit') ?? '30');
-  const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 50) : 30;
-  const reviews = await getFeedReviews(userId, limit);
+  const limitParam = url.searchParams.get('limit');
+  const limit = limitParam === null ? 30 : parseBoundedInt(limitParam, 1, 50);
+  if (limit === null) {
+    return Response.json({ error: 'Invalid limit' }, { status: 400 });
+  }
+  const offset = parseBoundedInt(url.searchParams.get('offset'), 0, 100_000) ?? 0;
+  const reviews = await getFeedReviews(userId, limit, offset);
   return Response.json({ reviews }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
@@ -83,10 +97,10 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
+  if (!body || typeof body !== 'object') {
     return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
@@ -122,12 +136,18 @@ export async function POST(request: Request) {
     }
   }
 
+  const mediaType = readMediaType(body.mediaType);
+  if (!mediaType) {
+    return Response.json({ error: 'mediaType must be movie or tv' }, { status: 400 });
+  }
+
+  const canonical = await resolveCatalogTitle(mediaType, movieId);
   let review: Awaited<ReturnType<typeof saveReview>>;
   try {
     review = await saveReview(userId, {
       movieId,
-      mediaType: readMediaType(body.mediaType),
-      title,
+      mediaType,
+      title: canonical?.title ?? title,
       rating,
       body: text,
       genreRatings,
@@ -136,8 +156,10 @@ export async function POST(request: Request) {
       taggedUserIds: Array.isArray(body.taggedUserIds)
         ? body.taggedUserIds.filter((id: unknown): id is string => typeof id === 'string').slice(0, 10)
         : undefined,
-      posterPath: readPosterPath(body.posterPath),
-      releaseDate: readReleaseDate(body.releaseDate),
+      posterPath: canonical ? readPosterPath(canonical.posterPath) : readPosterPath(body.posterPath),
+      releaseDate: canonical?.releaseDate
+        ? readReleaseDate(canonical.releaseDate)
+        : readReleaseDate(body.releaseDate),
     });
   } catch (error) {
     return apiError(request, 'reviews.create', error);

@@ -74,6 +74,7 @@ function ReviewsSheet() {
   const [more, setMore] = useState<Review[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [exhausted, setExhausted] = useState(false);
   const reviews = [...new Map([...(profile?.reviews ?? []), ...more].map((review) => [review.id, review])).values()];
 
   async function loadMore() {
@@ -81,7 +82,10 @@ function ReviewsSheet() {
     setError('');
     try {
       const result = await api<{ reviews: Review[] }>(`/api/reviews?author=me&offset=${reviews.length}`);
-      setMore((previous) => [...previous, ...result.reviews]);
+      // An empty page means the list shrank underneath us; stop asking for
+      // the same offset forever.
+      if (!result.reviews?.length) setExhausted(true);
+      setMore((previous) => [...previous, ...(result.reviews ?? [])]);
     } catch {
       setError('Could not load more reviews. Try again.');
     } finally {
@@ -97,7 +101,7 @@ function ReviewsSheet() {
           {profileLoading ? 'Loading reviews…' : profileError ?? 'Your published reviews will appear here.'}
         </Text>
       )}
-      {reviews.length < (profile?.stats.reviews ?? 0) && (
+      {!exhausted && reviews.length < (profile?.stats.reviews ?? 0) && (
         <Chip label={loading ? 'Loading…' : 'Load more'} disabled={loading} onPress={() => void loadMore()} />
       )}
       {!!error && <Text style={discoveryStyles.error}>{error}</Text>}

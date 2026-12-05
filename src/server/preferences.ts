@@ -3,6 +3,7 @@ import { GENRE_BY_ID } from '@/constants/genres';
 import { INDUSTRY_BY_KEY, languagesForIndustries } from '@/constants/industries';
 import { VIBES, type Vibe } from '@/lib/vibes';
 import { getSql } from '@/server/db';
+import { readPosterPath } from '@/server/validation';
 import type { Genre, TasteDirector, TasteProfile } from '@/types/movie';
 
 type Row = Record<string, any>;
@@ -89,14 +90,19 @@ export async function savePreferences(
     .map((genre) => ({
       id: Number(genre.id),
       name: GENRE_BY_ID.get(Number(genre.id))?.name ?? genre.name,
-    }));
+    }))
+    .filter((genre, index, all) => all.findIndex((item) => item.id === genre.id) === index)
+    .slice(0, 50);
   const directors = (input.directors ?? [])
     .filter((director) => Number.isSafeInteger(Number(director.id)) && !!director.name)
     .map((director) => ({
       id: Number(director.id),
       name: String(director.name).slice(0, 120),
-      profilePath: typeof director.profilePath === 'string' ? director.profilePath : null,
-    }));
+      // Only TMDB-style relative image paths are stored (same rule as posters).
+      profilePath: readPosterPath(director.profilePath),
+    }))
+    .filter((director, index, all) => all.findIndex((item) => item.id === director.id) === index)
+    .slice(0, 50);
   const country =
     input.country !== undefined
       ? normalizeCountryCode(input.country) ?? DEFAULT_COUNTRY_CODE
@@ -122,7 +128,7 @@ export async function savePreferences(
     values (
       ${userId}::uuid, ${industries}, ${languages}, ${JSON.stringify(genres)}::jsonb,
       ${JSON.stringify(directors)}::jsonb, ${moods}, ${country},
-      ${input.onboardingCompleted ?? true}, ${discoveryLevel}, now()
+      ${input.onboardingCompleted ?? false}, ${discoveryLevel}, now()
     )
     on conflict (user_id) do update set
       industries = case when ${input.industries !== undefined} then excluded.industries else user_preferences.industries end,

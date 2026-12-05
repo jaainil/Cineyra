@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors } from '@/constants/tokens';
@@ -14,19 +14,27 @@ type SkeletonProps = {
  * A quiet pulsing placeholder used while real content is loading. The
  * animation runs on the native driver, so it stays smooth while JS is busy.
  */
-export function Skeleton({ width, height = 12, radius = 8, style }: SkeletonProps) {
-  const [pulse] = useState(() => new Animated.Value(0));
+// One shared pulse for every skeleton on screen. Previously each Skeleton
+// ran its own Animated loop — a 10-card grid meant ~30 concurrent loops.
+const sharedPulse = new Animated.Value(0);
+let pulseStarted = false;
 
+function ensurePulseLoop() {
+  if (pulseStarted) return;
+  pulseStarted = true;
+  Animated.loop(
+    Animated.sequence([
+      Animated.timing(sharedPulse, { toValue: 1, duration: 850, useNativeDriver: true }),
+      Animated.timing(sharedPulse, { toValue: 0, duration: 850, useNativeDriver: true }),
+    ])
+  ).start();
+}
+
+export function Skeleton({ width, height = 12, radius = 8, style }: SkeletonProps) {
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 850, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 850, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
+    ensurePulseLoop();
+  }, []);
+  const pulse = sharedPulse;
 
   return (
     <Animated.View

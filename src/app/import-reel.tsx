@@ -105,12 +105,17 @@ export default function ImportReelScreen() {
     }
   }
 
+  const [addingId, setAddingId] = useState<number | null>(null);
+
   async function add(movie: MovieSummary, status: Added) {
     if (!user) {
       router.push('/sign-in');
       return;
     }
+    if (addingId !== null) return;
+    setAddingId(movie.id);
     const result = await addToLibrary(movie, status);
+    setAddingId(null);
     if (result.ok) {
       void Haptics.selectionAsync();
     } else if (result.needsAuth) {
@@ -163,10 +168,12 @@ export default function ImportReelScreen() {
           <Text style={s.heading}>{movies.length} films found</Text>
           <Pressable
             accessibilityRole="button"
-            disabled={busy}
+            disabled={busy || movies.every((movie) => getEntry(movie.id))}
             onPress={() => void addAll()}
-            style={[s.action, busy && { opacity: 0.5 }]}>
-            <Text style={s.actionText}>Add all to watchlist</Text>
+            style={[s.action, (busy || movies.every((movie) => getEntry(movie.id))) && { opacity: 0.5 }]}>
+            <Text style={s.actionText}>
+              {movies.every((movie) => getEntry(movie.id)) ? 'All in your library' : 'Add all to watchlist'}
+            </Text>
           </Pressable>
           {movies.map((movie) => {
             const state = getEntry(movie.id)?.status;
@@ -208,12 +215,12 @@ export default function ImportReelScreen() {
                 </View>
                 {state !== 'watched' ? (
                   <View style={{ gap: 5 }}>
-                    {!state && <Pressable disabled={busy} onPress={() => void add(movie, 'watchlist')}>
+                    {!state && <Pressable disabled={busy || addingId !== null} onPress={() => void add(movie, 'watchlist')}>
                       <Text style={{ color: colors.gold, fontSize: 10, fontWeight: '600' }}>
                         Watchlist
                       </Text>
                     </Pressable>}
-                    <Pressable disabled={busy} onPress={() => void add(movie, 'watched')}>
+                    <Pressable disabled={busy || addingId !== null} onPress={() => void add(movie, 'watched')}>
                       <Text style={{ color: colors.textSecondary, fontSize: 10 }}>
                         Watched
                       </Text>

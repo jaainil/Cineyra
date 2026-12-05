@@ -52,11 +52,22 @@ export default function CollectionDetailScreen() {
       <View style={styles.center}>
         {query.isLoading ? (
           <ActivityIndicator color={colors.gold} />
+        ) : query.error && !/not found/i.test(query.error) ? (
+          <>
+            <Ionicons name="cloud-offline-outline" size={24} color={colors.danger} />
+            <Text style={styles.missingText}>Couldn’t load this collection</Text>
+            <Text style={styles.missingDetail}>{query.error}</Text>
+            <Pressable onPress={query.refresh} style={styles.missingButton}>
+              <Text style={styles.missingButtonText}>Retry</Text>
+            </Pressable>
+          </>
         ) : (
           <>
             <Ionicons name="albums-outline" size={24} color={colors.textFaint} />
             <Text style={styles.missingText}>Collection not found</Text>
-            <Pressable onPress={() => router.back()} style={styles.missingButton}>
+            <Pressable
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/collections'))}
+              style={styles.missingButton}>
               <Text style={styles.missingButtonText}>Go back</Text>
             </Pressable>
           </>
@@ -142,6 +153,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
+  missingDetail: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    textAlign: 'center',
+    maxWidth: 300,
+  },
   missingText: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -162,7 +180,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   hero: {
-    height: 390,
+    minHeight: 390,
     justifyContent: 'flex-end',
     backgroundColor: colors.panel,
   },

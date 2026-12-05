@@ -1,4 +1,4 @@
-import { aiError, aiRoute, readAiMedia } from '@/server/ai-request';
+import { aiError, aiRoute, msUntil, readAiMedia } from '@/server/ai-request';
 import { openRouterConfigured, openRouterJson } from '@/server/openrouter';
 import { searchMovies } from '@/server/tmdb';
 import type { MovieSummary } from '@/types/movie';
@@ -7,7 +7,7 @@ type Media =
   | { kind: 'image'; url: string }
   | { kind: 'video'; url: string };
 
-export const POST = aiRoute('reel', { hourly: 20, daily: 10, media: true }, async ({ body, signal, charge }) => {
+export const POST = aiRoute('reel', { hourly: 20, daily: 10, media: true }, async ({ body, signal, deadlineAt, charge, refund }) => {
   const legacyUrl = typeof body.url === 'string' ? body.url.trim() : '';
   if (legacyUrl) {
     return Response.json(
@@ -63,7 +63,7 @@ export const POST = aiRoute('reel', { hourly: 20, daily: 10, media: true }, asyn
         ],
       },
     ],
-    { temperature: 0.2, maxTokens: 800, signal, retryTransient: true }
+    { temperature: 0.2, maxTokens: 800, signal, retryTransient: true, deadlineAt }
   );
 
   if (!Array.isArray(result?.data.titles)) {
@@ -81,8 +81,16 @@ export const POST = aiRoute('reel', { hourly: 20, daily: 10, media: true }, asyn
     return aiError(422, 'no_match', 'No movie titles were found in that post. Try a clearer screenshot.');
   }
 
+  // Budget the matching fan-out against the deadline with time to spare;
+  // refund the charged quota if there is no realistic time left to match.
+  const remaining = msUntil(deadlineAt);
+  if (remaining < 2000) {
+    await refund();
+    return aiError(504, 'ai_timeout', 'Import timed out before matching. Try again — quota not used.');
+  }
+  const matchSignal = AbortSignal.any([signal, AbortSignal.timeout(Math.max(300, remaining - 600))]);
   const matches = await Promise.allSettled(
-    titles.map((item) => searchMovies(item.title, 1, signal))
+    titles.map((item) => searchMovies(item.title, 1, matchSignal))
   );
   const movies: MovieSummary[] = [];
   for (const [index, match] of matches.entries()) {

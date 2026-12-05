@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +17,7 @@ import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { LEGAL } from '@/constants/legal';
 import { useApi } from '@/hooks/use-api';
 import { api } from '@/lib/api';
+import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/lib/auth-context';
 import { saveAccountExport } from '@/lib/save-account-export';
 import type { BlockedUser, UserSettings } from '@/types/movie';
@@ -43,6 +43,7 @@ export default function SettingsScreen() {
   const [savingSettings, setSavingSettings] = useState(false);
   const settingsWrite = useRef(false);
   const [deleting, setDeleting] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   async function update(patch: Partial<UserSettings>) {
     if (settingsWrite.current || !settingsQuery.data) return;
@@ -79,19 +80,17 @@ export default function SettingsScreen() {
     }
   }
 
-  function confirmDelete() {
-    Alert.alert(
-      'Delete your account?',
-      'This removes your profile, library, reviews, likes, tags and settings. It cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete account',
-          style: 'destructive',
-          onPress: () => void deleteAccount(),
-        },
-      ]
-    );
+  async function confirmDelete() {
+    setActionError('');
+    // confirmAction (not Alert.alert) so the confirmation also works on web,
+    // where Alert.alert is a no-op and this button was previously dead.
+    const confirmed = await confirmAction({
+      title: 'Delete your account?',
+      message: 'This removes your profile, library, reviews, likes, tags and settings. It cannot be undone.',
+      confirmLabel: 'Delete account',
+      destructive: true,
+    });
+    if (confirmed) void deleteAccount();
   }
 
   async function deleteAccount() {
@@ -102,9 +101,8 @@ export default function SettingsScreen() {
       await signOut();
       router.replace('/');
     } catch (error) {
-      Alert.alert(
-        'Could not delete account',
-        error instanceof Error ? error.message : 'Try again or contact support.'
+      setActionError(
+        error instanceof Error ? `Could not delete account: ${error.message}` : 'Could not delete account. Try again or contact support.',
       );
     } finally {
       setDeleting(false);
@@ -118,7 +116,9 @@ export default function SettingsScreen() {
         users: (blocksQuery.data?.users ?? []).filter((item) => item.id !== person.id),
       });
     } catch (error) {
-      Alert.alert('Could not unblock', error instanceof Error ? error.message : 'Try again.');
+      setActionError(
+        error instanceof Error ? `Could not unblock: ${error.message}` : 'Could not unblock. Try again.',
+      );
     }
   }
 
@@ -150,7 +150,11 @@ export default function SettingsScreen() {
             <Ionicons name="arrow-back" size={19} color={colors.text} />
           </Pressable>
           <Text style={styles.topTitle}>Settings</Text>
-          <View style={styles.placeholder} />
+          <View style={styles.placeholder}>
+            {savingSettings ? (
+              <ActivityIndicator accessibilityLabel="Saving settings" color={colors.gold} size="small" />
+            ) : null}
+          </View>
         </View>
 
         <Text style={styles.title}>Your account,{'\n'}your rules.</Text>
@@ -222,7 +226,16 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Blocked people">
-          {blocksQuery.isLoading ? (
+          {blocksQuery.error && !blocksQuery.data ? (
+            <View>
+              <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>
+                Couldn’t load blocked people. {blocksQuery.error}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={blocksQuery.refresh} style={styles.ghostButton}>
+                <Text style={styles.ghostButtonText}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : blocksQuery.isLoading ? (
             <ActivityIndicator color={colors.gold} style={styles.loading} />
           ) : blocksQuery.data?.users.length ? (
             blocksQuery.data.users.map((person, index) => (
@@ -274,9 +287,10 @@ export default function SettingsScreen() {
             label="Delete account"
             hint="Permanently remove your account and content"
             danger
-            onPress={confirmDelete}
+            onPress={() => void confirmDelete()}
             busy={deleting}
           />
+          {actionError ? <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>{actionError}</Text> : null}
         </Section>
 
         <Section title="Legal">

@@ -1,10 +1,20 @@
 import { getSql } from '@/server/db';
 
-/** Best-effort client identity for public routes behind a proxy/CDN. */
+/**
+ * Best-effort client identity for public routes behind a proxy/CDN.
+ *
+ * The first X-Forwarded-For entry is client-controlled (anyone can send a
+ * rotating fake value and get a fresh rate-limit bucket per request), so it
+ * must never be trusted. Prefer single-value platform headers set by the
+ * hosting edge, otherwise use the LAST XFF entry — the one appended by the
+ * nearest trusted proxy.
+ */
 export function clientIp(request: Request) {
+  const platform =
+    request.headers.get('cf-connecting-ip') ?? request.headers.get('x-real-ip');
   const forwarded = request.headers.get('x-forwarded-for');
-  const real = request.headers.get('x-real-ip');
-  const value = (forwarded?.split(',')[0] ?? real ?? '').trim();
+  const lastHop = forwarded?.split(',').at(-1);
+  const value = (platform ?? lastHop ?? '').trim();
   return value.slice(0, 80) || 'unknown';
 }
 
@@ -48,7 +58,11 @@ async function consumeBucket(bucket: string, limit: number, windowSeconds: numbe
 
 /**
  * Returns a 429 response when the caller is over the limit, otherwise null.
- * Fails open on database errors so a rate-limit outage never takes the app down.
+ *
+ * Fails open on database errors by default so a rate-limit outage never takes
+ * the public catalog down. Pass `failClosed` for abuse-critical buckets
+ * (sign-in attempts, AI quotas): there, a DB outage must deny rather than
+ * silently remove brute-force throttling exactly when the DB is stressed.
  */
 export async function enforceRateLimit(
   request: Request,
@@ -57,6 +71,7 @@ export async function enforceRateLimit(
     limit: number;
     windowSeconds: number;
     userId?: string | null;
+    failClosed?: boolean;
   }
 ) {
   const identity = options.userId ? `user:${options.userId}` : `ip:${clientIp(request)}`;
@@ -66,6 +81,12 @@ export async function enforceRateLimit(
     if (!result.allowed) return rateLimited(result.resetIn);
   } catch (error) {
     console.error('[rate-limit]', options.name, error);
+    if (options.failClosed) {
+      return Response.json(
+        { error: 'Too many requests. Try again in a moment.', code: 'rate_limited' },
+        { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } },
+      );
+    }
   }
   return null;
 }
@@ -95,4 +116,18 @@ export async function enforceAiQuota(userId: string, route: string, limit: numbe
     );
   }
   return null;
+}
+
+/** Best-effort quota refund when a charged AI call times out before producing a result. */
+export async function refundAiQuota(userId: string, route: string) {
+  try {
+    const sql = getSql();
+    await sql`
+      update public.ai_usage
+      set count = greatest(count - 1, 0)
+      where user_id = ${userId}::uuid and day = current_date and route = ${route}
+    `;
+  } catch (error) {
+    console.error('[ai-quota-refund]', route, error);
+  }
 }

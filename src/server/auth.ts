@@ -1,6 +1,40 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
+import { getSql } from '@/server/db';
+
 let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
+
+/**
+ * Deleted-account tombstones (public.account_deletions), previously written
+ * but never read: a still-valid JWT (15 min) kept working after deletion,
+ * producing empty 200s on reads and FK 500s on writes. Confirmed deletions
+ * are cached permanently (deletion is irreversible); live users are only
+ * re-checked every 30s to bound the extra query cost.
+ */
+const confirmedDeleted = new Set<string>();
+const lastCheckedLive = new Map<string, number>();
+const LIVE_RECHECK_MS = 30_000;
+
+async function isDeletedAccount(userId: string): Promise<boolean> {
+  if (confirmedDeleted.has(userId)) return true;
+  const checkedAt = lastCheckedLive.get(userId);
+  if (checkedAt && Date.now() - checkedAt < LIVE_RECHECK_MS) return false;
+  try {
+    const rows = await getSql()`
+      select 1 from public.account_deletions where user_id = ${userId}::uuid limit 1
+    `;
+    if (rows.length) {
+      confirmedDeleted.add(userId);
+      lastCheckedLive.delete(userId);
+      return true;
+    }
+    lastCheckedLive.set(userId, Date.now());
+  } catch {
+    // If the DB is unreachable the route handler will fail anyway; don't
+    // turn a transient outage into a forced sign-out for everyone.
+  }
+  return false;
+}
 
 function getIssuer() {
   const base = process.env.NEON_AUTH_BASE_URL;
@@ -32,7 +66,9 @@ export async function getUserId(request: Request): Promise<string | null> {
       issuer,
       audience: issuer,
     });
-    return typeof payload.sub === 'string' ? payload.sub : null;
+    if (typeof payload.sub !== 'string') return null;
+    if (await isDeletedAccount(payload.sub)) return null;
+    return payload.sub;
   } catch {
     return null;
   }

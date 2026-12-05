@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -22,6 +22,8 @@ import { Chip } from '@/components/ui/chip';
 import { RatingBar } from '@/components/ui/rating';
 import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
 import { api } from '@/lib/api';
+import { confirmAction } from '@/lib/confirm';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useAuth } from '@/lib/auth-context';
 import { releaseYear } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
@@ -70,7 +72,7 @@ export default function WriteReviewScreen() {
 
   const [rating, setRating] = useState(initialRating);
   const [body, setBody] = useState(initialBody);
-  const [genreRatings, setGenreRatings] = useState<Record<string, number>>(() => {
+  const [initialGenreRatings] = useState<Record<string, number>>(() => {
     try {
       const parsed = JSON.parse(param(params.genreRatings) || '{}');
       return parsed && typeof parsed === 'object' ? parsed : {};
@@ -78,13 +80,51 @@ export default function WriteReviewScreen() {
       return {};
     }
   });
+  const [genreRatings, setGenreRatings] = useState(initialGenreRatings);
   const [publishing, setPublishing] = useState(false);
-  const [vibes, setVibes] = useState<Vibe[]>(() => readVibes(param(params.vibes).split('|')));
-  const [verdict, setVerdict] = useState<Verdict | null>(() => readVerdict(param(params.verdict)));
-  const [tagged, setTagged] = useState<ReviewAuthor[]>(() => readTagged(param(params.tagged)));
+  const [publishError, setPublishError] = useState('');
+  const [initialVibes] = useState<Vibe[]>(() => readVibes(param(params.vibes).split('|')));
+  const [vibes, setVibes] = useState(initialVibes);
+  const [initialVerdict] = useState<Verdict | null>(() => readVerdict(param(params.verdict)));
+  const [verdict, setVerdict] = useState(initialVerdict);
+  const [initialTagged] = useState<ReviewAuthor[]>(() => readTagged(param(params.tagged)));
+  const [tagged, setTagged] = useState(initialTagged);
   const [tagQuery, setTagQuery] = useState('');
   const [tagResults, setTagResults] = useState<ReviewAuthor[]>([]);
   const [tagSearching, setTagSearching] = useState(false);
+
+  const isDirty =
+    rating !== initialRating ||
+    body.trim() !== initialBody.trim() ||
+    JSON.stringify(genreRatings) !== JSON.stringify(initialGenreRatings) ||
+    JSON.stringify(vibes) !== JSON.stringify(initialVibes) ||
+    verdict !== initialVerdict ||
+    JSON.stringify(tagged.map((person) => person.id)) !==
+      JSON.stringify(initialTagged.map((person) => person.id));
+
+  async function requestClose() {
+    if (!isDirty) {
+      router.back();
+      return;
+    }
+    const confirmed = await confirmAction({
+      title: initialBody ? 'Discard changes?' : 'Discard review?',
+      message: 'Your draft will be lost.',
+      confirmLabel: 'Discard',
+      destructive: true,
+    });
+    if (confirmed) router.back();
+  }
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      void requestClose();
+      return true;
+    });
+    return () => subscription.remove();
+    // requestClose reads current state via closure over this render's values;
+    // re-subscribing each render keeps it fresh and is cheap.
+  });
 
   const poster = posterUrl(posterPath || null, 'w185');
   const canPublish = Number.isInteger(movieId) && movieId > 0 && !!title &&
@@ -150,6 +190,7 @@ export default function WriteReviewScreen() {
     }
     if (!canPublish) return;
     setPublishing(true);
+    setPublishError('');
 
     try {
       await api('/api/reviews', {
@@ -172,9 +213,9 @@ export default function WriteReviewScreen() {
       void refreshLibrary();
       router.back();
     } catch (error) {
-      Alert.alert(
-        'Could not publish',
-        error instanceof Error ? error.message : 'Try again in a moment.'
+      // Inline error (Alert.alert is a no-op on web, so failures vanished).
+      setPublishError(
+        `Could not publish: ${error instanceof Error ? error.message : 'Try again in a moment.'}`,
       );
     } finally {
       setPublishing(false);
@@ -185,6 +226,22 @@ export default function WriteReviewScreen() {
     (person) => !tagged.some((item) => item.id === person.id)
   );
 
+  if (!Number.isInteger(movieId) || movieId <= 0 || !title) {
+    return (
+      <View style={styles.root}>
+        <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+          <EmptyState
+            icon="create-outline"
+            title="No title selected"
+            body="Open a review from a film or series page so we know what you’re reviewing."
+            actionLabel="Go back"
+            onAction={() => router.back()}
+          />
+        </SafeAreaView>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.root}>
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -193,7 +250,9 @@ export default function WriteReviewScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.header}>
             <Pressable
-              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel={isDirty ? 'Close and discard draft' : 'Close'}
+              onPress={() => void requestClose()}
               style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
               <Ionicons name="close" size={21} color={colors.text} />
             </Pressable>
@@ -209,7 +268,9 @@ export default function WriteReviewScreen() {
               {publishing ? (
                 <ActivityIndicator size="small" color={colors.ink} />
               ) : (
-                <Text style={styles.publishTopText}>Publish</Text>
+                <Text style={[styles.publishTopText, !canPublish && styles.publishTopTextDisabled]}>
+                  Publish
+                </Text>
               )}
             </Pressable>
           </View>
@@ -218,6 +279,11 @@ export default function WriteReviewScreen() {
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
+            {publishError ? (
+              <Text accessibilityLiveRegion="polite" style={styles.publishError}>
+                {publishError}
+              </Text>
+            ) : null}
             <View style={styles.movieCard}>
               {poster ? (
                 <Image source={{ uri: poster }} style={styles.poster} contentFit="cover" />
@@ -386,7 +452,6 @@ export default function WriteReviewScreen() {
                 selectionColor={colors.gold}
                 multiline
                 maxLength={5000}
-                autoFocus
                 style={styles.input}
               />
               <View style={styles.inputFooter}>
@@ -491,6 +556,15 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: fonts.bold,
     fontSize: 11.5,
+  },
+  publishTopTextDisabled: {
+    color: colors.textFaint,
+  },
+  publishError: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
   },
   content: {
     padding: spacing.xl,

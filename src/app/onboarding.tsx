@@ -7,6 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -139,6 +140,12 @@ export default function OnboardingScreen() {
   const manualCountryChoice = useRef(false);
   const stepKey = steps[step]?.key ?? 'location';
 
+  /* eslint-disable react-hooks/set-state-in-effect -- step-scoped errors must not follow the user */
+  useEffect(() => {
+    setError(null);
+  }, [stepKey]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   const debounced = useDebouncedValue(query.trim(), 350);
   const peopleQuery = useApi<{ people: PersonSearchResult[] }>(
     stepKey === 'directors' && debounced.length >= 2
@@ -178,10 +185,11 @@ export default function OnboardingScreen() {
     void requestCountryFromLocation();
   }, [hydrated, isEdit, stepKey]);
 
-  const countryResults = useMemo(
-    () => searchCountries(countryQuery),
-    [countryQuery]
-  );
+  const countryResults = useMemo(() => {
+    const results = searchCountries(countryQuery);
+    // Unfiltered, the full ~250-country list mounted at first paint.
+    return countryQuery.trim() ? results : results.slice(0, 30);
+  }, [countryQuery]);
 
   const suggestions = useMemo(() => {
     const keys = industries.length ? industries : Object.keys(DIRECTOR_SUGGESTIONS);
@@ -323,6 +331,15 @@ export default function OnboardingScreen() {
     else router.replace('/profile');
   }
 
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (step <= 0) return false;
+      goBack();
+      return true;
+    });
+    return () => subscription.remove();
+  });
+
   async function askAi() {
     if (aiBusy || aiText.trim().length < 8) return;
     setAiBusy(true);
@@ -406,6 +423,28 @@ export default function OnboardingScreen() {
   }
 
   if (isEdit && !hydrated) {
+    if (preferencesQuery.error && !preferencesQuery.data) {
+      return (
+        <View style={styles.loadingRoot}>
+          <Text style={styles.loadErrorTitle}>Couldn’t load your taste profile</Text>
+          <Text style={styles.loadErrorBody}>{preferencesQuery.error}</Text>
+          <View style={styles.loadErrorActions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={preferencesQuery.refresh}
+              style={[styles.loadErrorButton, styles.pressed]}>
+              <Text style={styles.loadErrorButtonText}>Retry</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={goBack}
+              style={styles.loadErrorButton}>
+              <Text style={styles.loadErrorButtonText}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      );
+    }
     return (
       <View style={styles.loadingRoot}>
         <ActivityIndicator color={colors.gold} />
@@ -444,6 +483,12 @@ export default function OnboardingScreen() {
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
+            {error ? (
+              <View style={styles.errorBox}>
+                <Ionicons name="alert-circle" size={15} color={colors.danger} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
             <View style={styles.progressRow}>
               {steps.map((item, index) => (
                 <View key={item.key} style={styles.progressItem}>
@@ -560,6 +605,11 @@ export default function OnboardingScreen() {
                       </Text>
                     ) : null}
                   </ScrollView>
+                  {!countryQuery.trim() ? (
+                    <Text style={styles.emptyPeople}>
+                      Showing quick picks — type above to search every country.
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             ) : null}
@@ -869,13 +919,6 @@ export default function OnboardingScreen() {
               </View>
             )}
 
-            {error ? (
-              <View style={styles.errorBox}>
-                <Ionicons name="alert-circle" size={15} color={colors.danger} />
-                <Text style={styles.errorText}>{error}</Text>
-              </View>
-            ) : null}
-
             <View style={styles.selectionNote}>
               <Text style={styles.selectionCount}>
                 {stepKey === 'location'
@@ -956,11 +999,45 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   flex: { flex: 1 },
   safe: { flex: 1 },
+  loadErrorTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 22,
+    textAlign: 'center',
+  },
+  loadErrorBody: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    textAlign: 'center',
+    maxWidth: 300,
+  },
+  loadErrorActions: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  loadErrorButton: {
+    minHeight: 44,
+    paddingHorizontal: 22,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panelRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadErrorButtonText: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+  },
   loadingRoot: {
     flex: 1,
     backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
   },
   glow: {
     position: 'absolute',

@@ -1,3 +1,4 @@
+import { parseJsonBody } from '@/server/body';
 import { getSql } from '@/server/db';
 import { enforceRateLimit } from '@/server/rate-limit';
 
@@ -34,20 +35,44 @@ function authOrigin(request: Request) {
   }
 }
 
+/**
+ * Burn one upstream sign-in attempt so the "username not found" path takes
+ * about as long as the "found, wrong password" path. Without this the two
+ * differ by a full network round-trip and registered usernames can be
+ * enumerated by timing, despite identical response bodies.
+ */
+async function burnDummySignIn(request: Request) {
+  const baseUrl = process.env.NEON_AUTH_BASE_URL;
+  if (!baseUrl) return;
+  try {
+    await fetch(`${baseUrl}/sign-in/email`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: authOrigin(request),
+      },
+      body: JSON.stringify({
+        email: `nonexistent-${crypto.randomUUID()}@example.invalid`,
+        password: `Dummy-${crypto.randomUUID()}-Aa1!`,
+      }),
+    });
+  } catch {
+    // Timing equalization is best-effort.
+  }
+}
+
 export async function POST(request: Request) {
   const limited = await enforceRateLimit(request, {
     name: 'auth-signin',
     limit: 20,
     windowSeconds: 60,
+    failClosed: true,
   });
   if (limited) return limited;
 
-  let body: { identifier?: unknown; password?: unknown } | null = null;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
-  }
+  const parsedBody = await parseJsonBody<{ identifier?: unknown; password?: unknown }>(request, 8 * 1024);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
 
   const identifier = typeof body?.identifier === 'string' ? body.identifier.trim().replace(/^@/, '') : '';
   const password = typeof body?.password === 'string' ? body.password : '';
@@ -60,6 +85,7 @@ export async function POST(request: Request) {
     limit: 10,
     windowSeconds: 60,
     userId: `identifier:${identifier.toLowerCase()}`.slice(0, 120),
+    failClosed: true,
   });
   if (perIdentifier) return perIdentifier;
 
@@ -68,6 +94,7 @@ export async function POST(request: Request) {
 
   if (!isEmail) {
     if (!/^[a-z0-9_]{3,24}$/i.test(identifier)) {
+      await burnDummySignIn(request);
       return Response.json({ error: GENERIC_ERROR }, { status: 401 });
     }
     try {
@@ -80,6 +107,7 @@ export async function POST(request: Request) {
       `;
       const found = rows[0] as { email?: string } | undefined;
       if (!found?.email) {
+        await burnDummySignIn(request);
         return Response.json({ error: GENERIC_ERROR }, { status: 401 });
       }
       email = found.email;

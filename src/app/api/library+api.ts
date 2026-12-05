@@ -1,10 +1,12 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
 import { deleteEntry, ensureProfile, getLibrary, saveEntry } from '@/server/community';
 import { deleteReleaseReminder } from '@/server/release-reminders';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
-import { readMediaType, readPosterPath, readReleaseDate, readTitle } from '@/server/validation';
+import { parseBoundedInt, readMediaType, readPosterPath, readReleaseDate, readTitle } from '@/server/validation';
+import { resolveCatalogTitle } from '@/server/tmdb';
 import { indianShowTimestamp, ticketFields, type Ticket } from '@/lib/ticket';
 
 export async function GET(request: Request) {
@@ -19,9 +21,21 @@ export async function GET(request: Request) {
   });
   if (limited) return limited;
 
-  await ensureProfile(userId);
-  const entries = await getLibrary(userId);
-  return Response.json({ entries });
+  try {
+    await ensureProfile(userId);
+    // Optional pagination (?limit=&offset=); omitted = full library (the
+    // client needs the complete map for title badges), capped server-side.
+    const url = new URL(request.url);
+    const limit = parseBoundedInt(url.searchParams.get('limit'), 1, 10_000);
+    const offset = parseBoundedInt(url.searchParams.get('offset'), 0, 1_000_000) ?? 0;
+    if (url.searchParams.has('limit') && limit === null) {
+      return Response.json({ error: 'Invalid limit' }, { status: 400 });
+    }
+    const entries = await getLibrary(userId, limit ?? 10_000, offset);
+    return Response.json({ entries });
+  } catch (error) {
+    return apiError(request, 'library.read', error);
+  }
 }
 
 export async function POST(request: Request) {
@@ -36,12 +50,9 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
-  }
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
 
   const movieId = Number(body?.movieId);
   if (!Number.isInteger(movieId) || movieId < 1 || movieId > 2147483647) {
@@ -49,6 +60,9 @@ export async function POST(request: Request) {
   }
 
   const mediaType = readMediaType(body?.mediaType);
+  if (!mediaType) {
+    return Response.json({ error: 'mediaType must be movie or tv' }, { status: 400 });
+  }
   if (body?.status === 'none') {
     await deleteEntry(userId, movieId, mediaType);
     await deleteReleaseReminder(userId, movieId, mediaType);
@@ -97,14 +111,19 @@ export async function POST(request: Request) {
     }
   }
 
+  // Prefer TMDB's canonical title/poster/date for this id when reachable, so
+  // a client cannot file arbitrary titles under real ids in the feed.
+  const canonical = await resolveCatalogTitle(mediaType, movieId);
   let entry;
   try {
     entry = await saveEntry(userId, {
       movieId,
       mediaType,
-      title,
-      posterPath: readPosterPath(body.posterPath),
-      releaseDate: readReleaseDate(body.releaseDate),
+      title: canonical?.title ?? title,
+      posterPath: canonical ? readPosterPath(canonical.posterPath) : readPosterPath(body.posterPath),
+      releaseDate: canonical?.releaseDate
+        ? readReleaseDate(canonical.releaseDate)
+        : readReleaseDate(body.releaseDate),
       status: body.status,
       preserveWatched: body.preserveWatched === true,
       tvManuallyWatched: typeof body.tvManuallyWatched === 'boolean' ? body.tvManuallyWatched : undefined,

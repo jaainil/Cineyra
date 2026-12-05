@@ -35,7 +35,7 @@ export function logRecommendationImpressions(feed: RecommendationFeed, surface =
 }
 
 export function logContextualImpressions(result: ContextualRecommendation) {
-  if (!result.items.length) return Promise.resolve();
+  if (!result?.items?.length) return Promise.resolve();
   return api<{ ok: boolean }>('/api/recommendations/impressions', {
     method: 'POST',
     body: {
@@ -52,5 +52,5 @@ export async function getContextualRecommendations(context: RecommendationContex
   if (context.maxRuntime) params.set('maxRuntime', String(context.maxRuntime));
   if (context.company) params.set('company', context.company);
   params.set('exploration', String(context.exploration));
-  return api<ContextualRecommendation>(`/api/recommendations/contextual?${params.toString()}`);
+  return api<ContextualRecommendation>(`/api/recommendations/contextual?${params.toString()}`, { timeoutMs: 30_000 });
 }

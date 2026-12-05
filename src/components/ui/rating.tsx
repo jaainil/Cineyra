@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
-    height: 40,
+    height: 44,
     borderRadius: 8,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,

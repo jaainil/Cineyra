@@ -60,13 +60,15 @@ export default function ForYouScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedbackMovie, setFeedbackMovie] = useState<RecommendationMovie | null>(null);
+  const [feedbackError, setFeedbackError] = useState('');
+  const explorationTouched = useRef(false);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const started = useRef(false);
 
-  const columns = width > 1000 ? 5 : width > 700 ? 4 : 3;
+  const columns = width > 1000 ? 5 : width > 700 ? 4 : width < 360 ? 2 : 3;
   const gap = 12;
   const available = Math.min(width, 1100) - 40 - gap * (columns - 1);
-  const cardWidth = Math.max(96, available / columns);
+  const cardWidth = Math.max(72, available / columns);
   const selectedDuration = DURATIONS.find((item) => item.key === duration) ?? DURATIONS[0];
 
   async function search(next?: Partial<RecommendationContext>) {
@@ -79,7 +81,10 @@ export default function ForYouScreen() {
       exploration: next?.exploration ?? exploration,
     };
     try {
-      const data = await getContextualRecommendations(context);
+      const raw = await getContextualRecommendations(context);
+      // The API cast in lib/api does not validate shapes; never let a
+      // malformed payload crash the screen (items may be missing).
+      const data = { ...raw, items: Array.isArray(raw?.items) ? raw.items : [] };
       setResult(data);
       void logContextualImpressions(data).catch(() => undefined);
     } catch (err) {
@@ -97,9 +102,19 @@ export default function ForYouScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Cold entry: account data arrives after mount; adopt the saved discovery
+  // level until the user touches the control themselves.
+  const savedDiscoveryLevel = recommendations?.taste?.discoveryLevel;
+  useEffect(() => {
+    if (!explorationTouched.current && typeof savedDiscoveryLevel === 'number') {
+      setExploration(savedDiscoveryLevel);
+    }
+  }, [savedDiscoveryLevel]);
+
   async function sendFeedback(action: FeedbackAction) {
     if (!feedbackMovie || feedbackBusy) return;
     setFeedbackBusy(true);
+    setFeedbackError('');
     try {
       await submitRecommendationFeedback(feedbackMovie.id, action, {
         surface: 'mood-match',
@@ -110,8 +125,11 @@ export default function ForYouScreen() {
         ? { ...current, items: current.items.filter((movie) => movie.id !== feedbackMovie.id) }
         : current);
       setFeedbackMovie(null);
-    } catch {
-      // Keep the sheet open so the action can be retried.
+    } catch (error) {
+      // Keep the sheet open so the action can be retried — and say why.
+      setFeedbackError(
+        error instanceof Error ? error.message : 'Could not save your feedback. Try again.',
+      );
     } finally {
       setFeedbackBusy(false);
     }
@@ -180,6 +198,9 @@ export default function ForYouScreen() {
             ) : null}
 
             <Text style={styles.groupLabel}>HOW DO YOU WANT TO FEEL?</Text>
+              <Text style={styles.moodHint}>
+                Pick up to 3 moods{moods.length ? ` · ${moods.length}/3 selected` : ''} — tap a selected mood to remove it.
+              </Text>
             <View style={styles.chipWrap}>
               {VIBES.map((mood) => {
                 const active = moods.includes(mood);
@@ -262,6 +283,7 @@ export default function ForYouScreen() {
                     accessibilityState={{ selected: active }}
                     onPress={() => {
                       void Haptics.selectionAsync();
+                      explorationTouched.current = true;
                       setExploration(value);
                     }}
                     style={({ pressed }) => [
@@ -303,7 +325,7 @@ export default function ForYouScreen() {
               </View>
             ) : null}
 
-            {result?.items.length ? (
+            {result?.items?.length ? (
               <View style={styles.resultsHeader}>
                 <Text style={styles.resultsTitle}>
                   {result.items.length} {result.items.length === 1 ? 'film' : 'films'} for this mood
@@ -339,7 +361,7 @@ export default function ForYouScreen() {
           )
         }
         ListFooterComponent={
-          result?.items.length ? (
+          result?.items?.length ? (
             <Pressable
               onPress={() => router.push('/onboarding?edit=1')}
               style={({ pressed }) => [styles.tuneLink, pressed && styles.pressed]}>
@@ -353,7 +375,8 @@ export default function ForYouScreen() {
       <RecommendationFeedbackSheet
         movie={feedbackMovie}
         busy={feedbackBusy}
-        onClose={() => setFeedbackMovie(null)}
+        error={feedbackError || undefined}
+        onClose={() => { setFeedbackMovie(null); setFeedbackError(''); }}
         onSelect={(action) => void sendFeedback(action)}
       />
     </View>
@@ -393,6 +416,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 9,
     letterSpacing: 2,
+  },
+  moodHint: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 12,
   },
   title: {
     color: colors.text,

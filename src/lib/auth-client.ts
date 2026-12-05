@@ -39,27 +39,24 @@ let authJwt: string | null = null;
 let authJwtAt = 0;
 let hydrated: Promise<void> | null = null;
 let sessionLookup: Promise<string | null> | null = null;
+/** Bumped on sign-out so late-resolving hydration can't resurrect tokens. */
+let storageGeneration = 0;
+
+// Web tokens live in memory only: the browser owns the httpOnly session
+// cookie (credentials:'include'), and getSession() re-mints the JWT after a
+// reload. Persisting them in localStorage would turn any XSS into full
+// session theft (readable token + refreshable JWT).
+const webTokenMemory = new Map<string, string>();
 
 function readValue(key: string) {
-  if (isWeb) {
-    try {
-      return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
+  if (isWeb) return webTokenMemory.get(key) ?? null;
   return SecureStore.getItemAsync(key);
 }
 
 function writeValue(key: string, value: string | null) {
   if (isWeb) {
-    try {
-      if (typeof localStorage === 'undefined') return;
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
-    } catch {
-      // Storage can be unavailable in private mode; memory still works.
-    }
+    if (value === null) webTokenMemory.delete(key);
+    else webTokenMemory.set(key, value);
     return;
   }
   if (value === null) return SecureStore.deleteItemAsync(key);
@@ -68,11 +65,13 @@ function writeValue(key: string, value: string | null) {
 
 export function hydrateAuthStorage() {
   if (!hydrated) {
+    const generation = storageGeneration;
     hydrated = Promise.all([
       readValue(SESSION_KEY),
       readValue(JWT_KEY),
       readValue(JWT_AT_KEY),
     ]).then(([token, jwt, at]) => {
+      if (generation !== storageGeneration) return;
       sessionToken = token;
       authJwt = jwt;
       authJwtAt = Number(at ?? 0) || 0;
@@ -106,7 +105,12 @@ function lookupSessionToken() {
         if (token) await setAuthJwt(token);
         return token;
       })
-      .catch(() => null);
+      .catch(() => null)
+      .then((token) => {
+        // A transient failure must not poison every later token request.
+        if (!token) sessionLookup = null;
+        return token;
+      });
   }
   return sessionLookup;
 }
@@ -188,11 +192,17 @@ export async function getAuthToken() {
 /** Forces one session lookup, used after a 401 from our own API. */
 export async function refreshAuthToken() {
   await hydrateAuthStorage();
-  await setAuthJwt(null);
+  // Swap JWTs atomically: only a successful lookup replaces the stored JWT.
+  // Clearing first left the client tokenless for the whole session when the
+  // lookup failed, despite a still-valid server session.
+  sessionLookup = null;
   return lookupSessionToken();
 }
 
 export async function clearAuthSession() {
+  storageGeneration += 1;
+  hydrated = null;
+  sessionLookup = null;
   await setSessionToken(null);
   await setAuthJwt(null);
 }

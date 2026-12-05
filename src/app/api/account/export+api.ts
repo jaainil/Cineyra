@@ -1,6 +1,7 @@
 import { exportAccount } from '@/server/account';
 import { getUserId, unauthorized } from '@/server/auth';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { apiError } from '@/server/log';
 
 export async function GET(request: Request) {
   const userId = await getUserId(request);
@@ -14,7 +15,12 @@ export async function GET(request: Request) {
   });
   if (limited) return limited;
 
-  const data = await exportAccount(userId);
+  let data: Awaited<ReturnType<typeof exportAccount>>;
+  try {
+    data = await exportAccount(userId);
+  } catch (error) {
+    return apiError(request, 'account.export', error);
+  }
   return Response.json(data, {
     headers: {
       'Cache-Control': 'private, no-store',

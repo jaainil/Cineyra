@@ -3,8 +3,8 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
+  FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -67,6 +67,16 @@ export default function PersonScreen() {
               ))}
             </View>
           </View>
+        ) : query.error && !/not found/i.test(query.error) ? (
+          <View style={styles.center}>
+            <EmptyState
+              icon="cloud-offline-outline"
+              title="Couldn’t load this person"
+              body={query.error}
+              actionLabel="Retry"
+              onAction={query.refresh}
+            />
+          </View>
         ) : (
           <View style={styles.center}>
             <EmptyState
@@ -74,7 +84,7 @@ export default function PersonScreen() {
               title="Person not found"
               body="We could not load this filmography right now."
               actionLabel="Go back"
-              onAction={() => router.back()}
+              onAction={() => (router.canGoBack() ? router.back() : router.replace('/'))}
             />
           </View>
         )}
@@ -87,15 +97,24 @@ export default function PersonScreen() {
     .filter((credit) => credit.character)
     .sort((a, b) => b.popularity - a.popularity)
     .slice(0, 10);
+  const knownForFilms = knownFor.filter((credit) => credit.mediaType === 'movie');
+  const knownForSeries = knownFor.filter((credit) => credit.mediaType === 'tv');
 
   return (
     <View style={styles.root}>
-      <ScrollView
+      <FlatList
+        data={person.credits}
+        keyExtractor={(credit) => `${credit.mediaType}:${credit.id}`}
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top + 8, paddingBottom: 80 },
         ]}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={12}
+        windowSize={7}
+        maxToRenderPerBatch={10}
+        ListHeaderComponent={
+          <>
         <View style={styles.topBar}>
           <Pressable
             accessibilityLabel="Go back"
@@ -160,12 +179,23 @@ export default function PersonScreen() {
           </View>
         ) : null}
 
-        {knownFor.length ? (
+        {knownForFilms.length ? (
           <View style={styles.railWrap}>
             <MovieRail
               title="Known for"
               eyebrow="The roles people remember"
-              movies={knownFor}
+              movies={knownForFilms}
+              cardWidth={120}
+            />
+          </View>
+        ) : null}
+        {knownForSeries.length ? (
+          <View style={styles.railWrap}>
+            <MovieRail
+              title="Known for series"
+              eyebrow="The roles people remember"
+              movies={knownForSeries}
+              mediaType="tv"
               cardWidth={120}
             />
           </View>
@@ -179,19 +209,17 @@ export default function PersonScreen() {
             </View>
             <Text style={styles.count}>{person.credits.length}</Text>
           </View>
-
-          {person.credits.length ? (
-            <View style={styles.creditList}>
-              {person.credits.map((credit) => {
-                const creditPoster = posterUrl(credit.posterPath, 'w185');
-                const role =
-                  credit.character || credit.job || credit.department || 'Film';
-                return (
+        </View>
+          </>
+        }
+        renderItem={({ item: credit }) => {
+          const creditPoster = posterUrl(credit.posterPath, 'w185');
+          const role = credit.character || credit.job || credit.department || 'Film';
+          return (
                   <Pressable
-                    key={credit.id}
                     accessibilityRole="button"
                     accessibilityLabel={`${credit.title}. ${role}`}
-                    onPress={() => router.push(`/movie/${credit.id}`)}
+                    onPress={() => router.push(`/${credit.mediaType}/${credit.id}`)}
                     style={({ pressed }) => [styles.creditRow, pressed && styles.pressed]}>
                     {creditPoster ? (
                       <Image
@@ -215,18 +243,16 @@ export default function PersonScreen() {
                     </View>
                     <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
                   </Pressable>
-                );
-              })}
-            </View>
-          ) : (
-            <EmptyState
-              icon="film-outline"
-              title="No credits yet"
-              body="We could not find any films for this person."
-            />
-          )}
-        </View>
-      </ScrollView>
+          );
+        }}
+        ListEmptyComponent={
+          <EmptyState
+            icon="film-outline"
+            title="No credits yet"
+            body="We could not find any films for this person."
+          />
+        }
+      />
     </View>
   );
 }

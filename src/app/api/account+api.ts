@@ -1,6 +1,7 @@
 import { deleteAccount } from '@/server/account';
 import { getUserId, unauthorized } from '@/server/auth';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { apiError } from '@/server/log';
 
 export async function DELETE(request: Request) {
   const userId = await getUserId(request);
@@ -14,9 +15,13 @@ export async function DELETE(request: Request) {
   });
   if (limited) return limited;
 
-  const result = await deleteAccount(userId);
-  return Response.json(
-    { ok: true, authDeleted: result.authDeleted },
-    { headers: { 'Cache-Control': 'no-store' } }
-  );
+  try {
+    const result = await deleteAccount(userId);
+    return Response.json(
+      { ok: true, authDeleted: result.authDeleted },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (error) {
+    return apiError(request, 'account.delete', error);
+  }
 }

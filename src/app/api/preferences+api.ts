@@ -3,6 +3,7 @@ import { GENRE_BY_ID } from '@/constants/genres';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { VIBES } from '@/lib/vibes';
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
 import { getPreferences, savePreferences, type SavePreferencesInput } from '@/server/preferences';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { invalidateUserCountry } from '@/server/region';
@@ -34,7 +35,9 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  const body = await request.json().catch(() => null);
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
   if (!body || typeof body !== 'object') {
     return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
@@ -46,7 +49,9 @@ export async function POST(request: Request) {
       ))].slice(0, 50).sort((a, b) => a - b)
     : undefined;
   const industries = Array.isArray(raw.industries)
-    ? raw.industries.filter((key): key is string => typeof key === 'string' && INDUSTRY_BY_KEY.has(key))
+    ? [...new Set(raw.industries.filter((key): key is string =>
+        typeof key === 'string' && INDUSTRY_BY_KEY.has(key)
+      ))].slice(0, 20)
     : undefined;
   const languages = Array.isArray(raw.languages)
     ? [...new Set(raw.languages.filter((code): code is string =>
@@ -61,7 +66,7 @@ export async function POST(request: Request) {
     ? Math.max(0, Math.min(100, Math.round(raw.discoveryLevel)))
     : undefined;
   const genres = Array.isArray(raw.genres)
-    ? raw.genres.flatMap((genre) => {
+    ? raw.genres.slice(0, 50).flatMap((genre) => {
         if (!genre || typeof genre !== 'object') return [];
         const id = Number((genre as Record<string, unknown>).id);
         const known = GENRE_BY_ID.get(id);
@@ -69,7 +74,7 @@ export async function POST(request: Request) {
       })
     : undefined;
   const directors = Array.isArray(raw.directors)
-    ? raw.directors.flatMap((director) => {
+    ? raw.directors.slice(0, 50).flatMap((director) => {
         if (!director || typeof director !== 'object') return [];
         const value = director as Record<string, unknown>;
         const id = Number(value.id);

@@ -53,7 +53,7 @@ async function backfillRuntimes(userId: string) {
     (seasonRows as SeasonRow[]).map(async (row) => {
       const showId = Number(row.show_id);
       const season = Number(row.season);
-      const episodes = await getSeason(showId, season).catch(() => []);
+      const episodes = (await getSeason(showId, season)) ?? [];
       return episodes.flatMap<EpisodeRuntime>((episode) =>
         episode.runtime
           ? [{ show_id: showId, season, episode: episode.number, runtime: episode.runtime }]

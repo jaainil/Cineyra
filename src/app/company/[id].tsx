@@ -42,13 +42,23 @@ export default function CompanyScreen() {
         {query.isLoading ? (
           <ActivityIndicator color={colors.gold} />
         ) : (
-          <EmptyState
-            icon="business-outline"
-            title="Studio not found"
-            body="We could not load this production house right now."
-            actionLabel="Go back"
-            onAction={() => router.back()}
-          />
+          query.error && !/not found/i.test(query.error) ? (
+            <EmptyState
+              icon="cloud-offline-outline"
+              title="Couldn’t load this studio"
+              body={query.error}
+              actionLabel="Retry"
+              onAction={query.refresh}
+            />
+          ) : (
+            <EmptyState
+              icon="business-outline"
+              title="Studio not found"
+              body="We could not load this production house right now."
+              actionLabel="Go back"
+              onAction={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            />
+          )
         )}
       </View>
     );

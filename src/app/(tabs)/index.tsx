@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
+  FlatList,
   ScrollView,
   StyleSheet,
   Text,
@@ -29,6 +30,7 @@ import { useAccountData } from '@/lib/account-data';
 import { useAuth } from '@/lib/auth-context';
 import { formatScore, releaseYear } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
+import { useTabScrollToTop } from '@/lib/tab-scroll';
 import { offlineHome } from '@/lib/offline';
 import type { FeedbackAction } from '@/lib/recommendation-feedback';
 import { logRecommendationImpressions, submitRecommendationFeedback } from '@/lib/recommendations';
@@ -93,6 +95,10 @@ export default function HomeScreen() {
   const [actionBusy, setActionBusy] = useState(false);
   const [feedbackMovie, setFeedbackMovie] = useState<RecommendationMovie | null>(null);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [feedbackError, setFeedbackError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const listRef = useRef<React.ComponentRef<typeof FlatList<HomeSection>>>(null);
+  useTabScrollToTop('index', listRef);
 
   const data = feed.data ?? offlineHome;
   const personalized = user && recommendations?.personalized ? recommendations : null;
@@ -113,12 +119,19 @@ export default function HomeScreen() {
   );
   const latestSaved = user ? watchlist[0] : undefined;
 
-  const talkMovies =
-    interest.data?.movies ??
-    (interest.error
-      ? data.trending.slice(0, 12).map((movie) => ({ ...movie, communityCount: 0 }))
-      : []);
+  const talkMovies = useMemo(
+    () =>
+      interest.data?.movies ??
+      (interest.error
+        ? data.trending.slice(0, 12).map((movie) => ({ ...movie, communityCount: 0 }))
+        : []),
+    [interest.data, interest.error, data.trending],
+  );
   const talkLoading = interest.isLoading && !talkMovies.length;
+  const communityCounts = useMemo(
+    () => Object.fromEntries(talkMovies.map((movie) => [movie.id, movie.communityCount])),
+    [talkMovies],
+  );
   const selectedWindow =
     INTEREST_WINDOWS.find((item) => item.key === interestWindow) ?? INTEREST_WINDOWS[0];
 
@@ -128,12 +141,13 @@ export default function HomeScreen() {
   const countryCode =
     feed.data?.country ?? providersQuery.data?.country ?? selectedCountry ?? DEFAULT_COUNTRY_CODE;
   const countryName = providersQuery.data?.countryName ?? countryLabel(countryCode);
-  const tvReleases = newReleases.data?.releases ?? [];
-  const tvReleaseMovies: MovieSummary[] = [];
-  const tvReleaseBadges: Record<number, string> = {};
-  const tvReleaseNotes: Record<number, string> = {};
-  for (const release of tvReleases) {
-    tvReleaseMovies.push({
+  const { tvReleaseMovies, tvReleaseBadges, tvReleaseNotes } = useMemo(() => {
+    const tvReleases = newReleases.data?.releases ?? [];
+    const movies: MovieSummary[] = [];
+    const badges: Record<number, string> = {};
+    const notes: Record<number, string> = {};
+    for (const release of tvReleases) {
+    movies.push({
       id: release.id,
       mediaType: 'movie',
       title: release.title,
@@ -147,9 +161,11 @@ export default function HomeScreen() {
       originalLanguage: release.originalLanguage,
       popularity: release.popularity,
     });
-    tvReleaseBadges[release.id] = tvReleaseBadge(release);
-    tvReleaseNotes[release.id] = tvReleaseNote(release);
-  }
+    badges[release.id] = tvReleaseBadge(release);
+    notes[release.id] = tvReleaseNote(release);
+    }
+    return { tvReleaseMovies: movies, tvReleaseBadges: badges, tvReleaseNotes: notes };
+  }, [newReleases.data]);
 
   useFocusEffect(
     useCallback(() => {
@@ -182,6 +198,7 @@ export default function HomeScreen() {
   async function sendFeedback(action: FeedbackAction) {
     if (!feedbackMovie || feedbackBusy) return;
     setFeedbackBusy(true);
+    setFeedbackError('');
     try {
       await submitRecommendationFeedback(feedbackMovie.id, action, {
         surface: 'home',
@@ -189,8 +206,11 @@ export default function HomeScreen() {
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setFeedbackMovie(null);
-    } catch {
-      // Keep the sheet open so the action can be retried.
+    } catch (error) {
+      // Keep the sheet open so the action can be retried — and say why.
+      setFeedbackError(
+        error instanceof Error ? error.message : 'Could not save your feedback. Try again.',
+      );
     } finally {
       setFeedbackBusy(false);
     }
@@ -207,9 +227,13 @@ export default function HomeScreen() {
       return;
     }
     setActionBusy(true);
+    setActionError('');
     const result = await toggleWatchlist(hero);
     if (!result.ok && result.needsAuth) router.push('/sign-in');
     else if (result.ok) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    else if (!result.ok) {
+      setActionError(result.error ?? 'Could not save. Check your connection and try again.');
+    }
     setActionBusy(false);
   }
 
@@ -279,21 +303,277 @@ export default function HomeScreen() {
     </Pressable>
   );
 
+  type HomeSection = { key: string; node: React.ReactNode };
+  const homeSections: HomeSection[] = [
+    { key: 'shortcuts', node: user ? (
+            <View style={styles.shortcuts}>
+              {latestSaved ? (
+                <HomeShortcut
+                  icon="bookmark-outline"
+                  artwork={posterUrl(latestSaved.posterPath, 'w185')}
+                  title="Your watchlist"
+                  detail={`${watchlist.length} saved · ${latestSaved.title}`}
+                  onPress={() => router.navigate('/library?segment=watchlist')}
+                />
+              ) : null}
+              {showTasteSetup ? (
+                <HomeShortcut
+                  icon="sparkles-outline"
+                  title="Set up your taste profile"
+                  detail="Choose what you love to get better picks."
+                  onPress={() => router.push('/onboarding')}
+                />
+              ) : (
+                <HomeShortcut
+                  icon="color-wand-outline"
+                  title="Find a film for your mood"
+                  detail="Pick a mood, how much time you have, and who’s watching."
+                  onPress={() => router.push('/for-you')}
+                />
+              )}
+            </View>
+          ) : null},
+    { key: 'first-rec', node: firstRecommendation ? (
+            <MovieRail
+              key={firstRecommendation.key}
+              title={firstRecommendation.title}
+              movies={firstRecommendation.movies}
+              showReasons
+              onFeedback={setFeedbackMovie}
+            />
+          ) : null},
+    { key: 'trending', node: (
+          <MovieRail
+            title={data.sections?.trending?.status === 'offline' ? 'Trending in the saved catalog' : 'Trending now'}
+            movies={heroIsTrendingLead ? data.trending.slice(1) : data.trending}
+            ranked
+            rankOffset={heroIsTrendingLead ? 1 : 0}
+            cardWidth={138}
+            actionLabel="Discover more"
+            onAction={() => router.navigate('/discover')}
+          />
+    ) },
+    { key: 'guest', node: !user && !authLoading ? (
+            <View style={styles.guestInvite}>
+              <Text accessibilityRole="header" style={styles.guestTitle}>Keep a watchlist</Text>
+              <Text style={styles.guestBody}>
+                Save films and series for later, and get picks based on what you like.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Create an account"
+                onPress={() => router.push('/sign-in')}
+                style={({ pressed }) => [styles.guestAction, pressed && styles.pressed]}>
+                <Text style={styles.guestActionText}>Create an account</Text>
+                <Ionicons name="arrow-forward" size={15} color={colors.gold} />
+              </Pressable>
+            </View>
+          ) : null},
+    { key: 'now-playing', node: (
+          <RegionalMovieRail
+            title={`In theatres in ${countryName}`}
+            eyebrow="Now showing near you"
+            movies={data.nowPlaying ?? []}
+            source={data.sections?.nowPlaying}
+            loading={authLoading || feed.isLoading}
+          />
+    ) },
+    { key: 'tv-releases', node: (
+          <MovieRail
+            title="New seasons & episodes"
+            eyebrow="Season premieres and fresh episodes"
+            movies={tvReleaseMovies}
+            mediaType="tv"
+            badgeLabels={tvReleaseBadges}
+            subtitles={tvReleaseNotes}
+            cardWidth={136}
+            loading={newReleases.isLoading}
+          />
+    ) },
+    { key: 'regional', node: (
+          <RegionalMovieRail
+            title={countryCode === 'IN' ? 'Indian cinema spotlight' : `Local cinema in ${countryName}`}
+            eyebrow={`Fresh releases from ${countryName}`}
+            movies={data.regional ?? []}
+            source={data.sections?.regional}
+            loading={authLoading || feed.isLoading}
+          />
+    ) },
+    { key: 'streaming', node: selectedProvider ? (
+            <View style={styles.streamingSection}>
+              <SectionHeader
+                title="By streaming service"
+                eyebrow={`Where to watch in ${countryName}`}
+              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chipRow}>
+                {providers.map((item) => {
+                  const active = item.id === selectedProvider.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => setProvider(item.id)}
+                      style={({ pressed }) => [
+                        styles.providerChip,
+                        active && styles.providerChipActive,
+                        pressed && styles.pressed,
+                      ]}>
+                      {item.logoPath ? (
+                        <Image
+                          source={{ uri: posterUrl(item.logoPath, 'w185') ?? '' }}
+                          style={styles.providerLogo}
+                          contentFit="cover"
+                        />
+                      ) : null}
+                      <Text style={[styles.providerLabel, active && styles.providerLabelActive]}>
+                        {item.shortName}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+              <MovieRail
+                hideHeader
+                title=""
+                movies={streamingMovies}
+                cardWidth={128}
+                loading={streamingLoading}
+              />
+              <Text style={styles.providerNote}>
+                {streaming.isLoading ? 'Checking availability…' : streamingMovies.length
+                  ? `Popular on ${selectedProvider.name} · Availability by JustWatch`
+                  : `No verified results for ${selectedProvider.name} right now.`}
+              </Text>
+            </View>
+          ) : null},
+    { key: 'personalized', node: personalized ? (
+            <View style={styles.moreRecommendations}>
+              {moreRecommendations.map((rail) => (
+                <MovieRail
+                  key={rail.key}
+                  title={rail.title}
+                  movies={rail.movies}
+                  showReasons
+                  onFeedback={setFeedbackMovie}
+                />
+              ))}
+              <HomeShortcut
+                icon="options-outline"
+                title="Tune your taste profile"
+                detail={personalized.tasteDna?.genres.slice(0, 3).map((bar) => bar.label).join(' · ')}
+                onPress={() => router.push('/onboarding?edit=1')}
+              />
+            </View>
+          ) : null},
+    { key: 'community', node: (
+          <View style={styles.community}>
+            <SectionHeader
+              title="From the community"
+              actionLabel={reviews.data?.reviews.length ? 'See the reel' : undefined}
+              onAction={() => router.navigate('/feed')}
+            />
+            {reviews.data?.reviews.length ? (
+              <View style={styles.reviewList}>
+                {reviews.data.reviews.slice(0, 2).map((review) => (
+                  <ReviewCard key={review.id} review={review} compact />
+                ))}
+              </View>
+            ) : (
+              <HomeShortcut
+                icon="chatbubble-ellipses-outline"
+                title="Explore the Reel"
+                onPress={() => router.navigate('/feed')}
+              />
+            )}
+          </View>
+    ) },
+    { key: 'talk', node: (
+          <View style={styles.talkSection}>
+            <SectionHeader title="Talk of the town" />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}>
+              {INTEREST_WINDOWS.map((item) => (
+                <Chip
+                  key={item.key}
+                  label={item.label}
+                  active={interestWindow === item.key}
+                  onPress={() => {
+                    if (item.key === interestWindow) return;
+                    void Haptics.selectionAsync();
+                    setInterestWindow(item.key);
+                  }}
+                />
+              ))}
+            </ScrollView>
+            <Text style={styles.interestNote}>
+              {talkLoading
+                ? `Loading ${selectedWindow.label.toLowerCase()}…`
+                : interest.error
+                  ? 'Community ranking is temporarily unavailable — showing trending instead.'
+                  : `Ranked by public reviews and TMDB buzz · ${selectedWindow.label}`}
+            </Text>
+            <MovieRail
+              hideHeader
+              title=""
+              movies={talkMovies}
+              communityCounts={communityCounts}
+              ranked
+              cardWidth={132}
+              loading={talkLoading}
+            />
+          </View>
+    ) },
+    { key: 'popular', node: (
+          <MovieRail title={data.sections?.popular?.status === 'offline' ? 'Popular in the saved catalog' : 'Popular right now'} movies={data.popular} />
+    ) },
+    { key: 'top-rated', node: (
+          <MovieRail
+            title="Top rated of all time"
+            eyebrow="The canon"
+            movies={data.topRated}
+          />
+    ) },
+    { key: 'upcoming', node: (
+          <RegionalMovieRail
+            title={`Coming soon in ${countryName}`}
+            eyebrow="Mark your calendar"
+            movies={data.upcoming}
+            source={data.sections?.upcoming}
+            loading={authLoading || feed.isLoading}
+          />
+    ) },
+    { key: 'footer', node: (
+          <View style={styles.footer}>
+            <View style={styles.footerMark}>
+              <Ionicons name="film" size={13} color={colors.ink} />
+            </View>
+            <Text style={styles.footerText}>
+              Cineyra · cinema that understands you
+            </Text>
+          </View>
+    ) }
+  ].filter((section) => section.node != null);
+
   return (
     <View style={styles.root}>
-      <ScrollView
+      <FlatList
+        ref={listRef}
+        data={homeSections}
+        keyExtractor={(item) => item.key}
+        renderItem={({ item }) => item.node}
+        ItemSeparatorComponent={() => <View style={styles.sectionGap} />}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void onRefresh()}
-            tintColor={colors.gold}
-            colors={[colors.gold]}
-            progressBackgroundColor={colors.panel}
-          />
-        }>
-        <View style={[styles.hero, { minHeight: Math.min(480, height * (user ? 0.46 : 0.52)) }]}>
+        initialNumToRender={3}
+        windowSize={5}
+        maxToRenderPerBatch={4}
+        ListHeaderComponent={
+          <>
+<View style={[styles.hero, { minHeight: Math.min(480, height * (user ? 0.46 : 0.52)) }]}>
           {backdrop ? (
             <Image
               source={{ uri: backdrop }}
@@ -364,7 +644,7 @@ export default function HomeScreen() {
             </Text>
             <View style={styles.liveRow}>
               <Text style={styles.heroLabel}>
-                {personalized?.hero ? 'Picked for you' : heroIsTrendingLead && data.sections?.trending.status !== 'offline' ? '#1 trending' : 'Featured film'}
+                {personalized?.hero ? 'Picked for you' : heroIsTrendingLead && data.sections?.trending?.status !== 'offline' ? '#1 trending' : 'Featured film'}
               </Text>
               {heroRelease.kind === 'upcoming' || heroRelease.kind === 'new' ? (
                 <LinearGradient
@@ -414,260 +694,32 @@ export default function HomeScreen() {
               {user ? watchlistButton : detailsButton}
               {user ? detailsButton : !authLoading ? watchlistButton : null}
             </View>
+            {actionError ? (
+              <Text accessibilityLiveRegion="polite" style={styles.actionErrorText}>
+                {actionError}
+              </Text>
+            ) : null}
           </View>
         </View>
-
-        <View style={styles.sections}>
-          {user ? (
-            <View style={styles.shortcuts}>
-              {latestSaved ? (
-                <HomeShortcut
-                  icon="bookmark-outline"
-                  artwork={posterUrl(latestSaved.posterPath, 'w185')}
-                  title="Your watchlist"
-                  detail={`${watchlist.length} saved · ${latestSaved.title}`}
-                  onPress={() => router.navigate('/library?segment=watchlist')}
-                />
-              ) : null}
-              {showTasteSetup ? (
-                <HomeShortcut
-                  icon="sparkles-outline"
-                  title="Set up your taste profile"
-                  detail="Choose what you love to get better picks."
-                  onPress={() => router.push('/onboarding')}
-                />
-              ) : (
-                <HomeShortcut
-                  icon="color-wand-outline"
-                  title="Find a film for your mood"
-                  detail="Pick a mood, how much time you have, and who’s watching."
-                  onPress={() => router.push('/for-you')}
-                />
-              )}
-            </View>
-          ) : null}
-
-          {firstRecommendation ? (
-            <MovieRail
-              key={firstRecommendation.key}
-              title={firstRecommendation.title}
-              movies={firstRecommendation.movies}
-              showReasons
-              onFeedback={setFeedbackMovie}
-            />
-          ) : null}
-
-          <MovieRail
-            title={data.sections?.trending.status === 'offline' ? 'Trending in the saved catalog' : 'Trending now'}
-            movies={heroIsTrendingLead ? data.trending.slice(1) : data.trending}
-            ranked
-            rankOffset={heroIsTrendingLead ? 1 : 0}
-            cardWidth={138}
-            actionLabel="Discover more"
-            onAction={() => router.navigate('/discover')}
+            <View style={styles.sectionTopGap} />
+          </>
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            tintColor={colors.gold}
+            colors={[colors.gold]}
+            progressBackgroundColor={colors.panel}
           />
-
-          {!user && !authLoading ? (
-            <View style={styles.guestInvite}>
-              <Text accessibilityRole="header" style={styles.guestTitle}>Keep a watchlist</Text>
-              <Text style={styles.guestBody}>
-                Save films and series for later, and get picks based on what you like.
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Create an account"
-                onPress={() => router.push('/sign-in')}
-                style={({ pressed }) => [styles.guestAction, pressed && styles.pressed]}>
-                <Text style={styles.guestActionText}>Create an account</Text>
-                <Ionicons name="arrow-forward" size={15} color={colors.gold} />
-              </Pressable>
-            </View>
-          ) : null}
-
-          <RegionalMovieRail
-            title={`In theatres in ${countryName}`}
-            eyebrow="Now showing near you"
-            movies={data.nowPlaying ?? []}
-            source={data.sections?.nowPlaying}
-            loading={authLoading || feed.isLoading}
-          />
-
-          <MovieRail
-            title="New seasons & episodes"
-            eyebrow="Season premieres and fresh episodes"
-            movies={tvReleaseMovies}
-            mediaType="tv"
-            badgeLabels={tvReleaseBadges}
-            subtitles={tvReleaseNotes}
-            cardWidth={136}
-            loading={newReleases.isLoading}
-          />
-
-          <RegionalMovieRail
-            title={countryCode === 'IN' ? 'Indian cinema spotlight' : `Local cinema in ${countryName}`}
-            eyebrow={`Fresh releases from ${countryName}`}
-            movies={data.regional ?? []}
-            source={data.sections?.regional}
-            loading={authLoading || feed.isLoading}
-          />
-
-          {selectedProvider ? (
-            <View style={styles.streamingSection}>
-              <SectionHeader
-                title="By streaming service"
-                eyebrow={`Where to watch in ${countryName}`}
-              />
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chipRow}>
-                {providers.map((item) => {
-                  const active = item.id === selectedProvider.id;
-                  return (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => setProvider(item.id)}
-                      style={({ pressed }) => [
-                        styles.providerChip,
-                        active && styles.providerChipActive,
-                        pressed && styles.pressed,
-                      ]}>
-                      {item.logoPath ? (
-                        <Image
-                          source={{ uri: posterUrl(item.logoPath, 'w185') ?? '' }}
-                          style={styles.providerLogo}
-                          contentFit="cover"
-                        />
-                      ) : null}
-                      <Text style={[styles.providerLabel, active && styles.providerLabelActive]}>
-                        {item.shortName}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-              <MovieRail
-                hideHeader
-                title=""
-                movies={streamingMovies}
-                cardWidth={128}
-                loading={streamingLoading}
-              />
-              <Text style={styles.providerNote}>
-                {streaming.isLoading ? 'Checking availability…' : streamingMovies.length
-                  ? `Popular on ${selectedProvider.name} · Availability by JustWatch`
-                  : `No verified results for ${selectedProvider.name} right now.`}
-              </Text>
-            </View>
-          ) : null}
-
-          {personalized ? (
-            <View style={styles.moreRecommendations}>
-              {moreRecommendations.map((rail) => (
-                <MovieRail
-                  key={rail.key}
-                  title={rail.title}
-                  movies={rail.movies}
-                  showReasons
-                  onFeedback={setFeedbackMovie}
-                />
-              ))}
-              <HomeShortcut
-                icon="options-outline"
-                title="Tune your taste profile"
-                detail={personalized.tasteDna?.genres.slice(0, 3).map((bar) => bar.label).join(' · ')}
-                onPress={() => router.push('/onboarding?edit=1')}
-              />
-            </View>
-          ) : null}
-
-          <View style={styles.community}>
-            <SectionHeader
-              title="From the community"
-              actionLabel={reviews.data?.reviews.length ? 'See the reel' : undefined}
-              onAction={() => router.navigate('/feed')}
-            />
-            {reviews.data?.reviews.length ? (
-              <View style={styles.reviewList}>
-                {reviews.data.reviews.slice(0, 2).map((review) => (
-                  <ReviewCard key={review.id} review={review} compact />
-                ))}
-              </View>
-            ) : (
-              <HomeShortcut
-                icon="chatbubble-ellipses-outline"
-                title="Explore the Reel"
-                onPress={() => router.navigate('/feed')}
-              />
-            )}
-          </View>
-
-          <View style={styles.talkSection}>
-            <SectionHeader title="Talk of the town" />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}>
-              {INTEREST_WINDOWS.map((item) => (
-                <Chip
-                  key={item.key}
-                  label={item.label}
-                  active={interestWindow === item.key}
-                  onPress={() => {
-                    if (item.key === interestWindow) return;
-                    void Haptics.selectionAsync();
-                    setInterestWindow(item.key);
-                  }}
-                />
-              ))}
-            </ScrollView>
-            <Text style={styles.interestNote}>
-              {talkLoading
-                ? `Loading ${selectedWindow.label.toLowerCase()}…`
-                : `Ranked by public reviews and TMDB buzz · ${selectedWindow.label}`}
-            </Text>
-            <MovieRail
-              hideHeader
-              title=""
-              movies={talkMovies}
-              communityCounts={Object.fromEntries(talkMovies.map((movie) => [movie.id, movie.communityCount]))}
-              ranked
-              cardWidth={132}
-              loading={talkLoading}
-            />
-          </View>
-
-          <MovieRail title={data.sections?.popular.status === 'offline' ? 'Popular in the saved catalog' : 'Popular right now'} movies={data.popular} />
-
-          <MovieRail
-            title="Top rated of all time"
-            eyebrow="The canon"
-            movies={data.topRated}
-          />
-
-          <RegionalMovieRail
-            title={`Coming soon in ${countryName}`}
-            eyebrow="Mark your calendar"
-            movies={data.upcoming}
-            source={data.sections?.upcoming}
-            loading={authLoading || feed.isLoading}
-          />
-
-          <View style={styles.footer}>
-            <View style={styles.footerMark}>
-              <Ionicons name="film" size={13} color={colors.ink} />
-            </View>
-            <Text style={styles.footerText}>
-              Cineyra · cinema that understands you
-            </Text>
-          </View>
-        </View>
-      </ScrollView>
+        }
+      />
 
       <RecommendationFeedbackSheet
         movie={feedbackMovie}
         busy={feedbackBusy}
-        onClose={() => setFeedbackMovie(null)}
+        error={feedbackError || undefined}
+        onClose={() => { setFeedbackMovie(null); setFeedbackError(''); }}
         onSelect={(action) => void sendFeedback(action)}
       />
     </View>
@@ -856,6 +908,13 @@ const styles = StyleSheet.create({
     lineHeight: 19.5,
     maxWidth: 360,
   },
+  actionErrorText: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginTop: 8,
+  },
   heroReason: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -910,6 +969,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   pressed: { opacity: 0.7 },
+  sectionGap: {
+    height: spacing.xxl,
+  },
+  sectionTopGap: {
+    height: spacing.sm,
+  },
   sections: {
     gap: spacing.xxl,
     paddingTop: spacing.sm,

@@ -47,6 +47,8 @@ export async function openRouterJson<T>(
     maxTokens?: number;
     signal: AbortSignal;
     retryTransient?: boolean;
+    /** Caller deadline (epoch ms); attempts are budgeted against it. */
+    deadlineAt?: number;
   }
 ): Promise<{ data: T; model: string } | null> {
   const key = process.env.OPENROUTER_API_KEY;
@@ -85,9 +87,14 @@ export async function openRouterJson<T>(
     const attempts = options.retryTransient ? 2 : 1;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       options.signal.throwIfAborted();
+      // Budget this attempt against the caller's deadline (reserving time
+      // for post-AI work); never start a retry that cannot plausibly finish.
+      const remainingMs = options.deadlineAt ? options.deadlineAt - Date.now() : 5500;
+      if (attempt > 0 && remainingMs < 2500) break;
+      const attemptTimeout = Math.max(400, Math.min(5500, remainingMs - 800));
       let response: Response;
       try {
-        response = await request(AbortSignal.any([options.signal, AbortSignal.timeout(5500)]));
+        response = await request(AbortSignal.any([options.signal, AbortSignal.timeout(attemptTimeout)]));
       } catch (error) {
         options.signal.throwIfAborted();
         logError('ai.openrouter.request', error, { model, attempt: attempt + 1 });
@@ -105,6 +112,8 @@ export async function openRouterJson<T>(
         });
         void response.body?.cancel().catch(() => {});
         if (retryAfter || ![502, 503, 504].includes(response.status)) return null;
+        // Small jittered backoff before the transient retry.
+        await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 250));
         continue;
       }
 

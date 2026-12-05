@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     );
     return Response.json(
       { shows, source: 'tmdb' },
-      { headers: { Vary: 'Authorization', 'X-Country': country } }
+      { headers: { 'Cache-Control': 'private, no-store', Vary: 'Authorization', 'X-Country': country } }
     );
   } catch {
     return Response.json(

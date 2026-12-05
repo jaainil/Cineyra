@@ -1,4 +1,5 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
 import { getSql } from '@/server/db';
 import { apiError } from '@/server/log';
 import { enforceRateLimit } from '@/server/rate-limit';
@@ -17,7 +18,9 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const parsedBody = await parseJsonBody<Record<string, unknown>>(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
   const movieId = Number(body?.movieId);
   const action = readFeedbackAction(body?.action);
   if (!Number.isInteger(movieId) || movieId < 1 || movieId > 2147483647 || !action) {
@@ -28,6 +31,10 @@ export async function POST(request: Request) {
   const context = body?.context && typeof body.context === 'object' && !Array.isArray(body.context)
     ? body.context
     : {};
+  // Context is arbitrary client JSON stored verbatim; cap its stored size.
+  if (JSON.stringify(context).length > 8 * 1024) {
+    return Response.json({ error: 'Feedback context is too large' }, { status: 400 });
+  }
 
   try {
     const sql = getSql();

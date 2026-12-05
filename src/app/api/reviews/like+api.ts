@@ -1,4 +1,5 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { parseJsonBody } from '@/server/body';
 import { setReviewLike } from '@/server/community';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
@@ -15,10 +16,10 @@ export async function POST(request: Request) {
   });
   if (limited) return limited;
 
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
+  const parsedBody = await parseJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
+  if (!body || typeof body !== 'object') {
     return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 

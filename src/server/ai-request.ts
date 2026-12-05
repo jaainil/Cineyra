@@ -1,10 +1,14 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { apiError } from '@/server/log';
-import { enforceAiQuota, enforceRateLimit } from '@/server/rate-limit';
+import { enforceAiQuota, enforceRateLimit, refundAiQuota } from '@/server/rate-limit';
 
 const AI_DEADLINE_MS = 12_000;
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
 const MAX_BASE64_LENGTH = 4 * Math.ceil(MAX_MEDIA_BYTES / 3);
+
+export function msUntil(deadlineAt: number) {
+  return deadlineAt - Date.now();
+}
 
 export function aiError(status: number, code: string, error: string) {
   return Response.json({ code, error }, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -79,7 +83,11 @@ export function withinAiDeadline<T>(task: Promise<T>, signal: AbortSignal): Prom
 type AiRequest = {
   body: Record<string, unknown>;
   signal: AbortSignal;
+  /** Epoch ms when the route deadline hits; budget post-AI work against this. */
+  deadlineAt: number;
   charge: () => Promise<Response | null>;
+  /** Refund a charged quota slot (use when timing out before producing a result). */
+  refund: () => Promise<void>;
 };
 
 export function aiRoute(
@@ -88,24 +96,35 @@ export function aiRoute(
   handle: (context: AiRequest) => Promise<Response>,
 ) {
   return async function POST(request: Request) {
+    const startedAt = Date.now();
+    const deadlineAt = startedAt + AI_DEADLINE_MS;
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(AI_DEADLINE_MS)]);
     async function run() {
       const userId = await getUserId(request);
       if (!userId) return unauthorized();
       signal.throwIfAborted();
       const limited = await enforceRateLimit(request, {
-        name: `ai-${route}`, limit: options.hourly, windowSeconds: 3600, userId,
+        name: `ai-${route}`, limit: options.hourly, windowSeconds: 3600, userId, failClosed: true,
       });
       if (limited) return limited;
       const body = await readAiJson(request, options.media ? MAX_BASE64_LENGTH + 4096 : 16_384, signal);
+      let charged = false;
+      let refunded = false;
       return handle({
         body,
         signal,
+        deadlineAt,
         async charge() {
           signal.throwIfAborted();
           const result = await enforceAiQuota(userId, route, options.daily);
           signal.throwIfAborted();
+          if (!result) charged = true;
           return result;
+        },
+        async refund() {
+          if (!charged || refunded) return;
+          refunded = true;
+          await refundAiQuota(userId, route);
         },
       });
     }

@@ -1,11 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
+import { usePathname } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { GlassContainer, GlassView } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { liquidGlassSupported } from '@/components/ui/glass-surface';
+import { scrollTabToTop } from '@/lib/tab-scroll';
 import { colors, fonts, radius } from '@/constants/tokens';
 
 const TABS: Record<
@@ -29,14 +32,35 @@ type TabBarProps = {
   emitter?: any;
 };
 
+function routeMatchesPathname(routeName: string, pathname: string) {
+  if (routeName === 'index') return pathname === '/';
+  return pathname === `/${routeName}` || pathname.startsWith(`/${routeName}/`);
+}
+
 export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
   const insets = useSafeAreaInsets();
   const glass = liquidGlassSupported();
+  // Focused styling must be identical during SSR and hydration. The
+  // navigation state's index can lag the URL on the server, which flips
+  // the active icon glyph (Ionicons) and caused hydration mismatches
+  // (#418) on every tab screen. The pathname agrees on both sides.
+  const pathname = usePathname();
+  // expo-blur's web markup differs between SSR and the client, which caused
+  // a React hydration mismatch (#418) on every tab screen. Mount it after
+  // hydration on web; the tint layer underneath covers the first frame.
+  const [blurReady, setBlurReady] = useState(Platform.OS !== 'web');
+  /* eslint-disable react-hooks/set-state-in-effect -- one-time mount gate for SSR-safe BlurView */
+  useEffect(() => {
+    setBlurReady(true);
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const items = state.routes.map((route, index) => {
     const meta = TABS[route.name];
     if (!meta) return null;
-    const focused = state.index === index;
+    const focused = pathname
+      ? routeMatchesPathname(route.name, pathname)
+      : state.index === index;
 
     return (
       <Pressable
@@ -53,17 +77,24 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
           });
           if (!focused && !event?.defaultPrevented) {
             navigateToTab(route.key);
+          } else if (focused) {
+            // Re-pressing the active tab returns to the top of its list.
+            scrollTabToTop(route.name);
           }
         }}
         onLongPress={() =>
           emitter?.emit({ type: 'tabLongPress', target: route.key })
         }
         style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
-        <Ionicons
-          name={focused ? meta.activeIcon : meta.icon}
-          size={21}
-          color={focused ? colors.gold : colors.textFaint}
-        />
+        {blurReady ? (
+          <Ionicons
+            name={focused ? meta.activeIcon : meta.icon}
+            size={21}
+            color={focused ? colors.gold : colors.textFaint}
+          />
+        ) : (
+          <View style={styles.iconPlaceholder} />
+        )}
         <Text style={[styles.label, focused && styles.labelActive]}>{meta.label}</Text>
         <View style={[styles.dot, focused && styles.dotActive]} />
       </Pressable>
@@ -87,7 +118,7 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
         </View>
       ) : (
         <View style={styles.bar}>
-          <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} />
+          {blurReady ? <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} /> : null}
           <View style={styles.tint} />
           {items}
         </View>
@@ -139,11 +170,15 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingTop: 4,
   },
+  iconPlaceholder: {
+    width: 21,
+    height: 21,
+  },
   label: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 9,
-    letterSpacing: 0.2,
+    fontSize: 10.5,
+    letterSpacing: 0.1,
   },
   labelActive: {
     color: colors.text,

@@ -52,7 +52,7 @@ export function LegalSection({ title, children }: PropsWithChildren<{ title: str
 }
 
 export function LegalText({ children }: PropsWithChildren) {
-  return <Text style={styles.body}>{children}</Text>;
+  return <Text selectable style={styles.body}>{children}</Text>;
 }
 
 const styles = StyleSheet.create({

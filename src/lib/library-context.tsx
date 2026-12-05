@@ -29,6 +29,8 @@ export function libraryKey(mediaType: MediaKind, id: number) {
 type LibraryContextValue = {
   entries: Record<string, LibraryEntry>;
   isLoading: boolean;
+  /** Last library sync failure (null when the last sync succeeded). */
+  loadError: string | null;
   getEntry: (movieId: number) => LibraryEntry | undefined;
   getEntryFor: (mediaType: MediaKind, id: number) => LibraryEntry | undefined;
   refresh: () => Promise<void>;
@@ -45,12 +47,14 @@ export function LibraryProvider({ children }: PropsWithChildren) {
   const { user } = useAuth();
   const [entries, setEntries] = useState<Record<string, LibraryEntry>>({});
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const mutationVersion = useRef(0);
 
   const refresh = useCallback(async () => {
     if (!user) {
       mutationVersion.current += 1;
       setEntries({});
+      setLoadError(null);
       return;
     }
     const version = mutationVersion.current;
@@ -62,8 +66,12 @@ export function LibraryProvider({ children }: PropsWithChildren) {
       const map: Record<string, LibraryEntry> = {};
       for (const entry of data.entries) map[libraryKey(entry.mediaType, entry.movieId)] = entry;
       setEntries(map);
-    } catch {
-      // Keep the last known library on transient failures.
+      setLoadError(null);
+    } catch (error) {
+      // Keep the last known library on transient failures, but record the
+      // failure so screens with nothing cached can offer a retry instead of
+      // presenting an empty library as truth.
+      setLoadError(error instanceof Error ? error.message : 'Could not sync your library.');
     } finally {
       setIsLoading(false);
     }
@@ -192,6 +200,7 @@ export function LibraryProvider({ children }: PropsWithChildren) {
     () => ({
       entries,
       isLoading,
+      loadError,
       getEntry,
       getEntryFor,
       refresh,
@@ -201,7 +210,7 @@ export function LibraryProvider({ children }: PropsWithChildren) {
       rate,
       toggleFavorite,
     }),
-    [entries, isLoading, getEntry, getEntryFor, refresh, toggleWatchlist, toggleWatched, addToLibrary, rate, toggleFavorite]
+    [entries, isLoading, loadError, getEntry, getEntryFor, refresh, toggleWatchlist, toggleWatched, addToLibrary, rate, toggleFavorite]
   );
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
