@@ -48,9 +48,12 @@ locally that the Expo Vercel adapter serves the site and API routes):
    TLS is automatic). Remove the domain from the old host first if
    it is still attached there.
 5. Confirm `GET https://cineyar.altctrlai.com/api/health` returns 200.
-6. In Neon Auth, add trusted origin `https://cineyar.altctrlai.com`
-   (`neon neon-auth domain add https://cineyar.altctrlai.com`) and make
-   sure verification/reset emails link to this origin.
+6. Neon Auth trusted origin `https://cineyar.altctrlai.com` is **already
+   configured** on the production branch (verified via Neon MCP,
+   `get_neon_auth_config`: `trusted_origins` includes it, email
+   verification required, Reloop SMTP sender
+   `notifications@cineyra.altctrlai.com`). Just confirm
+   verification/reset emails link to this origin.
 7. Confirm the privacy policy URL used in the listing is live:
    https://cineyar.altctrlai.com/legal/privacy
 
