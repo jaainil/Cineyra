@@ -115,6 +115,7 @@ try {
     ['sign-in', '/sign-in'], ['forgot', '/forgot-password'], ['reset', '/reset-password'],
     ['verify', '/verify-email'], ['onboarding', '/onboarding'],
     ['legal-about', '/legal/about'], ['legal-privacy', '/legal/privacy'], ['legal-terms', '/legal/terms'],
+    ['legal-delete-account', '/legal/delete-account'],
     ['movie-detail', '/movie/122'], ['tv-detail', '/tv/1396'], ['person', '/person/287'],
     ['company', '/company/420'], ['collection-10', '/collection/10'], ['user-public', '/user/fixtureauthor'],
     ['import-reel', '/import-reel'], ['scan-ticket', '/scan-ticket'], ['write-review', '/write-review?movieId=122&title=Fixture%20film'],

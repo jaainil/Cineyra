@@ -129,6 +129,32 @@ export default function SettingsScreen() {
         <Pressable onPress={() => router.push('/sign-in')} style={styles.primaryButton}>
           <Text style={styles.primaryButtonText}>Sign in</Text>
         </Pressable>
+        <View style={styles.signedOutLegal}>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/legal/privacy')}
+            style={({ pressed }) => [styles.signedOutLegalLink, pressed && styles.pressed]}>
+            <Text style={styles.signedOutLegalText}>Privacy Policy</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/legal/terms')}
+            style={({ pressed }) => [styles.signedOutLegalLink, pressed && styles.pressed]}>
+            <Text style={styles.signedOutLegalText}>Terms of Use</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/legal/about')}
+            style={({ pressed }) => [styles.signedOutLegalLink, pressed && styles.pressed]}>
+            <Text style={styles.signedOutLegalText}>About & support</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/legal/delete-account')}
+            style={({ pressed }) => [styles.signedOutLegalLink, pressed && styles.pressed]}>
+            <Text style={styles.signedOutLegalText}>Delete your account</Text>
+          </Pressable>
+        </View>
       </View>
     );
   }
@@ -309,8 +335,15 @@ export default function SettingsScreen() {
           <ActionRow
             icon="information-circle-outline"
             label="About Cineyra"
-            hint="Version, TMDB attribution and AI disclosure"
+            hint="Version, support, TMDB attribution and AI disclosure"
             onPress={() => router.push('/legal/about')}
+          />
+          <Divider />
+          <ActionRow
+            icon="trash-outline"
+            label="Delete your account"
+            hint="How deletion works, with or without the app"
+            onPress={() => router.push('/legal/delete-account')}
           />
         </Section>
 
@@ -526,6 +559,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
   },
   primaryButtonText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 12.5 },
+  signedOutLegal: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: spacing.xl },
+  signedOutLegalLink: {
+    paddingHorizontal: 11,
+    height: 30,
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+  },
+  signedOutLegalText: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 10.5 },
   footer: {
     color: colors.textFaint,
     fontFamily: fonts.body,

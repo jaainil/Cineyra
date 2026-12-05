@@ -144,6 +144,10 @@ export default function RootLayout() {
                 <Stack.Screen name="legal/privacy" options={{ animation: 'slide_from_right' }} />
                 <Stack.Screen name="legal/terms" options={{ animation: 'slide_from_right' }} />
                 <Stack.Screen name="legal/about" options={{ animation: 'slide_from_right' }} />
+                <Stack.Screen
+                  name="legal/delete-account"
+                  options={{ animation: 'slide_from_right' }}
+                />
                 <Stack.Screen name="verify-email" options={{ animation: 'slide_from_right' }} />
                 <Stack.Screen
                   name="forgot-password"

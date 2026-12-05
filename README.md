@@ -24,7 +24,7 @@ Built with **Expo SDK 58**, **Expo Router**, **Neon Postgres + Managed Better Au
 - **Import from screenshots** — upload a screenshot or short screen recording of a film list, post or reel. Add matched films to your watchlist or mark them watched. No link scraping.
 - **Community safety** — report reviews, block people, hide removed content, and accept or decline being tagged. Removal is reflected in the feed, film pages, profiles, notifications and search.
 - **Accounts** — email/password sign-up and sign-in by email or profile username through Neon Auth, with JWT-protected APIs, privacy settings, data export and in-app account deletion.
-- **Privacy and legal** — in-app privacy policy, terms and TMDB attribution, plus consent-first tagging.
+- **Privacy and legal** — in-app privacy policy, terms, about/support and a public account-deletion page (`/legal/*`, also the store URLs), TMDB attribution, plus consent-first tagging.
 - **Rate limits and AI quotas** — public TMDB routes, writes and AI features are limited per IP/user; AI routes also have a daily budget.
 - **Offline-first** — a bundled 192-film TMDB catalog, weighted toward Indian cinema, keeps every screen useful without a connection.
 - **Dark, editorial design** — Instrument Serif + Manrope, gold-on-ink palette, custom floating tab bar, branded app icon and splash. On iOS 26+, the tab bar, sign-in card and review toast use native Liquid Glass (`expo-glass-effect`); older iOS, Android and web fall back to BlurView and tinted panels. Android’s system navigation bar is themed dark with light buttons through `expo-navigation-bar`.

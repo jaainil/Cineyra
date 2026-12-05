@@ -84,6 +84,32 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
               style={styles.secondary}>
               <Text style={styles.secondaryText}>I already have an account · Sign in</Text>
             </Pressable>
+
+            <View style={styles.legalRow}>
+              <Pressable
+                accessibilityRole="link"
+                hitSlop={8}
+                onPress={() => router.push('/legal/privacy')}
+                style={({ pressed }) => [styles.legalLink, pressed && styles.pressed]}>
+                <Text style={styles.legalText}>Privacy</Text>
+              </Pressable>
+              <Text style={styles.legalDot}>·</Text>
+              <Pressable
+                accessibilityRole="link"
+                hitSlop={8}
+                onPress={() => router.push('/legal/terms')}
+                style={({ pressed }) => [styles.legalLink, pressed && styles.pressed]}>
+                <Text style={styles.legalText}>Terms</Text>
+              </Pressable>
+              <Text style={styles.legalDot}>·</Text>
+              <Pressable
+                accessibilityRole="link"
+                hitSlop={8}
+                onPress={() => router.push('/legal/about')}
+                style={({ pressed }) => [styles.legalLink, pressed && styles.pressed]}>
+                <Text style={styles.legalText}>About & support</Text>
+              </Pressable>
+            </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -204,6 +230,21 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 11.5,
   },
+  legalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: spacing.sm,
+  },
+  legalLink: { paddingVertical: 4, paddingHorizontal: 2 },
+  legalText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    textDecorationLine: 'underline',
+  },
+  legalDot: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11 },
   pressed: {
     opacity: 0.8,
     transform: [{ scale: 0.99 }],

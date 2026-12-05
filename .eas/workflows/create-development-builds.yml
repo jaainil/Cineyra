@@ -1,0 +1,31 @@
+name: Create development builds
+
+# Manual-only workflow (no triggers): run on demand with
+#   npx eas-cli@latest workflow:run .eas/workflows/create-development-builds.yml
+# Builds installable dev builds for Android devices/emulators and the
+# iOS Simulator, then install one with `eas build:dev`.
+#
+# NOTE: the iOS *device* development build job is intentionally omitted
+# until an Apple Developer membership exists (it fails without iOS
+# credentials). Re-add it after the one-time interactive iOS setup:
+#
+#   ios_device_development_build:
+#     name: Build iOS device
+#     type: build
+#     params:
+#       platform: ios
+#       profile: development
+
+jobs:
+  android_development_build:
+    name: Build Android
+    type: build
+    params:
+      platform: android
+      profile: development
+  ios_simulator_development_build:
+    name: Build iOS simulator
+    type: build
+    params:
+      platform: ios
+      profile: development-simulator

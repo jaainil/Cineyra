@@ -63,6 +63,26 @@ export default function TermsScreen() {
         </LegalText>
       </LegalSection>
 
+      <LegalSection title="Payments">
+        <LegalText>
+          {LEGAL.product} is currently free. We do not sell subscriptions or in-app purchases, and
+          there is nothing to refund. If paid features are ever introduced, their price, billing
+          and refund terms will be shown before you pay and governed by the store you bought them
+          from where applicable.
+        </LegalText>
+      </LegalSection>
+
+      <LegalSection title="Intellectual property and takedowns">
+        <LegalText>
+          The {LEGAL.product} name, branding and app design belong to {LEGAL.entity} or its
+          licensors; film artwork and metadata belong to their respective owners, principally
+          TMDB and rights holders. If you believe content in {LEGAL.product} infringes your
+          rights, contact {LEGAL.supportEmail} with the title or page, the content concerned and
+          evidence of your rights, and we will review and remove unlawful content where
+          appropriate.
+        </LegalText>
+      </LegalSection>
+
       <LegalSection title="Availability and disclaimers">
         <LegalText>
           The service is provided “as is” and “as available”. We do not guarantee uninterrupted

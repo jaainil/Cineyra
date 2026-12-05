@@ -92,7 +92,9 @@
     "store:icons": "python3 scripts/generate-brand-icons.py",
     "store:capture": "node scripts/capture-store-screenshots.mjs",
     "store:assets": "python3 scripts/generate-store-assets.py",
-    "store:mockups": "node scripts/render-device-mockups.mjs"
+    "store:mockups": "node scripts/render-device-mockups.mjs",
+    "workflow:deploy-prod": "npx eas-cli@latest workflow:run .eas/workflows/deploy-to-production.yml",
+    "workflow:dev-builds": "npx eas-cli@latest workflow:run .eas/workflows/create-development-builds.yml"
   },
   "private": true,
   "engines": {

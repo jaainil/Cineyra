@@ -46,6 +46,23 @@ export default function PrivacyScreen() {
         </LegalText>
       </LegalSection>
 
+      <LegalSection title="Device permissions">
+        <LegalText>
+          Camera and photos: only when you choose to photograph a ticket or pick a screenshot or
+          recording to import, on that device. We do not access your photo library in the
+          background.
+        </LegalText>
+        <LegalText>
+          Location: only when you tap “use my location” during onboarding. We request a rough,
+          low-accuracy position to detect your country; the coordinates stay on your device and
+          only the country is saved. You can always pick your country manually instead.
+        </LegalText>
+        <LegalText>
+          Notifications: only when you set a release reminder, to schedule a local device alert
+          for that title. In-app alerts do not need notification permission.
+        </LegalText>
+      </LegalSection>
+
       <LegalSection title="How we use it">
         <LegalText>
           To create and secure your account, save your library and reviews, show public profiles
@@ -66,9 +83,20 @@ export default function PrivacyScreen() {
 
       <LegalSection title="Who we share with">
         <LegalText>
-          Service providers that host our database and authentication, deliver the app, process AI
-          requests, and monitor errors. Film metadata and images come from TMDB. We do not sell
-          personal data. We may disclose information if required by law or to protect users.
+          We share data only with the service providers needed to run {LEGAL.product}: Neon
+          (database and authentication hosting), our web and API hosting provider, our email
+          delivery provider (for verification, password-reset and account emails), and Bugsink
+          (crash and error diagnostics — only error tracking is enabled, with no tracing, replay
+          or advertising). When you use an AI feature, the content you submit goes to our AI
+          provider (OpenRouter, or the configured model provider behind it) and nowhere else.
+        </LegalText>
+        <LegalText>
+          Film metadata and poster/backdrop images come from TMDB, and images are loaded from
+          TMDB directly, so TMDB may see your IP address when your device requests them. Public
+          reviews, your public profile and other items you choose to make public are visible to
+          other users. We do not sell personal data, and we do not share data for third-party
+          advertising. Providers may process data in countries other than yours. We may disclose
+          information if required by law or to protect users.
         </LegalText>
       </LegalSection>
 
@@ -82,15 +110,18 @@ export default function PrivacyScreen() {
       <LegalSection title="Retention">
         <LegalText>
           We keep account data until you delete your account. Deleted accounts are removed from
-          the live service; limited backups and security logs may persist for a short period before
-          they expire. Rate-limit counters are short-lived.
+          the live service; limited backups, security logs and a minimal deletion audit record
+          (your user id and the deletion date, with no content) may persist for a short period
+          before they expire. Rate-limit counters are short-lived.
         </LegalText>
       </LegalSection>
 
       <LegalSection title="Your rights">
         <LegalText>
-          You can access, correct, export, or delete your data from Settings. You can also object
-          to processing, restrict certain features, or contact {LEGAL.privacyEmail}. If you are in
+          You can access, correct, export, or delete your data from Settings (Profile → Settings).
+          Instructions for deleting your account with or without the app are on the “Delete your
+          account” page linked from Settings and About. You can also object to processing,
+          restrict certain features, or contact {LEGAL.privacyEmail}. If you are in
           India, you may contact our grievance officer through the same address. If you are in the
           EEA or UK, you may complain to your local data protection authority.
         </LegalText>

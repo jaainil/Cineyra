@@ -86,7 +86,7 @@ screenings and import film lists. No background photo access.
 | Photos (user-selected) | Yes | Server processors* | Ticket scanning, import from screenshots | *Sent to backend; AI OCR only when the user uses scan/import |
 | App activity (watchlist, ratings, reviews, favourites, follows) | Yes (optional account) | Public reviews only, per privacy settings | Core functionality | Private library items are not public |
 | Approximate location (country) | Yes, only when user taps "use my location" | No | Streaming availability & release dates for the user's country | Coarse country only is stored |
-| Precise location | No (coarse permission is requested for country detection) | — | — | Do not enable fine location in Console until confirmed |
+| Precise location | No — `ACCESS_FINE_LOCATION` is blocked in `app.json`; only coarse/low-accuracy country detection is requested | — | — | Declare approximate location only in Console |
 | App info & performance (crash reports) | Yes | Bugsink (error tracking) | Diagnostics, crash fixing | Only error tracking; no tracing/replay |
 | Device/other IDs | Advertising ID: **No** | — | — | No ad SDKs |
 
@@ -94,6 +94,9 @@ screenings and import film lists. No background photo access.
 - Users can request deletion in-app (Profile → Settings → Delete account)
   and export their data (Download my data). Deletion deletes account and
   app data.
+- **Account deletion URL (Play Console field):**
+  https://cineyar.altctrlai.com/legal/delete-account — public page with
+  in-app and email deletion routes; must be live before submission.
 - Server processors: Neon (database/auth hosting), hosting provider for
   the web/API origin, TMDB (catalogue data via server API routes),
   OpenRouter (only when the user explicitly uses AI features such as
@@ -115,6 +118,9 @@ Sourced from `store.config.json` (Expo Metadata). Key fields:
 - Privacy Policy URL: https://cineyar.altctrlai.com/legal/privacy
   (**must be live before submission** — see the backend blocker in
   RELEASE.md)
+- Account deletion URL: https://cineyar.altctrlai.com/legal/delete-account
+  (in-app deletion in Settings satisfies Apple's guideline; keep the web
+  page live for Play and for users who cannot sign in)
 - Age rating advisory: see `apple.advisory` in store.config.json
   (mild violence/horror/profanity/alcohol references from film catalogue
   and user reviews; no gambling, no sexual content, no unrestricted web

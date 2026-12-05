@@ -1,0 +1,20 @@
+name: Publish preview update
+
+# Publishes an Expo Update preview to a branch named after the git branch
+# on every push to a non-master branch, so the team can test changes in a
+# development/preview build without pulling code locally.
+# Requires the GitHub repository to be linked in the Expo dashboard
+# (Project settings -> GitHub) for push events to start runs.
+
+on:
+  push:
+    branches:
+      - '*'
+      - '!master'
+
+jobs:
+  publish_preview_update:
+    name: Publish preview update
+    type: update
+    params:
+      branch: ${{ github.ref_name || 'test' }}
