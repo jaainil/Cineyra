@@ -1,0 +1,34 @@
+# EAS Build project upload exclusions (in addition to .gitignore).
+# Secrets must never be uploaded to build servers.
+.env*.local
+.env.test.local
+!.env.example
+
+# Signing material & store credentials (managed remotely / set via Expo dashboard)
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+google-services.json
+*service-account*.json
+GoogleService-Info.plist
+credentials.json
+
+# Local build & tool output
+dist/
+web-build/
+.expo/
+store-assets/raw-captures/
+
+# Repository tooling not needed on build servers
+.github/
+.maestro/
+db/
+coverage/
+playwright-report/
+test-results/
+
+# Store listing assets & agent tooling are not part of the app binary
+store-assets/
+.agents/

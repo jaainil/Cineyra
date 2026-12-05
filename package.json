@@ -33,6 +33,7 @@
     "expo-ocr-kit": "^0.1.4",
     "expo-router": "~58.0.34",
     "expo-secure-store": "~58.0.3",
+    "expo-server": "~58.1.1",
     "expo-sharing": "~58.0.24",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
@@ -80,7 +81,18 @@
     "test:auth": "node --env-file-if-exists=.env.test.local scripts/test-auth.mjs",
     "test:p0": "node --env-file-if-exists=.env.test.local scripts/test-p0.mjs",
     "test:api": "node --env-file-if-exists=.env.test.local scripts/test-api.mjs",
-    "catalog": "node --env-file=.env.local scripts/build-catalog.mjs"
+    "catalog": "node --env-file=.env.local scripts/build-catalog.mjs",
+    "doctor": "npx expo-doctor",
+    "build:android:prod": "npx eas-cli@latest build --platform android --profile production",
+    "build:ios:prod": "npx eas-cli@latest build --platform ios --profile production",
+    "build:preview:android": "npx eas-cli@latest build --platform android --profile preview",
+    "submit:android": "npx eas-cli@latest submit --platform android --profile production",
+    "submit:ios": "npx eas-cli@latest submit --platform ios --profile production",
+    "update:production": "npx eas-cli@latest update --channel production",
+    "store:icons": "python3 scripts/generate-brand-icons.py",
+    "store:capture": "node scripts/capture-store-screenshots.mjs",
+    "store:assets": "python3 scripts/generate-store-assets.py",
+    "store:mockups": "node scripts/render-device-mockups.mjs"
   },
   "private": true
 }

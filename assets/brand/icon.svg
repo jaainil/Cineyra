@@ -12,6 +12,7 @@
     </radialGradient>
   </defs>
   <rect width="1024" height="1024" fill="url(#ink)"/>
+  <circle cx="512" cy="512" r="257" fill="#101018"/>
   <circle cx="512" cy="512" r="290" fill="none" stroke="url(#gold)" stroke-width="66"/>
   <g fill="#0A0A0F">
     <circle cx="512" cy="342" r="64"/>

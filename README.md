@@ -220,6 +220,10 @@ Run the [native Maestro smoke](.maestro/p1-native.yaml) against a build pointed 
 
 ## Deployment
 
+> **Release checklist:** [`RELEASE.md`](RELEASE.md) tracks EAS project
+> linking, store assets (`store-assets/`), account/credential setup and
+> the exact build + submit commands for Google Play and the App Store.
+
 Production origin: **`https://cineyar.altctrlai.com`**. The web app and the API routes share this origin; native builds call the same host.
 
 1. Deploy the Expo Router server and API routes (EAS Hosting or any `expo-server` adapter):

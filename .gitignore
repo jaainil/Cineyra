@@ -17,6 +17,10 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+*service-account*.json
+*serviceAccountKey*.json
+google-services.json
+credentials.json
 
 # Metro
 .metro-health-check*
@@ -42,3 +46,8 @@ example
 /ios
 /android
 .neon
+
+# Store asset intermediates (regenerate: npm run store:capture / store:assets / store:mockups)
+store-assets/raw-captures/
+store-assets/play/mockups-flat/
+store-assets/apple/iphone/mockups-flat/

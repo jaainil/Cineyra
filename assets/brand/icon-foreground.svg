@@ -7,6 +7,7 @@
     </linearGradient>
   </defs>
   <g transform="translate(512 512) scale(0.62) translate(-512 -512)">
+    <circle cx="512" cy="512" r="257" fill="#16161F"/>
     <circle cx="512" cy="512" r="290" fill="none" stroke="url(#gold)" stroke-width="66"/>
     <g fill="#08080B">
       <circle cx="512" cy="342" r="64"/>
