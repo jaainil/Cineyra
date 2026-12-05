@@ -1,0 +1,1831 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
+import * as WebBrowser from 'expo-web-browser';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Avatar } from '@/components/ui/avatar';
+import { EmptyState } from '@/components/ui/empty-state';
+import { GlassSurface } from '@/components/ui/glass-surface';
+import { MovieRail } from '@/components/ui/movie-rail';
+import { RatingBar, StarRating } from '@/components/ui/rating';
+import { ReviewCard } from '@/components/ui/review-card';
+import { SectionHeader } from '@/components/ui/section-header';
+import { TmdbAttribution } from '@/components/ui/tmdb-attribution';
+import { VibeChart } from '@/components/ui/vibe-chart';
+import { VerdictChart } from '@/components/ui/verdict-chart';
+import { colors, fonts, backdropUrl, posterUrl, radius, spacing } from '@/constants/tokens';
+import { api } from '@/lib/api';
+import { useApi } from '@/hooks/use-api';
+import { useAuth } from '@/lib/auth-context';
+import { compactNumber, countryName, formatDate, formatRuntime, formatUsd, releaseYear } from '@/lib/format';
+import { useLibrary } from '@/lib/library-context';
+import { offlineDetail } from '@/lib/offline';
+import { getReleaseStatus } from '@/lib/release';
+import type {
+  CastMember, CollectionInfo, CommunityStats, CrewMember, Genre, MediaKind, MovieDetail, MovieSummary,
+  ProductionCompany, ProductionCountry, Review, WatchProvider,
+} from '@/types/movie';
+import type { Episode, EpisodeInfo, Network, ShowDetail, ShowProgress } from '@/types/tv';
+
+type Detail = {
+  id: number;
+  mediaType: MediaKind;
+  title: string;
+  overview: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  releaseDate: string | null;
+  voteAverage: number;
+  voteCount: number;
+  popularity: number;
+  runtime: number;
+  tagline: string | null;
+  status: string;
+  genres: Genre[];
+  cast: CastMember[];
+  crew: CrewMember[];
+  productionCompanies: ProductionCompany[];
+  providers: WatchProvider[];
+  streamingLink: string | null;
+  trailerKey: string | null;
+  similar: MovieSummary[];
+  community?: CommunityStats | null;
+  numberOfSeasons?: number;
+  seasons?: ShowDetail['seasons'];
+  creators?: { id: number; name: string }[];
+  budget?: number;
+  revenue?: number;
+  productionCountries?: ProductionCountry[];
+  originCountry?: string[];
+  collection?: CollectionInfo | null;
+  firstAirDate?: string | null;
+  lastAirDate?: string | null;
+  lastEpisodeToAir?: EpisodeInfo | null;
+  nextEpisodeToAir?: EpisodeInfo | null;
+  numberOfEpisodes?: number;
+  episodeRunTime?: number[];
+  inProduction?: boolean;
+  networks?: Network[];
+};
+
+function showAsMovie(show: ShowDetail['similar'][number]): MovieSummary {
+  return {
+    id: show.id,
+    mediaType: 'movie',
+    title: show.title,
+    overview: '',
+    posterPath: show.posterPath,
+    backdropPath: null,
+    releaseDate: show.releaseDate,
+    voteAverage: 0,
+    voteCount: 0,
+    genreIds: [],
+    originalLanguage: 'en',
+    popularity: 0,
+  };
+}
+
+export default function TitleScreen({ mediaType, id, initialSeason }: {
+  mediaType: MediaKind;
+  id: number;
+  initialSeason?: number;
+}) {
+  const movieId = id;
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const { getEntryFor, toggleWatchlist, toggleWatched, toggleFavorite, rate, refresh } = useLibrary();
+  const isMovie = mediaType === 'movie';
+
+  const movieQuery = useApi<MovieDetail>(
+    isMovie && Number.isFinite(movieId) ? `/api/movies/${movieId}` : null
+  );
+  const showQuery = useApi<ShowDetail>(
+    !isMovie && Number.isFinite(movieId) ? `/api/tv/${movieId}` : null
+  );
+  const reviewsQuery = useApi<{ reviews: Review[] }>(
+    Number.isFinite(movieId) ? `/api/reviews?movieId=${movieId}&mediaType=${mediaType}` : null
+  );
+  const progressQuery = useApi<ShowProgress>(!isMovie && user ? '/api/tv/progress' : null);
+  const [season, setSeason] = useState<number | undefined>(initialSeason);
+  const [hiddenReviews, setHiddenReviews] = useState<Set<number>>(new Set());
+
+  const detail: Detail | null = useMemo(() => {
+    if (isMovie) {
+      const movie = movieQuery.data ?? offlineDetail(movieId);
+      return movie ? { ...movie, mediaType: 'movie' } : null;
+    }
+    const show = showQuery.data;
+    if (!show) return null;
+    return {
+      ...show,
+      mediaType: 'tv',
+      similar: show.similar.map(showAsMovie),
+      numberOfSeasons: show.numberOfSeasons,
+    };
+  }, [isMovie, movieQuery.data, showQuery.data, movieId]);
+
+  const entry = getEntryFor(mediaType, movieId);
+  const reviews = reviewsQuery.data?.reviews ?? [];
+  const myReview = reviews.find((review) => review.isMine);
+  const selectedSeason =
+    detail?.seasons?.find((item) => item.number === season) ??
+    detail?.seasons?.find((item) => item.number > 0) ??
+    detail?.seasons?.[0];
+  const episodesQuery = useApi<{ episodes: Episode[] }>(
+    !isMovie && Number.isFinite(movieId) && selectedSeason
+      ? `/api/tv/${movieId}?season=${selectedSeason.number}`
+      : null
+  );
+  const seasonEpisodes = episodesQuery.data?.episodes ?? [];
+  const loggedEpisodes =
+    progressQuery.data?.episodes.filter((item) => item.showId === movieId) ?? [];
+  const [watchDate, setWatchDate] = useState('');
+  const [episodeBusy, setEpisodeBusy] = useState(false);
+  const [episodeError, setEpisodeError] = useState('');
+  const [optimisticRating, setOptimisticRating] = useState<number | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [reviewPrompt, setReviewPrompt] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  const shownRating =
+    optimisticRating !== undefined ? optimisticRating : (entry?.rating ?? null);
+
+  useFocusEffect(
+    useCallback(() => {
+      reviewsQuery.refresh();
+      movieQuery.refresh();
+      showQuery.refresh();
+      progressQuery.refresh();
+      void refresh();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [movieId, mediaType])
+  );
+
+  async function logEpisodes(watched: boolean, episode?: number, wholeSeason = false) {
+    if (!user) {
+      router.push('/sign-in');
+      return;
+    }
+    setEpisodeError('');
+    setEpisodeBusy(true);
+    try {
+      progressQuery.setData(await api<ShowProgress>('/api/tv/progress', {
+        method: 'POST',
+        body: {
+          id: movieId,
+          watched,
+          episode,
+          season: episode || wholeSeason ? selectedSeason?.number : undefined,
+          watchedOn: watched && (episode || wholeSeason) ? watchDate.trim() || undefined : undefined,
+        },
+      }));
+      void refresh();
+    } catch (cause) {
+      setEpisodeError(cause instanceof Error ? cause.message : 'Unable to update progress.');
+    } finally {
+      setEpisodeBusy(false);
+    }
+  }
+
+  function requireAuth() {
+    if (!user) {
+      router.push('/sign-in');
+      return false;
+    }
+    return true;
+  }
+
+  async function onWatchlist() {
+    if (!detail || !requireAuth()) return;
+    const result = await toggleWatchlist(detail);
+    if (result.ok) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }
+
+  useEffect(() => {
+    if (!reviewPrompt) return;
+    const timer = setTimeout(() => setReviewPrompt(false), 7000);
+    return () => clearTimeout(timer);
+  }, [reviewPrompt]);
+
+  async function onWatched() {
+    if (!detail || !requireAuth()) return;
+    const wasWatched = entry?.status === 'watched';
+    const result = await toggleWatched(detail);
+    if (!result.ok) return;
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (wasWatched) {
+      setReviewPrompt(false);
+    } else if (!myReview) {
+      setReviewPrompt(true);
+    }
+  }
+
+  async function onFavorite() {
+    if (!detail || !requireAuth()) return;
+    const result = await toggleFavorite(detail);
+    if (result.ok) void Haptics.selectionAsync();
+  }
+
+  async function onRate(value: number) {
+    if (!detail || !requireAuth()) return;
+    setOptimisticRating(value);
+    setBusy(true);
+    const result = await rate(detail, value);
+    setBusy(false);
+    if (!result.ok) {
+      setOptimisticRating(undefined);
+      Alert.alert('Could not save your rating', result.error ?? 'Try again in a moment.');
+    } else {
+      setOptimisticRating(undefined);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+  }
+
+  function openReview() {
+    if (!detail || !requireAuth()) return;
+    router.push({
+      pathname: '/write-review',
+      params: {
+        mediaType,
+        movieId: String(detail.id),
+        title: detail.title,
+        posterPath: detail.posterPath ?? '',
+        releaseDate: detail.releaseDate ?? '',
+        rating: String(myReview?.rating ?? shownRating ?? 0),
+        initialBody: myReview?.body ?? '',
+        genres: detail.genres
+          .slice(0, 4)
+          .map((genre) => genre.name)
+          .join('|'),
+        genreRatings: JSON.stringify(myReview?.genreRatings ?? {}),
+        vibes: myReview?.vibes?.join('|') ?? '',
+        verdict: myReview?.verdict ?? '',
+        tagged: JSON.stringify(myReview?.tagged ?? []),
+      },
+    });
+  }
+
+  function openTrailer() {
+    if (!detail?.trailerKey) return;
+    void Haptics.selectionAsync();
+    void WebBrowser.openBrowserAsync(`https://www.youtube.com/watch?v=${detail.trailerKey}`);
+  }
+
+  async function share() {
+    if (!detail) return;
+    try {
+      await Share.share({
+        message: `${detail.title} (${releaseYear(detail.releaseDate)}) — tracked on Cineyra. https://www.themoviedb.org/${mediaType}/${detail.id}`,
+      });
+    } catch {
+      // Sharing was dismissed.
+    }
+  }
+
+  if (!detail) {
+    const loading = isMovie ? movieQuery.isLoading : showQuery.isLoading;
+    return (
+      <View style={styles.loadingRoot}>
+        {loading ? (
+          <ActivityIndicator color={colors.gold} />
+        ) : (
+          <EmptyState
+            icon="alert-circle-outline"
+            title={isMovie ? 'Film not found' : 'Series not found'}
+            body="This title may have moved, or the connection is down."
+            actionLabel="Go back"
+            onAction={() => router.back()}
+          />
+        )}
+      </View>
+    );
+  }
+
+  const backdrop = detail.backdropPath
+    ? backdropUrl(detail.backdropPath, 'w1280')
+    : posterUrl(detail.posterPath, 'w780');
+  const poster = posterUrl(detail.posterPath, 'w500');
+  const runtime = formatRuntime(detail.runtime);
+  const directors = detail.crew.filter((person) => person.job === 'Director');
+  const creators = detail.creators ?? [];
+  const keyCrew = detail.crew;
+  const noun = isMovie ? 'film' : 'series';
+  const metaRuntime = isMovie
+    ? runtime
+    : detail.numberOfSeasons
+      ? `${detail.numberOfSeasons} ${detail.numberOfSeasons === 1 ? 'season' : 'seasons'}`
+      : null;
+  const release = getReleaseStatus(detail.releaseDate);
+  const community = detail.community;
+  const communityCount = community?.ratingCount ?? 0;
+  const communityRating = community?.averageRating ?? 0;
+  const originCountries = (detail.originCountry ?? [])
+    .map((code) => countryName(code))
+    .filter(Boolean)
+    .join(', ');
+  const productionCountries = detail.productionCountries ?? [];
+  const episodeLength = detail.episodeRunTime?.length
+    ? detail.episodeRunTime.map((minutes) => formatRuntime(minutes)).filter(Boolean).join(' · ')
+    : null;
+  const collectionArtwork = detail.collection
+    ? posterUrl(detail.collection.backdropPath ?? detail.collection.posterPath, 'w342')
+    : null;
+
+  return (
+    <View style={styles.root}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.hero}>
+          {backdrop ? (
+            <Image
+              source={{ uri: backdrop }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              recyclingKey={`backdrop:${detail.id}`}
+              transition={400}
+            />
+          ) : null}
+          <LinearGradient
+            colors={['rgba(8,8,11,0.2)', 'rgba(8,8,11,0.45)', colors.ink]}
+            locations={[0, 0.55, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <LinearGradient
+            colors={['rgba(8,8,11,0.8)', 'transparent']}
+            style={styles.topFade}
+          />
+
+          {detail.trailerKey ? (
+            <View pointerEvents="box-none" style={styles.playWrap}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Watch trailer"
+                onPress={openTrailer}
+                style={({ pressed }) => [styles.playButton, pressed && styles.pressed]}>
+                <Ionicons name="play" size={26} color={colors.ink} style={styles.playIcon} />
+              </Pressable>
+            </View>
+          ) : null}
+
+          <View style={[styles.heroButtons, { paddingTop: insets.top + 6 }]}>
+            <Pressable
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+              style={({ pressed }) => [styles.glassButton, pressed && styles.pressed]}>
+              <Ionicons name="arrow-back" size={20} color={colors.text} />
+            </Pressable>
+            <View style={styles.heroRight}>
+              <Pressable
+                onPress={() => void share()}
+                style={({ pressed }) => [styles.glassButton, pressed && styles.pressed]}>
+                <Ionicons name="share-outline" size={19} color={colors.text} />
+              </Pressable>
+              <Pressable
+                onPress={() => void onFavorite()}
+                style={({ pressed }) => [
+                  styles.glassButton,
+                  entry?.favorite && styles.glassButtonActive,
+                  pressed && styles.pressed,
+                ]}>
+                <Ionicons
+                  name={entry?.favorite ? 'heart' : 'heart-outline'}
+                  size={19}
+                  color={entry?.favorite ? colors.crimson : colors.text}
+                />
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.main}>
+          <View style={styles.titleBlock}>
+            <View style={styles.posterWrap}>
+              {poster ? (
+                <Image
+                  source={{ uri: poster }}
+                  style={styles.poster}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  recyclingKey={`poster:${detail.id}`}
+                  transition={200}
+                />
+              ) : (
+                <View style={[styles.poster, styles.posterFallback]}>
+                  <Ionicons name={isMovie ? 'film-outline' : 'tv-outline'} size={26} color={colors.textFaint} />
+                </View>
+              )}
+            </View>
+
+            <View style={styles.titleText}>
+              <View style={styles.genreRow}>
+                {detail.genres.slice(0, 2).map((genre) => (
+                  <View key={genre.id} style={styles.genrePill}>
+                    <Text style={styles.genreText}>{genre.name}</Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.title}>{detail.title}</Text>
+              <View style={styles.metaRow}>
+                <Text style={styles.meta}>{releaseYear(detail.releaseDate)}</Text>
+                {metaRuntime ? (
+                  <>
+                    <View style={styles.dot} />
+                    <Text style={styles.meta}>{metaRuntime}</Text>
+                  </>
+                ) : null}
+                <View style={styles.dot} />
+                <View style={styles.scoreRow}>
+                  <Ionicons name="star" size={11} color={colors.gold} />
+                  <Text style={styles.score}>{detail.voteAverage.toFixed(1)}</Text>
+                  <Text style={styles.votes}>({compactNumber(detail.voteCount)})</Text>
+                </View>
+              </View>
+              {!isMovie && creators.length ? (
+                <Text style={styles.director} numberOfLines={2}>
+                  Created by{' '}
+                  {creators.map((person, index) => (
+                    <Text
+                      key={person.id}
+                      accessibilityRole="link"
+                      onPress={() => router.push(`/person/${person.id}`)}
+                      style={styles.personLink}>
+                      {person.name}
+                      {index < creators.length - 1 ? ' & ' : ''}
+                    </Text>
+                  ))}
+                </Text>
+              ) : directors.length ? (
+                <Text style={styles.director} numberOfLines={2}>
+                  Directed by{' '}
+                  {directors.map((person, index) => (
+                    <Text
+                      key={person.id}
+                      accessibilityRole="link"
+                      onPress={() => router.push(`/person/${person.id}`)}
+                      style={styles.personLink}>
+                      {person.name}
+                      {index < directors.length - 1 ? ' & ' : ''}
+                    </Text>
+                  ))}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+
+          {detail.tagline ? <Text style={styles.tagline}>“{detail.tagline}”</Text> : null}
+
+          {release.kind === 'upcoming' ? (
+            <View style={styles.releaseBanner}>
+              <Ionicons name="calendar-outline" size={14} color={colors.gold} />
+              <Text style={styles.releaseBannerText}>
+                Scheduled release in {release.days} {release.days === 1 ? 'day' : 'days'}
+              </Text>
+            </View>
+          ) : release.kind === 'new' ? (
+            <View style={styles.releaseBanner}>
+              <Ionicons name="sparkles" size={14} color={colors.gold} />
+              <Text style={styles.releaseBannerText}>New release</Text>
+            </View>
+          ) : !detail.releaseDate && ['Planned', 'In Production', 'Post Production'].includes(detail.status) ? (
+            <View style={styles.releaseBanner}>
+              <Text style={styles.releaseBannerText}>Announced · Release date to be confirmed</Text>
+            </View>
+          ) : null}
+          {isMovie && entry?.ticket && entry.status === 'watched' ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>YOUR SCREENING</Text>
+              <Text style={styles.overview}>
+                {[entry.ticket.cinema, entry.ticket.location, entry.ticket.date, entry.ticket.time,
+                  entry.ticket.screen && `Screen ${entry.ticket.screen}`, entry.ticket.seats && `Seats ${entry.ticket.seats}`
+                ].filter(Boolean).join(' · ') || 'Logged from your ticket.'}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.actions}>
+            <ActionButton
+              icon={entry?.status === 'watchlist' ? 'bookmark' : 'bookmark-outline'}
+              label="Watchlist"
+              active={entry?.status === 'watchlist'}
+              disabled={entry?.status === 'watched'}
+              onPress={() => void onWatchlist()}
+            />
+            <ActionButton
+              icon={entry?.status === 'watched' ? 'checkmark-circle' : 'checkmark-circle-outline'}
+              label="Watched"
+              active={entry?.status === 'watched'}
+              onPress={() => void onWatched()}
+            />
+            <ActionButton icon="create-outline" label="Review" onPress={openReview} />
+          </View>
+
+          <View style={styles.communityCard}>
+            <View style={styles.communityLeft}>
+              <Text style={styles.sectionEyebrow}>CINEYRA COMMUNITY</Text>
+              <View style={styles.communityScoreRow}>
+                <Text style={styles.communityScore}>
+                  {communityCount ? communityRating.toFixed(1) : '—'}
+                </Text>
+                <Text style={styles.communityOutOf}>/10</Text>
+              </View>
+            </View>
+            <View style={styles.communityRight}>
+              <StarRating value={communityRating} size={14} />
+              <Text style={styles.communityMeta}>
+                {communityCount
+                  ? `${communityCount} ${communityCount === 1 ? 'rating' : 'ratings'} · ${community?.reviewCount ?? 0} reviews`
+                  : 'No ratings yet — be the first'}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionEyebrow}>THE STORY</Text>
+            <Text style={styles.overview}>{detail.overview || 'No synopsis available yet.'}</Text>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionEyebrow}>{isMovie ? 'AT A GLANCE' : 'SERIES FACTS'}</Text>
+            <View style={styles.factGrid}>
+              <Fact label="Status" value={detail.status} />
+              {isMovie ? (
+                <>
+                  <Fact label="Release date" value={formatDate(detail.releaseDate)} />
+                  <Fact label="Runtime" value={runtime} />
+                  <Fact
+                    label="Popularity"
+                    value={detail.popularity ? compactNumber(detail.popularity) : null}
+                  />
+                  <Fact label="Budget" value={formatUsd(detail.budget)} />
+                  <Fact label="Box office" value={formatUsd(detail.revenue)} />
+                </>
+              ) : (
+                <>
+                  <Fact label="First aired" value={formatDate(detail.firstAirDate)} />
+                  <Fact
+                    label="Last aired"
+                    value={detail.lastAirDate ? formatDate(detail.lastAirDate) : 'Ongoing'}
+                  />
+                  <Fact
+                    label="Seasons"
+                    value={detail.numberOfSeasons ? String(detail.numberOfSeasons) : null}
+                  />
+                  <Fact
+                    label="Episodes"
+                    value={detail.numberOfEpisodes ? String(detail.numberOfEpisodes) : null}
+                  />
+                  <Fact label="Episode length" value={episodeLength} />
+                  <Fact label="In production" value={detail.inProduction ? 'Yes' : 'No'} />
+                </>
+              )}
+              <Fact label="Origin" value={originCountries} />
+            </View>
+            {productionCountries.length ? (
+              <View style={styles.countryRow}>
+                {productionCountries.map((country) => (
+                  <View key={country.code} style={styles.countryChip}>
+                    <Text style={styles.countryText}>{country.name}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+
+          {isMovie && detail.collection ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>PART OF THE COLLECTION</Text>
+              <View style={styles.collectionCard}>
+                {collectionArtwork ? (
+                  <Image
+                    source={{ uri: collectionArtwork }}
+                    style={styles.collectionArt}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                  />
+                ) : (
+                  <View style={[styles.collectionArt, styles.collectionFallback]}>
+                    <Ionicons name="albums-outline" size={18} color={colors.textFaint} />
+                  </View>
+                )}
+                <View style={styles.collectionText}>
+                  <Text style={styles.collectionName} numberOfLines={2}>
+                    {detail.collection.name}
+                  </Text>
+                  <Text style={styles.collectionMeta}>Film collection</Text>
+                </View>
+                <Ionicons name="albums-outline" size={17} color={colors.gold} />
+              </View>
+            </View>
+          ) : null}
+
+          {!isMovie && detail.networks?.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>NETWORK</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.networkRow}>
+                {detail.networks.map((network) => (
+                  <View key={network.id} style={styles.network}>
+                    {network.logoPath ? (
+                      <View style={styles.networkLogoWrap}>
+                        <Image
+                          source={{ uri: posterUrl(network.logoPath, 'w185') ?? '' }}
+                          style={styles.networkLogo}
+                          contentFit="contain"
+                          cachePolicy="memory-disk"
+                        />
+                      </View>
+                    ) : (
+                      <View style={[styles.networkLogoWrap, styles.networkLogoFallback]}>
+                        <Ionicons name="tv-outline" size={16} color={colors.textFaint} />
+                      </View>
+                    )}
+                    <Text style={styles.networkName} numberOfLines={2}>
+                      {network.name}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {!isMovie && (detail.lastEpisodeToAir || detail.nextEpisodeToAir) ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>EPISODE TRACKER</Text>
+              {detail.nextEpisodeToAir ? (
+                <EpisodeCallout label="NEXT EPISODE" episode={detail.nextEpisodeToAir} />
+              ) : null}
+              {detail.lastEpisodeToAir ? (
+                <EpisodeCallout label="LAST AIRED" episode={detail.lastEpisodeToAir} />
+              ) : null}
+            </View>
+          ) : null}
+
+          {!isMovie ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>EPISODES</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.seasonRow}>
+                {(detail.seasons ?? []).map((item) => {
+                  const active = selectedSeason?.number === item.number;
+                  return (
+                    <Pressable
+                      key={item.number}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={item.title}
+                      onPress={() => setSeason(item.number)}
+                      style={styles.seasonCard}>
+                      <View style={[styles.seasonPoster, active && styles.seasonPosterActive]}>
+                        <Image
+                          source={posterUrl(item.posterPath ?? detail.posterPath, 'w185')}
+                          style={StyleSheet.absoluteFill}
+                          contentFit="cover"
+                        />
+                      </View>
+                      <Text
+                        style={[styles.seasonName, active && styles.seasonNameActive]}
+                        numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {selectedSeason ? (
+                <Text style={styles.overview}>
+                  {loggedEpisodes.filter((item) => item.season === selectedSeason.number).length} of{' '}
+                  {selectedSeason.count} episodes watched
+                </Text>
+              ) : null}
+
+              <TextInput
+                accessibilityLabel="Watch date"
+                value={watchDate}
+                onChangeText={setWatchDate}
+                placeholder="Watch date · YYYY-MM-DD (optional)"
+                placeholderTextColor={colors.textFaint}
+                style={styles.episodeInput}
+                maxLength={10}
+              />
+              <Pressable
+                accessibilityRole="button"
+                disabled={episodeBusy || !selectedSeason}
+                onPress={() => void logEpisodes(true, undefined, true)}
+                style={({ pressed }) => [styles.episodeAction, pressed && styles.pressed]}>
+                <Text style={styles.episodeActionText}>
+                  {episodeBusy ? 'Saving…' : 'Mark aired episodes watched'}
+                </Text>
+              </Pressable>
+              <Text style={styles.episodeHint}>
+                Tap an episode below. Leave the date blank to log today.
+              </Text>
+
+              {(episodeError || progressQuery.error) ? (
+                <Text accessibilityLiveRegion="polite" style={styles.episodeError}>
+                  {episodeError || progressQuery.error}
+                </Text>
+              ) : null}
+              {episodesQuery.isLoading ? <ActivityIndicator color={colors.gold} /> : null}
+              {seasonEpisodes.map((episode) => {
+                const log = loggedEpisodes.find(
+                  (item) => item.season === selectedSeason?.number && item.episode === episode.number
+                );
+                const waiting = !episode.airDate || getReleaseStatus(episode.airDate).kind === 'upcoming';
+                return (
+                  <Pressable
+                    key={episode.number}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: !!log, disabled: waiting }}
+                    disabled={waiting || episodeBusy}
+                    onPress={() => void logEpisodes(!log, episode.number)}
+                    style={({ pressed }) => [
+                      styles.episodeRow,
+                      log && styles.episodeRowDone,
+                      (pressed || waiting) && styles.pressed,
+                    ]}>
+                    <View style={styles.episodeText}>
+                      <Text style={styles.episodeTitle} numberOfLines={2}>
+                        {episode.number}. {episode.title}
+                      </Text>
+                      <Text style={styles.episodeMeta}>
+                        {log ? `Watched ${log.watchedAt.slice(0, 10)}` : episode.airDate ?? 'Date TBA'}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={log ? 'checkmark-circle' : waiting ? 'time-outline' : 'ellipse-outline'}
+                      size={22}
+                      color={log ? colors.gold : colors.textSecondary}
+                    />
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
+          <View style={styles.ratingCard}>
+            {user ? (
+              <>
+                <RatingBar value={shownRating} onChange={(value) => void onRate(value)} disabled={busy} />
+                {entry?.status === 'watched' ? (
+                  <Text style={styles.ratingHint}>{entry.watchedAt
+                    ? `Watched ${new Date(entry.watchedAt).toLocaleDateString('en-IN')}`
+                    : 'Saved to your watched titles.'}</Text>
+                ) : shownRating ? (
+                  <Text style={styles.ratingHint}>This {noun} has been marked watched.</Text>
+                ) : (
+                  <Text style={styles.ratingHint}>
+                    Your rating and review are shared on your profile.
+                  </Text>
+                )}
+              </>
+            ) : (
+              <View style={styles.signInRate}>
+                <View style={styles.signInRateIcon}>
+                  <Ionicons name="star-outline" size={18} color={colors.gold} />
+                </View>
+                <View style={styles.signInRateText}>
+                  <Text style={styles.signInRateTitle}>Rate this {noun} out of 10</Text>
+                  <Text style={styles.signInRateBody}>
+                    Sign in to save your rating and build your diary.
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => router.push('/sign-in')}
+                  style={({ pressed }) => [styles.signInRateButton, pressed && styles.pressed]}>
+                  <Text style={styles.signInRateButtonText}>Sign in</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+
+          {detail.providers.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>WHERE TO WATCH</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.providerRow}>
+                {detail.providers.map((provider) => (
+                  <View key={provider.id} style={styles.provider}>
+                    {provider.logoPath ? (
+                      <Image
+                        source={{ uri: posterUrl(provider.logoPath, 'w185') ?? '' }}
+                        style={styles.providerLogo}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <View style={[styles.providerLogo, styles.providerFallback]}>
+                        <Ionicons name="tv-outline" size={16} color={colors.textFaint} />
+                      </View>
+                    )}
+                    <Text style={styles.providerName} numberOfLines={1}>
+                      {provider.name}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {detail.cast.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>THE CAST</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.castRow}>
+                {detail.cast.slice(0, 14).map((person) => (
+                  <Pressable
+                    key={`${person.id}-${person.order}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${person.name} as ${person.character}. View filmography`}
+                    onPress={() => router.push(`/person/${person.id}`)}
+                    style={({ pressed }) => [styles.castCard, pressed && styles.pressed]}>
+                    {person.profilePath ? (
+                      <Image
+                        source={{ uri: posterUrl(person.profilePath, 'w185') ?? '' }}
+                        style={styles.castImage}
+                        contentFit="cover"
+                        transition={200}
+                      />
+                    ) : (
+                      <View style={[styles.castImage, styles.castFallback]}>
+                        <Avatar name={person.name} size={44} />
+                      </View>
+                    )}
+                    <Text style={styles.castName} numberOfLines={2}>
+                      {person.name}
+                    </Text>
+                    <Text style={styles.castRole} numberOfLines={1}>
+                      {person.character}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {keyCrew.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>KEY CREW</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.crewRow}>
+                {keyCrew.map((person) => (
+                  <Pressable
+                    key={`${person.id}-${person.job}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${person.name}, ${person.job}. View filmography`}
+                    onPress={() => router.push(`/person/${person.id}`)}
+                    style={({ pressed }) => [styles.crewCard, pressed && styles.pressed]}>
+                    {person.profilePath ? (
+                      <Image
+                        source={{ uri: posterUrl(person.profilePath, 'w185') ?? '' }}
+                        style={styles.crewImage}
+                        contentFit="cover"
+                        transition={200}
+                      />
+                    ) : (
+                      <View style={[styles.crewImage, styles.castFallback]}>
+                        <Avatar name={person.name} size={36} />
+                      </View>
+                    )}
+                    <Text style={styles.crewName} numberOfLines={2}>
+                      {person.name}
+                    </Text>
+                    <Text style={styles.crewRole} numberOfLines={1}>
+                      {person.job}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {detail.productionCompanies.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>PRODUCTION</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.companyRow}>
+                {detail.productionCompanies.map((company) => (
+                  <Pressable
+                    key={company.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${company.name}. View production house`}
+                    onPress={() => router.push(`/company/${company.id}`)}
+                    style={({ pressed }) => [styles.companyCard, pressed && styles.pressed]}>
+                    {company.logoPath ? (
+                      <View style={styles.companyLogoWrap}>
+                        <Image
+                          source={{ uri: posterUrl(company.logoPath, 'w185') ?? '' }}
+                          style={styles.companyLogo}
+                          contentFit="contain"
+                          transition={200}
+                        />
+                      </View>
+                    ) : (
+                      <View style={[styles.companyLogoWrap, styles.companyLogoFallback]}>
+                        <Ionicons name="business-outline" size={20} color={colors.textFaint} />
+                      </View>
+                    )}
+                    <Text style={styles.companyName} numberOfLines={2}>
+                      {company.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          <View style={styles.reviewsSection}>
+            <VerdictChart stats={community} />
+            <VibeChart stats={community} />
+            <View style={styles.reviewsHeader}>
+              <SectionHeader
+                title="Reviews"
+                eyebrow={
+                  communityCount
+                    ? `${communityRating.toFixed(1)}/10 from ${communityCount} ${communityCount === 1 ? 'rating' : 'ratings'}`
+                    : `${reviews.length} ${reviews.length === 1 ? 'voice' : 'voices'} on this ${noun}`
+                }
+              />
+              <Pressable
+                onPress={openReview}
+                style={({ pressed }) => [styles.writeSmall, pressed && styles.pressed]}>
+                <Ionicons name="create-outline" size={14} color={colors.ink} />
+                <Text style={styles.writeSmallText}>
+                  {myReview ? 'Edit yours' : 'Write one'}
+                </Text>
+              </Pressable>
+            </View>
+
+            {myReview ? (
+              <View style={styles.myReview}>
+                <StarRating value={myReview.rating} size={12} showValue />
+                <Text style={styles.myReviewBody}>{myReview.body}</Text>
+                <Pressable onPress={openReview} style={styles.myReviewEdit}>
+                  <Text style={styles.myReviewEditText}>Edit your review</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {reviews.filter((review) => !review.isMine).length ? (
+              <View style={styles.reviewList}>
+                {reviews
+                  .filter((review) => !review.isMine && !hiddenReviews.has(review.id))
+                  .slice(0, 6)
+                  .map((review) => (
+                    <ReviewCard
+                      key={review.id}
+                      review={review}
+                      compact
+                      onHidden={(id) =>
+                        setHiddenReviews((previous) => new Set(previous).add(id))
+                      }
+                    />
+                  ))}
+              </View>
+            ) : reviewsQuery.isLoading ? (
+              <ActivityIndicator color={colors.gold} style={styles.reviewsLoading} />
+            ) : !myReview ? (
+              <View style={styles.firstReview}>
+                <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.gold} />
+                <Text style={styles.firstReviewText}>
+                  No one has reviewed this {noun} yet. Be the first.
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {detail.similar.length ? (
+            <View style={styles.similarWrap}>
+              <MovieRail
+                title="If you liked this"
+                eyebrow="More like it"
+                movies={detail.similar}
+                mediaType={mediaType}
+                cardWidth={124}
+              />
+            </View>
+          ) : null}
+        </View>
+
+        <TmdbAttribution compact />
+      </ScrollView>
+
+      {reviewPrompt ? (
+        <GlassSurface
+          glassEffectStyle="regular"
+          tintColor="rgba(18,18,23,0.55)"
+          fallbackTint="rgba(18,18,23,0.94)"
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          style={[styles.reviewToast, { bottom: Math.max(insets.bottom, 16) }]}>
+          <View style={styles.reviewToastIcon}>
+            <Ionicons name="sparkles" size={16} color={colors.gold} />
+          </View>
+          <View style={styles.reviewToastText}>
+            <Text style={styles.reviewToastTitle}>Marked as watched</Text>
+            <Text style={styles.reviewToastBody}>Would you like to review it?</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setReviewPrompt(false);
+              openReview();
+            }}
+            style={({ pressed }) => [styles.reviewToastAction, pressed && styles.pressed]}>
+            <Text style={styles.reviewToastActionText}>Review</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
+            hitSlop={10}
+            onPress={() => setReviewPrompt(false)}>
+            <Ionicons name="close" size={17} color={colors.textFaint} />
+          </Pressable>
+        </GlassSurface>
+      ) : null}
+    </View>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string | null | undefined }) {
+  if (!value || value === '—') return null;
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={styles.factValue}>{value}</Text>
+    </View>
+  );
+}
+
+function EpisodeCallout({ label, episode }: { label: string; episode: EpisodeInfo }) {
+  return (
+    <View style={styles.episodeCallout}>
+      <View style={styles.episodeCalloutBadge}>
+        <Text style={styles.episodeCalloutBadgeText}>{label}</Text>
+      </View>
+      <View style={styles.episodeCalloutBody}>
+        <Text style={styles.episodeCalloutTitle} numberOfLines={2}>
+          S{episode.season} E{episode.number} · {episode.title || 'Title TBA'}
+        </Text>
+        <Text style={styles.episodeCalloutDate}>{formatDate(episode.airDate)}</Text>
+      </View>
+    </View>
+  );
+}
+
+function ActionButton({
+  icon,
+  label,
+  active,
+  disabled,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.actionButton,
+        active && styles.actionButtonActive,
+        disabled && styles.actionButtonDisabled,
+        pressed && styles.actionPressed,
+      ]}>
+      <Ionicons name={icon} size={19} color={active ? colors.gold : colors.text} />
+      <Text style={[styles.actionLabel, active && styles.actionLabelActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.ink },
+  content: { paddingBottom: 60 },
+  loadingRoot: {
+    flex: 1,
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  hero: {
+    height: 420,
+    backgroundColor: colors.panel,
+  },
+  topFade: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 140,
+  },
+  heroButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+  },
+  heroRight: { flexDirection: 'row', gap: 8 },
+  playWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playButton: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(233,182,76,0.94)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.35)',
+    shadowColor: '#000',
+    shadowOpacity: 0.4,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  playIcon: { marginLeft: 4 },
+  glassButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(8,8,11,0.55)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  glassButtonActive: {
+    backgroundColor: 'rgba(228,87,61,0.14)',
+    borderColor: 'rgba(228,87,61,0.45)',
+  },
+  main: {
+    marginTop: -70,
+    paddingHorizontal: 20,
+    gap: spacing.xl,
+  },
+  titleBlock: {
+    flexDirection: 'row',
+    gap: 14,
+    alignItems: 'flex-end',
+  },
+  posterWrap: {
+    width: 108,
+    height: 162,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.panel,
+    shadowColor: '#000',
+    shadowOpacity: 0.5,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 10 },
+  },
+  poster: { width: '100%', height: '100%' },
+  posterFallback: { alignItems: 'center', justifyContent: 'center' },
+  titleText: {
+    flex: 1,
+    gap: 6,
+    paddingBottom: 2,
+  },
+  genreRow: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
+  genrePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: 'rgba(233,182,76,0.1)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.3)',
+  },
+  genreText: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 8.5,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 31,
+    lineHeight: 32,
+    letterSpacing: -0.3,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flexWrap: 'wrap',
+  },
+  meta: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
+  dot: {
+    width: 2.5,
+    height: 2.5,
+    borderRadius: 2,
+    backgroundColor: colors.textFaint,
+  },
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  score: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+  },
+  votes: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10,
+  },
+  director: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+  },
+  tagline: {
+    color: colors.textSecondary,
+    fontFamily: fonts.displayItalic,
+    fontSize: 19,
+    lineHeight: 25,
+    marginTop: -4,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: -6,
+  },
+  actionButton: {
+    flex: 1,
+    height: 64,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  actionButtonActive: {
+    backgroundColor: 'rgba(233,182,76,0.08)',
+    borderColor: 'rgba(233,182,76,0.4)',
+  },
+  actionLabel: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 9.5,
+  },
+  actionLabelActive: { color: colors.gold },
+  actionButtonDisabled: { opacity: 0.38 },
+  actionPressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
+  section: { gap: 10 },
+  sectionEyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 9,
+    letterSpacing: 1.8,
+  },
+  overview: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 13.5,
+    lineHeight: 21.5,
+  },
+  factGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  fact: {
+    flexBasis: '46%',
+    flexGrow: 1,
+    gap: 3,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    borderRadius: radius.sm,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  factLabel: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 8.5,
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+  },
+  factValue: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  countryRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  countryChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  countryText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+  },
+  collectionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  collectionArt: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.sm,
+    backgroundColor: colors.panelRaised,
+  },
+  collectionFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collectionText: {
+    flex: 1,
+    gap: 3,
+  },
+  collectionName: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  collectionMeta: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10,
+  },
+  networkRow: { gap: 12, paddingRight: 20 },
+  network: { width: 78, gap: 6, alignItems: 'center' },
+  networkLogoWrap: {
+    width: 60,
+    height: 42,
+    borderRadius: 10,
+    padding: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  networkLogo: { width: '100%', height: '100%' },
+  networkLogoFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  networkName: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 9,
+    textAlign: 'center',
+    lineHeight: 12,
+  },
+  episodeCallout: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  episodeCalloutBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: 'rgba(233,182,76,0.1)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.3)',
+  },
+  episodeCalloutBadgeText: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 8,
+    letterSpacing: 0.8,
+  },
+  episodeCalloutBody: { flex: 1, gap: 2 },
+  episodeCalloutTitle: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  episodeCalloutDate: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10,
+  },
+  releaseBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: radius.sm,
+    backgroundColor: 'rgba(233,182,76,0.07)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.22)',
+    marginTop: -6,
+  },
+  releaseBannerText: {
+    color: colors.gold,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+  },
+  communityCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    padding: 14,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  communityLeft: { gap: 3 },
+  communityScoreRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
+  communityScore: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 34,
+    lineHeight: 36,
+  },
+  communityOutOf: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+  },
+  communityRight: { alignItems: 'flex-end', gap: 5 },
+  communityMeta: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+  },
+  ratingCard: {
+    backgroundColor: colors.panel,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    padding: 14,
+  },
+  ratingHint: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    marginTop: 8,
+  },
+  signInRate: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  signInRateIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(233,182,76,0.09)',
+  },
+  signInRateText: { flex: 1, gap: 2 },
+  signInRateTitle: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+  },
+  signInRateBody: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    lineHeight: 15,
+  },
+  signInRateButton: {
+    paddingHorizontal: 12,
+    height: 32,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signInRateButtonText: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+  },
+  providerRow: { gap: 12, paddingRight: 20 },
+  provider: { width: 58, gap: 6, alignItems: 'center' },
+  providerLogo: {
+    width: 50,
+    height: 50,
+    borderRadius: 14,
+    backgroundColor: colors.panel,
+  },
+  providerFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  providerName: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 9,
+    textAlign: 'center',
+  },
+  castRow: { gap: 14, paddingRight: 20 },
+  castCard: { width: 72, gap: 5, alignItems: 'center' },
+  castImage: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.panel,
+  },
+  castFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  castName: {
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    textAlign: 'center',
+    lineHeight: 13,
+  },
+  castRole: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 8.5,
+    textAlign: 'center',
+  },
+  personLink: {
+    color: colors.gold,
+  },
+  crewRow: { gap: 14, paddingRight: 20 },
+  crewCard: { width: 76, gap: 5, alignItems: 'center' },
+  crewImage: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.panel,
+  },
+  crewName: {
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    textAlign: 'center',
+    lineHeight: 13,
+  },
+  crewRole: {
+    color: colors.gold,
+    fontFamily: fonts.body,
+    fontSize: 8.5,
+    textAlign: 'center',
+  },
+  companyRow: { gap: 12, paddingRight: 20 },
+  companyCard: { width: 96, gap: 6 },
+  companyLogoWrap: {
+    width: 96,
+    height: 56,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    padding: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  companyLogo: { width: '100%', height: '100%' },
+  companyLogoFallback: { backgroundColor: colors.panel },
+  companyName: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 13,
+  },
+  reviewsSection: { gap: 12 },
+  reviewToast: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panelRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.35)',
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  reviewToastIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(233,182,76,0.12)',
+  },
+  reviewToastText: { flex: 1, gap: 2 },
+  reviewToastTitle: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+  },
+  reviewToastBody: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+  },
+  reviewToastAction: {
+    paddingHorizontal: 12,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewToastActionText: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+  },
+  reviewsHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginLeft: -20,
+  },
+  writeSmall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 32,
+    paddingHorizontal: 11,
+    borderRadius: radius.pill,
+    backgroundColor: colors.gold,
+    marginBottom: 4,
+  },
+  writeSmallText: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+  },
+  myReview: {
+    backgroundColor: 'rgba(233,182,76,0.06)',
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.28)',
+    padding: 14,
+    gap: 8,
+  },
+  myReviewBody: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    lineHeight: 19,
+  },
+  myReviewEdit: { alignSelf: 'flex-start' },
+  myReviewEditText: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 10.5,
+  },
+  reviewList: { gap: 12 },
+  reviewsLoading: { paddingVertical: 20 },
+  firstReview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 14,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  firstReviewText: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  similarWrap: { marginHorizontal: -20 },
+  pressed: { opacity: 0.7 },
+
+  seasonRow: { gap: 10 },
+  seasonCard: { width: 92, gap: 6 },
+  seasonPoster: {
+    height: 126,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+    backgroundColor: colors.panel,
+    borderWidth: 2,
+    borderColor: colors.border,
+  },
+  seasonPosterActive: { borderColor: colors.gold },
+  seasonName: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 15,
+  },
+  seasonNameActive: { color: colors.gold },
+  episodeInput: {
+    color: colors.text,
+    backgroundColor: colors.panel,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    height: 44,
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+  episodeAction: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.5)',
+    backgroundColor: 'rgba(233,182,76,0.08)',
+  },
+  episodeActionText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 13 },
+  episodeHint: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11.5 },
+  episodeError: { color: colors.danger, fontFamily: fonts.medium, fontSize: 12.5 },
+  episodeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  episodeRowDone: { borderColor: 'rgba(233,182,76,0.35)' },
+  episodeText: { flex: 1, gap: 2 },
+  episodeTitle: { color: colors.text, fontFamily: fonts.semibold, fontSize: 13.5 },
+  episodeMeta: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11 },
+});

@@ -1,0 +1,311 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
+import { useApi } from '@/hooks/use-api';
+import type { CollectionPreview } from '@/types/movie';
+
+export default function CollectionsScreen() {
+  const query = useApi<{ collections: CollectionPreview[] }>('/api/collections');
+  const [search, setSearch] = useState('');
+
+  const collections = useMemo(() => {
+    const list = query.data?.collections ?? [];
+    const needle = search.trim().toLowerCase();
+    if (!needle) return list;
+    return list.filter(
+      (collection) =>
+        collection.title.toLowerCase().includes(needle) ||
+        collection.subtitle.toLowerCase().includes(needle) ||
+        collection.description.toLowerCase().includes(needle)
+    );
+  }, [query.data, search]);
+
+  return (
+    <View style={styles.root}>
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.header}>
+            <Pressable
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}
+              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+              <Ionicons name="arrow-back" size={19} color={colors.text} />
+            </Pressable>
+            <View style={styles.headerText}>
+              <Text style={styles.eyebrow}>CURATED BY CINEYRA</Text>
+              <Text style={styles.title}>Collections</Text>
+            </View>
+          </View>
+
+          <Text style={styles.subtitle}>
+            Hand-picked shelves for every kind of night. Search the vault.
+          </Text>
+
+          <View style={styles.searchBar}>
+            <Ionicons name="search" size={17} color={colors.textFaint} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search collections…"
+              placeholderTextColor={colors.textFaint}
+              selectionColor={colors.gold}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={styles.searchInput}
+            />
+            {search.length ? (
+              <Pressable onPress={() => setSearch('')} hitSlop={10}>
+                <Ionicons name="close-circle" size={16} color={colors.textFaint} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          {query.isLoading ? (
+            <View style={styles.loading}>
+              <ActivityIndicator color={colors.gold} />
+            </View>
+          ) : collections.length ? (
+            <View style={styles.list}>
+              {collections.map((collection) => {
+                const cover = posterUrl(collection.preview[0]?.posterPath, 'w500');
+                return (
+                  <Pressable
+                    key={collection.id}
+                    onPress={() => router.push(`/collection/${collection.id}`)}
+                    style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+                    {cover ? (
+                      <Image
+                        source={{ uri: cover }}
+                        style={StyleSheet.absoluteFill}
+                        contentFit="cover"
+                        transition={250}
+                      />
+                    ) : null}
+                    <LinearGradient
+                      colors={[`${collection.colors[0]}CC`, 'rgba(8,8,11,0.92)', colors.ink]}
+                      locations={[0, 0.55, 1]}
+                      style={StyleSheet.absoluteFill}
+                    />
+                    <View style={styles.cardTop}>
+                      <View style={styles.cardIcon}>
+                        <Ionicons
+                          name={collection.icon as keyof typeof Ionicons.glyphMap}
+                          size={16}
+                          color={colors.gold}
+                        />
+                      </View>
+                      <View style={styles.countPill}>
+                        <Text style={styles.countText}>
+                          {collection.count ? `${collection.count} films` : 'Curated'}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.cardBottom}>
+                      <Text style={styles.cardTitle}>{collection.title}</Text>
+                      <Text style={styles.cardSubtitle} numberOfLines={1}>
+                        {collection.subtitle}
+                      </Text>
+                      <View style={styles.previewRow}>
+                        {collection.preview.slice(0, 4).map((movie) => (
+                          <Image
+                            key={movie.id}
+                            source={{ uri: posterUrl(movie.posterPath, 'w185') ?? '' }}
+                            style={styles.previewPoster}
+                            contentFit="cover"
+                            transition={200}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                    <View style={styles.arrow}>
+                      <Ionicons name="arrow-forward" size={16} color={colors.ink} />
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Ionicons name="albums-outline" size={22} color={colors.textFaint} />
+              <Text style={styles.emptyTitle}>No collections found</Text>
+              <Text style={styles.emptyBody}>Try a different word.</Text>
+            </View>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.ink },
+  safe: { flex: 1 },
+  content: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: 50,
+    gap: spacing.md,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 6,
+  },
+  iconButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  headerText: { flex: 1, gap: 2 },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 9,
+    letterSpacing: 1.8,
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 38,
+    lineHeight: 40,
+  },
+  subtitle: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 20,
+    maxWidth: 330,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingHorizontal: 13,
+  },
+  searchInput: {
+    flex: 1,
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: 13.5,
+    height: '100%',
+    paddingVertical: 0,
+  },
+  list: { gap: 12, marginTop: 4 },
+  card: {
+    height: 172,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.14)',
+    padding: 14,
+    justifyContent: 'space-between',
+    backgroundColor: colors.panel,
+  },
+  cardPressed: { opacity: 0.85, transform: [{ scale: 0.995 }] },
+  cardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cardIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(8,8,11,0.45)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  countPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(8,8,11,0.45)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  countText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 9,
+  },
+  cardBottom: { gap: 3 },
+  cardTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 27,
+    lineHeight: 29,
+  },
+  cardSubtitle: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+  },
+  previewRow: {
+    flexDirection: 'row',
+    gap: 5,
+    marginTop: 7,
+  },
+  previewPoster: {
+    width: 26,
+    height: 39,
+    borderRadius: 4,
+    backgroundColor: colors.panelRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  arrow: {
+    position: 'absolute',
+    right: 14,
+    bottom: 16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
+  },
+  loading: { paddingVertical: 60, alignItems: 'center' },
+  empty: {
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 50,
+  },
+  emptyTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 22,
+  },
+  emptyBody: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+  },
+  pressed: { opacity: 0.7 },
+});

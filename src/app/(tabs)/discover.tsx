@@ -1,0 +1,832 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Chip } from '@/components/ui/chip';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PosterCard } from '@/components/ui/poster-card';
+import { PosterGridSkeleton } from '@/components/ui/skeleton';
+import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
+import { useApi, useDebouncedValue } from '@/hooks/use-api';
+import { useAccountData } from '@/lib/account-data';
+import { useAuth } from '@/lib/auth-context';
+import { useLibrary } from '@/lib/library-context';
+import { offlineHome, offlineMovies, offlineSearch } from '@/lib/offline';
+import { logRecommendationImpressions } from '@/lib/recommendations';
+import type {
+  CatalogSearch, CollectionPreview, MovieSummary, RecommendationMovie, SearchItem, SearchResults,
+} from '@/types/movie';
+import type { Show } from '@/types/tv';
+
+type BrowseSort = 'popular' | 'top_rated' | 'newest';
+type Sort = BrowseSort | 'for_you';
+type DiscoverItem = SearchItem | RecommendationMovie;
+
+const SORTS: { key: Sort; label: string }[] = [
+  { key: 'for_you', label: 'For you' },
+  { key: 'popular', label: 'Popular' },
+  { key: 'top_rated', label: 'Top rated' },
+  { key: 'newest', label: 'Newest' },
+];
+
+/** PosterCard only needs display fields; routing uses the original item. */
+function displayMovie(item: SearchItem): MovieSummary {
+  return { ...item, mediaType: 'movie', backdropPath: null };
+}
+
+export default function DiscoverScreen() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { user } = useAuth();
+  const { getEntryFor } = useLibrary();
+  const { recommendations } = useAccountData();
+
+  const [query, setQuery] = useState('');
+  const [focused, setFocused] = useState(false);
+  const [genre, setGenre] = useState<number | undefined>();
+  const [sort, setSort] = useState<Sort>(user ? 'for_you' : 'popular');
+  const sortTouched = useRef(false);
+
+  const debounced = useDebouncedValue(query.trim(), 350);
+  const isSearching = debounced.length > 0;
+  const hasPersonalized = !!recommendations?.personalized;
+  const showForYou = sort === 'for_you' && hasPersonalized && !isSearching;
+  const browseSort: BrowseSort = sort === 'for_you' ? 'popular' : sort;
+
+  useEffect(() => {
+    if (!user) {
+      if (!sortTouched.current) setSort('popular');
+      return;
+    }
+    if (!sortTouched.current && hasPersonalized) setSort('for_you');
+    if (!sortTouched.current && recommendations && !hasPersonalized) setSort('popular');
+  }, [user, hasPersonalized, recommendations]);
+
+  const personalizedItems = useMemo<RecommendationMovie[]>(() => {
+    if (!recommendations?.personalized) return [];
+    const seen = new Set<number>();
+    const feed: (RecommendationMovie | null | undefined)[] = [
+      recommendations.hero,
+      ...recommendations.rails.flatMap((rail) => rail.movies),
+      ...(recommendations.reserve ?? []),
+    ];
+    const items: RecommendationMovie[] = [];
+    for (const movie of feed) {
+      if (!movie || seen.has(movie.id)) continue;
+      seen.add(movie.id);
+      items.push({ ...movie, mediaType: 'movie' });
+    }
+    return items;
+  }, [recommendations]);
+
+  const personalizedResults = useMemo(
+    () => genre
+      ? personalizedItems.filter((item) => item.genreIds.includes(genre))
+      : personalizedItems,
+    [personalizedItems, genre]
+  );
+
+  const loggedDiscover = useRef<string | null>(null);
+  useEffect(() => {
+    if (!showForYou || !recommendations?.requestId || !personalizedResults.length) return;
+    const impressionKey = `${recommendations.requestId}:${genre ?? 'all'}`;
+    if (loggedDiscover.current === impressionKey) return;
+    loggedDiscover.current = impressionKey;
+    // Log what this surface actually showed, not the whole cached feed.
+    const visible = {
+      ...recommendations,
+      hero: personalizedResults[0] ?? null,
+      rails: personalizedResults.length > 1
+        ? [{
+            key: 'for-you',
+            title: 'For you',
+            eyebrow: 'Your Taste DNA',
+            movies: personalizedResults.slice(1),
+          }]
+        : [],
+      reserve: [],
+    };
+    void logRecommendationImpressions(visible, 'discover').catch(() => undefined);
+  }, [showForYou, recommendations, personalizedResults, genre]);
+
+  // A genre or sort applies to films; the default browse mixes in trending series.
+  const includeSeries = !showForYou && !genre && browseSort === 'popular';
+  const movies = useApi<SearchResults>(
+    !isSearching && !showForYou
+      ? `/api/movies/discover?${genre ? `genre=${genre}&` : ''}sort=${browseSort}`
+      : null
+  );
+  const shows = useApi<{ shows: Show[] }>(
+    !isSearching && includeSeries ? '/api/tv/catalog' : null
+  );
+  const search = useApi<CatalogSearch>(
+    isSearching ? `/api/search?query=${encodeURIComponent(debounced)}` : null
+  );
+  const collectionsQuery = useApi<{ collections: CollectionPreview[] }>('/api/collections');
+  const [more, setMore] = useState<{
+    key: string;
+    items: MovieSummary[];
+    page: number;
+  }>({ key: '', items: [], page: 1 });
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  // Refresh regional results when the tab comes back into focus (for example
+  // after the country was changed in onboarding).
+  const firstFocus = useRef(true);
+  const refreshMovies = movies.refresh;
+  const refreshShows = shows.refresh;
+  const refreshCollections = collectionsQuery.refresh;
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      refreshMovies();
+      refreshShows();
+      refreshCollections();
+    }, [refreshMovies, refreshShows, refreshCollections])
+  );
+
+  const data = movies.data;
+  const error = isSearching
+    ? search.error
+    : showForYou
+      ? null
+      : movies.error ?? (includeSeries ? shows.error : null);
+  const isLoading = isSearching
+    ? search.isLoading
+    : showForYou
+      ? false
+      : (movies.isLoading && !movies.data) || (includeSeries && shows.isLoading && !shows.data);
+  const filterKey = `${debounced}|${genre ?? 'all'}|${sort}`;
+
+  const results = useMemo<DiscoverItem[]>(() => {
+    if (isSearching) {
+      if (search.data) return search.data.results;
+      return offlineSearch(debounced).map((movie) => ({ ...movie, mediaType: 'movie' as const }));
+    }
+    if (showForYou) return personalizedResults;
+    const primary = movies.data?.results ?? (
+      genre
+        ? offlineMovies.filter((movie) => movie.genreIds.includes(genre))
+        : [...offlineHome.popular]
+    );
+    const extra = more.key === filterKey ? more.items : [];
+    const seen = new Set<string>();
+    const filmItems = [...primary, ...extra].flatMap((movie) => {
+      const item: SearchItem = { ...movie, mediaType: 'movie' };
+      const key = `${item.mediaType}:${item.id}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [item];
+    });
+    if (!includeSeries) return filmItems;
+    const showItems: SearchItem[] = (shows.data?.shows ?? []).flatMap((show) => {
+      const key = `tv:${show.id}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [{
+        id: show.id,
+        mediaType: 'tv' as const,
+        title: show.title,
+        overview: '',
+        posterPath: show.posterPath,
+        releaseDate: show.releaseDate,
+        voteAverage: 0,
+        voteCount: 0,
+        genreIds: [],
+        originalLanguage: 'en',
+        popularity: 0,
+      }];
+    });
+    // Two films for every series keeps discovery film-led without hiding TV.
+    const mixed: SearchItem[] = [];
+    let film = 0;
+    let series = 0;
+    while (film < filmItems.length || series < showItems.length) {
+      for (let index = 0; index < 2 && film < filmItems.length; index += 1) {
+        mixed.push(filmItems[film]);
+        film += 1;
+      }
+      if (series < showItems.length) {
+        mixed.push(showItems[series]);
+        series += 1;
+      }
+    }
+    return mixed;
+  }, [debounced, genre, isSearching, showForYou, personalizedResults,
+    includeSeries, more, movies.data, search.data, shows.data, filterKey]);
+
+  const columns = width > 1000 ? 5 : width > 700 ? 4 : 3;
+  const horizontalPadding = 20;
+  const gap = 12;
+  const available = Math.min(width, 1100) - horizontalPadding * 2 - gap * (columns - 1);
+  const cardWidth = Math.max(96, available / columns);
+
+  const canLoadMore = !isSearching && !showForYou && !!data && data.page < data.totalPages;
+
+  async function loadMore() {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = (more.key === filterKey ? more.page : 1) + 1;
+      const response = await fetch(
+        `/api/movies/discover?${genre ? `genre=${genre}&` : ''}sort=${browseSort}&page=${nextPage}`
+      );
+      const payload = (await response.json()) as SearchResults;
+      setMore({
+        key: filterKey,
+        items: [
+          ...(more.key === filterKey ? more.items : []),
+          ...payload.results,
+        ],
+        page: nextPage,
+      });
+    } catch {
+      // Silent; the button can be tapped again.
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  return (
+    <View style={styles.root}>
+      <FlatList
+        key={`grid-${columns}`}
+        data={results}
+        numColumns={columns}
+        keyExtractor={(item) => `${item.mediaType}:${item.id}`}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 10, paddingBottom: 140 },
+        ]}
+        columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <View style={styles.headerWrap}>
+            <View style={styles.titleRow}>
+              <View>
+                <Text style={styles.eyebrow}>FIND YOUR NEXT OBSESSION</Text>
+                <Text style={styles.title}>Discover</Text>
+              </View>
+              <View style={styles.headerActions}>
+                <Pressable
+                  accessibilityLabel="Release calendar"
+                  onPress={() => router.push('/calendar')}
+                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+                  <Ionicons name="calendar-outline" size={18} color={colors.text} />
+                </Pressable>
+                <Pressable
+                  accessibilityLabel="Shuffle a title"
+                  onPress={() => {
+                    if (!results.length) return;
+                    const pick = results[Math.floor(Math.random() * results.length)];
+                    router.push(`/${pick.mediaType}/${pick.id}`);
+                  }}
+                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+                  <Ionicons name="shuffle" size={18} color={colors.gold} />
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={[styles.searchBar, focused && styles.searchBarFocused]}>
+              <Ionicons
+                name="search"
+                size={18}
+                color={focused ? colors.gold : colors.textFaint}
+              />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                placeholder="Search films and series"
+                placeholderTextColor={colors.textFaint}
+                selectionColor={colors.gold}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                style={styles.searchInput}
+              />
+              {query.length > 0 ? (
+                <Pressable onPress={() => setQuery('')} hitSlop={10}>
+                  <Ionicons name="close-circle" size={17} color={colors.textFaint} />
+                </Pressable>
+              ) : (
+                <View style={styles.searchHint}>
+                  <Text style={styles.searchHintText}>TMDB</Text>
+                </View>
+              )}
+            </View>
+
+            {!isSearching ? (
+              <>
+                <View style={styles.discoveryActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Scan ticket"
+                    onPress={() => router.push('/scan-ticket')}
+                    style={({ pressed }) => [styles.discoveryAction, pressed && styles.pressed]}>
+                    <Ionicons name="scan-outline" size={18} color={colors.gold} />
+                    <Text style={styles.discoveryActionLabel}>Scan ticket</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Import reel"
+                    onPress={() => router.push('/import-reel')}
+                    style={({ pressed }) => [styles.discoveryAction, pressed && styles.pressed]}>
+                    <Ionicons name="logo-instagram" size={17} color={colors.gold} />
+                    <Text style={styles.discoveryActionLabel}>Import reel</Text>
+                  </Pressable>
+                </View>
+
+                {user ? (
+                  !recommendations ? (
+                    <View style={styles.forYouCard}>
+                      <View style={styles.forYouIcon}>
+                        <ActivityIndicator size="small" color={colors.gold} />
+                      </View>
+                      <View style={styles.forYouText}>
+                        <Text style={styles.forYouEyebrow}>READING YOUR TASTE DNA</Text>
+                        <Text style={styles.forYouTitle}>Building a shelf around your films…</Text>
+                      </View>
+                    </View>
+                  ) : hasPersonalized ? (
+                    <View style={styles.forYouCard}>
+                      <View style={styles.forYouIcon}>
+                        <Ionicons name="sparkles" size={17} color={colors.gold} />
+                      </View>
+                      <View style={styles.forYouText}>
+                        <Text style={styles.forYouEyebrow}>PERSONALIZED FOR YOU</Text>
+                        <Text style={styles.forYouTitle} numberOfLines={2}>
+                          {recommendations.tasteDna?.genres.length
+                            ? `Because you love ${recommendations.tasteDna.genres.slice(0, 3).map((bar) => bar.label).join(' · ')}`
+                            : 'Ranked by your Taste DNA'}
+                        </Text>
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Open Mood Match"
+                        onPress={() => router.push('/for-you')}
+                        style={({ pressed }) => [styles.forYouAction, pressed && styles.pressed]}>
+                        <Text style={styles.forYouActionText}>Mood Match</Text>
+                        <Ionicons name="arrow-forward" size={13} color={colors.gold} />
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => router.push('/onboarding')}
+                      style={({ pressed }) => [styles.forYouCard, pressed && styles.pressed]}>
+                      <View style={styles.forYouIcon}>
+                        <Ionicons name="options-outline" size={17} color={colors.gold} />
+                      </View>
+                      <View style={styles.forYouText}>
+                        <Text style={styles.forYouEyebrow}>MAKE DISCOVERY YOURS</Text>
+                        <Text style={styles.forYouTitle}>
+                          Build your Taste DNA to unlock For you.
+                        </Text>
+                      </View>
+                      <Ionicons name="arrow-forward" size={15} color={colors.gold} />
+                    </Pressable>
+                  )
+                ) : null}
+
+                <View style={styles.sortRow}>
+                  {SORTS.filter((item) => item.key !== 'for_you' || user).map((item) => (
+                    <Chip
+                      key={item.key}
+                      label={item.label}
+                      active={sort === item.key}
+                      onPress={() => {
+                        sortTouched.current = true;
+                        setGenre(undefined);
+                        setSort(item.key);
+                      }}
+                    />
+                  ))}
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.genreRow}>
+                  <Chip label="All genres" active={!genre} onPress={() => setGenre(undefined)} />
+                  {offlineHome.genres.map((item) => (
+                    <Chip
+                      key={item.id}
+                      label={item.name}
+                      active={genre === item.id}
+                      onPress={() => setGenre(genre === item.id ? undefined : item.id)}
+                    />
+                  ))}
+                </ScrollView>
+
+                {showForYou ? (
+                  <View style={styles.searchMeta}>
+                    <Text style={styles.searchMetaText}>
+                      {isLoading
+                        ? 'Reading your Taste DNA…'
+                        : `${results.length} film${results.length === 1 ? '' : 's'} ranked for you${genre ? ' in this genre' : ''}`}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {collectionsQuery.data?.collections.length ? (
+                  <View style={styles.collectionsWrap}>
+                    <View style={styles.collectionsHeader}>
+                      <Text style={styles.collectionsTitle}>Collections</Text>
+                      <Pressable
+                        onPress={() => router.push('/collections')}
+                        style={({ pressed }) => [pressed && styles.pressed]}>
+                        <Text style={styles.collectionsAction}>See all</Text>
+                      </Pressable>
+                    </View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.collectionRow}>
+                      {collectionsQuery.data.collections.slice(0, 5).map((collection) => (
+                        <Pressable
+                          key={collection.id}
+                          onPress={() => router.push(`/collection/${collection.id}`)}
+                          style={({ pressed }) => [
+                            styles.collectionCard,
+                            pressed && styles.pressed,
+                          ]}>
+                          {collection.preview[0]?.posterPath ? (
+                            <Image
+                              source={{
+                                uri:
+                                  posterUrl(
+                                    collection.preview[0].posterPath,
+                                    'w342'
+                                  ) ?? '',
+                              }}
+                              style={StyleSheet.absoluteFill}
+                              contentFit="cover"
+                              transition={200}
+                            />
+                          ) : null}
+                          <LinearGradient
+                            colors={[`${collection.colors[0]}CC`, 'rgba(8,8,11,0.92)']}
+                            style={StyleSheet.absoluteFill}
+                          />
+                          <Text style={styles.collectionEyebrow}>
+                            {collection.count ? `${collection.count} FILMS` : 'CURATED'}
+                          </Text>
+                          <Text style={styles.collectionTitle} numberOfLines={2}>
+                            {collection.title}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <View style={styles.searchMeta}>
+                <Text style={styles.searchMetaText}>
+                  {isLoading
+                    ? 'Searching…'
+                    : search.data?.fuzzy
+                      ? `Closest matches for`
+                      : `${results.length} results for`}{' '}
+                  <Text style={styles.searchMetaQuery}>“{debounced}”</Text>
+                </Text>
+              </View>
+            )}
+
+            {error ? (
+              <View style={styles.offlineBanner}>
+                <Ionicons name="cloud-offline-outline" size={14} color={colors.gold} />
+                <Text style={styles.offlineText}>Showing offline picks — reconnect for more.</Text>
+              </View>
+            ) : null}
+          </View>
+        }
+        renderItem={({ item }) => (
+          <PosterCard
+            movie={displayMovie(item)}
+            width={cardWidth}
+            typeLabel={item.mediaType === 'tv' ? 'Series' : undefined}
+            reason={showForYou && 'reason' in item ? item.reason : undefined}
+            entry={getEntryFor(item.mediaType, item.id)}
+            onPress={() => router.push(`/${item.mediaType}/${item.id}`)}
+          />
+        )}
+        ListEmptyComponent={
+          isLoading ? (
+            <PosterGridSkeleton cardWidth={cardWidth} gap={gap} count={columns * 2} />
+          ) : (
+            <EmptyState
+              icon="film-outline"
+              title={showForYou ? 'Nothing in this corner yet' : 'Nothing found'}
+              body={
+                isSearching
+                  ? 'Try a shorter title or check the spelling.'
+                  : showForYou && genre
+                    ? 'Your taste profile has no strong match in this genre yet. Try another or explore all films.'
+                    : 'Nothing matches this filter right now.'
+              }
+              actionLabel={
+                isSearching ? 'Clear search' : showForYou && genre ? 'Clear genre' : undefined
+              }
+              onAction={() => {
+                if (isSearching) setQuery('');
+                else if (showForYou) setGenre(undefined);
+              }}
+            />
+          )
+        }
+        ListFooterComponent={
+          canLoadMore ? (
+            <Pressable
+              onPress={() => void loadMore()}
+              disabled={loadingMore}
+              style={({ pressed }) => [styles.loadMore, pressed && styles.pressed]}>
+              {loadingMore ? (
+                <ActivityIndicator size="small" color={colors.gold} />
+              ) : (
+                <Text style={styles.loadMoreText}>Load more films</Text>
+              )}
+            </Pressable>
+          ) : (
+            <View style={styles.footerSpace} />
+          )
+        }
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.ink },
+  content: {
+    paddingHorizontal: 20,
+  },
+  headerWrap: {
+    gap: 14,
+    paddingBottom: 18,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 9,
+    letterSpacing: 2,
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 42,
+    lineHeight: 44,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: 52,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 14,
+  },
+  searchBarFocused: {
+    borderColor: 'rgba(233,182,76,0.5)',
+    backgroundColor: 'rgba(233,182,76,0.04)',
+  },
+  searchInput: {
+    flex: 1,
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: 14,
+    height: '100%',
+    paddingVertical: 0,
+  },
+  searchHint: {
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 5,
+    backgroundColor: colors.panelRaised,
+  },
+  searchHintText: {
+    color: colors.textFaint,
+    fontFamily: fonts.bold,
+    fontSize: 8,
+    letterSpacing: 0.5,
+  },
+  discoveryActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  discoveryAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  discoveryActionLabel: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+  },
+  forYouCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 13,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: 'rgba(233,182,76,0.26)',
+  },
+  forYouIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(233,182,76,0.09)',
+  },
+  forYouText: { flex: 1, gap: 2 },
+  forYouEyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 8.5,
+    letterSpacing: 1.4,
+  },
+  forYouTitle: {
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  forYouAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 30,
+    paddingHorizontal: 9,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(233,182,76,0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.3)',
+  },
+  forYouActionText: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 9.5,
+  },
+  sortRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  genreRow: {
+    gap: 8,
+    paddingRight: 20,
+  },
+  collectionsWrap: {
+    gap: 10,
+    marginTop: 4,
+  },
+  collectionsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  collectionsTitle: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  collectionsAction: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+  },
+  collectionRow: {
+    gap: 10,
+    paddingRight: 20,
+  },
+  collectionCard: {
+    width: 188,
+    height: 102,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    padding: 12,
+    justifyContent: 'flex-end',
+    gap: 3,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  collectionEyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 8,
+    letterSpacing: 1,
+  },
+  collectionTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 20,
+    lineHeight: 21,
+  },
+  searchMeta: {
+    paddingTop: 2,
+  },
+  searchMetaText: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  searchMetaQuery: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+  },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderRadius: radius.sm,
+    backgroundColor: 'rgba(233,182,76,0.07)',
+  },
+  offlineText: {
+    color: colors.gold,
+    fontFamily: fonts.body,
+    fontSize: 11,
+  },
+  emptyWrap: {
+    paddingVertical: 50,
+    alignItems: 'center',
+  },
+  loadMore: {
+    marginTop: 18,
+    marginBottom: 8,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadMoreText: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+  },
+  footerSpace: {
+    height: 20,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+});

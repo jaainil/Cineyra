@@ -1,0 +1,310 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Avatar } from '@/components/ui/avatar';
+import { EmptyState } from '@/components/ui/empty-state';
+import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
+import { timeAgo } from '@/lib/format';
+import { useLibrary } from '@/lib/library-context';
+import type { AppNotification } from '@/types/movie';
+
+export default function NotificationsScreen() {
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const { refresh: refreshLibrary } = useLibrary();
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const load = useCallback(async () => {
+    if (!user) {
+      setNotifications([]);
+      setLoading(false);
+      return;
+    }
+    try {
+      const result = await api<{ notifications: AppNotification[] }>('/api/notifications');
+      setNotifications(result.notifications);
+      // Mark everything read once the screen has been seen.
+      void api('/api/notifications', { method: 'POST' }).catch(() => undefined);
+    } catch {
+      setNotifications([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
+
+  async function onRefresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
+  function open(notification: AppNotification) {
+    if (!notification.movieId) return;
+    if (notification.mediaType === 'tv') router.push(`/tv/${notification.movieId}`);
+    else router.push(`/movie/${notification.movieId}`);
+  }
+
+  async function respond(item: AppNotification, action: 'accept' | 'decline') {
+    if (!item.reviewId || busyId !== null) return;
+    setBusyId(item.id);
+    try {
+      await api('/api/tags', {
+        method: 'POST',
+        body: { reviewId: item.reviewId, action },
+      });
+      setNotifications((previous) =>
+        previous.map((entry) =>
+          entry.id === item.id
+            ? { ...entry, tagStatus: action === 'accept' ? 'accepted' : 'declined', read: true }
+            : entry
+        )
+      );
+      if (action === 'accept') void refreshLibrary();
+    } catch (error) {
+      Alert.alert(
+        'Could not update this request',
+        error instanceof Error ? error.message : 'Try again in a moment.'
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <View style={styles.root}>
+      <FlatList
+        data={notifications}
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 },
+        ]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            tintColor={colors.gold}
+            colors={[colors.gold]}
+            progressBackgroundColor={colors.panel}
+          />
+        }
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Pressable
+              onPress={() => router.back()}
+              style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+              <Ionicons name="arrow-back" size={20} color={colors.text} />
+            </Pressable>
+            <Text style={styles.title}>Notifications</Text>
+          </View>
+        }
+        renderItem={({ item }) => {
+          const actor = item.actor?.displayName ?? 'Someone';
+          return (
+            <Pressable
+              onPress={() => open(item)}
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+              <Avatar
+                name={actor}
+                uri={item.actor?.avatarUrl ?? null}
+                seed={item.actor?.id ?? String(item.id)}
+                size={40}
+              />
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle}>
+                  <Text style={styles.strong}>{actor}</Text> tagged you in a review
+                </Text>
+                {item.title ? (
+                  <Text style={styles.movie} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                ) : null}
+                <Text style={styles.meta} numberOfLines={2}>
+                  {item.body ?? 'Share your take on it too.'}
+                </Text>
+                <Text style={styles.time}>{timeAgo(item.createdAt)}</Text>
+              </View>
+              {!item.read ? <View style={styles.unread} /> : null}
+              {item.type === 'review_tag' && item.tagStatus === 'pending' ? (
+                <View style={styles.tagActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Save to watchlist"
+                    disabled={busyId === item.id}
+                    onPress={(event) => {
+                      event.stopPropagation?.();
+                      void respond(item, 'accept');
+                    }}
+                    style={({ pressed }) => [styles.tagAccept, pressed && styles.pressed]}>
+                    <Text style={styles.tagAcceptText}>
+                      {busyId === item.id ? '…' : 'Save'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Dismiss request"
+                    disabled={busyId === item.id}
+                    onPress={(event) => {
+                      event.stopPropagation?.();
+                      void respond(item, 'decline');
+                    }}
+                    style={({ pressed }) => [styles.tagDecline, pressed && styles.pressed]}>
+                    <Text style={styles.tagDeclineText}>Dismiss</Text>
+                  </Pressable>
+                </View>
+              ) : item.movieId ? (
+                <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
+              ) : null}
+            </Pressable>
+          );
+        }}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ListEmptyComponent={
+          loading ? (
+            <View style={styles.loading}>
+              <ActivityIndicator color={colors.gold} />
+            </View>
+          ) : (
+            <EmptyState
+              icon="notifications-outline"
+              title={user ? 'Nothing yet' : 'Sign in to see notifications'}
+              body={
+                user
+                  ? 'When someone tags you in a review, it will show up here.'
+                  : 'Notifications are tied to your Cineyra profile.'
+              }
+            />
+          )
+        }
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.ink },
+  content: { paddingHorizontal: spacing.xl },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingBottom: 20,
+  },
+  back: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 30,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+  },
+  rowText: { flex: 1, gap: 3 },
+  rowTitle: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  strong: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+  },
+  movie: {
+    color: colors.gold,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+  },
+  meta: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  time: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  unread: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.gold,
+  },
+  tagActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  tagAccept: {
+    paddingHorizontal: 10,
+    height: 30,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
+  },
+  tagAcceptText: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+  },
+  tagDecline: {
+    paddingHorizontal: 9,
+    height: 30,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+  },
+  tagDeclineText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 10.5,
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+  },
+  loading: { paddingVertical: 80, alignItems: 'center' },
+  pressed: { opacity: 0.75 },
+});

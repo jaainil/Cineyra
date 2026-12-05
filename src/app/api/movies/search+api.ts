@@ -1,0 +1,58 @@
+import { searchCatalog } from '@/server/search';
+import { searchMovies } from '@/server/tmdb';
+import { enforceRateLimit } from '@/server/rate-limit';
+import type { MovieSummary, SearchResults } from '@/types/movie';
+
+export async function GET(request: Request) {
+  const limited = await enforceRateLimit(request, {
+    name: 'movies-search',
+    limit: 60,
+    windowSeconds: 60,
+  });
+  if (limited) return limited;
+
+  const url = new URL(request.url);
+  const query = (url.searchParams.get('query') ?? '').trim();
+  const page = Math.min(10, Math.max(1, Number(url.searchParams.get('page') ?? '1') || 1));
+
+  // Empty queries keep the old discovery behaviour.
+  if (!query) {
+    return Response.json(await searchMovies('', page), {
+      headers: {
+        'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
+      },
+    });
+  }
+
+  const catalog = await searchCatalog(query, page);
+  const results: MovieSummary[] = catalog.results
+    .filter((item) => item.mediaType === 'movie')
+    .map((item) => ({
+      id: item.id,
+      mediaType: 'movie',
+      title: item.title,
+      overview: item.overview,
+      posterPath: item.posterPath,
+      backdropPath: null,
+      releaseDate: item.releaseDate,
+      voteAverage: item.voteAverage,
+      voteCount: item.voteCount,
+      genreIds: item.genreIds,
+      originalLanguage: item.originalLanguage,
+      popularity: item.popularity,
+    }));
+
+  const payload: SearchResults & { fuzzy?: boolean } = {
+    page: catalog.page,
+    totalPages: catalog.totalPages,
+    totalResults: results.length,
+    results,
+    source: catalog.source,
+    fuzzy: catalog.fuzzy,
+  };
+  return Response.json(payload, {
+    headers: {
+      'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
+    },
+  });
+}

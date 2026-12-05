@@ -1,0 +1,94 @@
+import { getSql } from '@/server/db';
+
+/** Best-effort client identity for public routes behind a proxy/CDN. */
+export function clientIp(request: Request) {
+  const forwarded = request.headers.get('x-forwarded-for');
+  const real = request.headers.get('x-real-ip');
+  const value = (forwarded?.split(',')[0] ?? real ?? '').trim();
+  return value.slice(0, 80) || 'unknown';
+}
+
+function retryAfter(startsAt: number, windowSeconds: number) {
+  return Math.max(1, Math.ceil((startsAt + windowSeconds * 1000 - Date.now()) / 1000));
+}
+
+export function rateLimited(retry: number, message = 'Too many requests. Try again in a moment.') {
+  return Response.json(
+    { error: message },
+    {
+      status: 429,
+      headers: {
+        'Retry-After': String(retry),
+        'Cache-Control': 'no-store',
+      },
+    }
+  );
+}
+
+type LimitResult = { allowed: boolean; count: number; resetIn: number };
+
+/** Atomic fixed-window counter shared by every server instance. */
+async function consumeBucket(bucket: string, limit: number, windowSeconds: number): Promise<LimitResult> {
+  const sql = getSql();
+  const rows = await sql`
+    insert into public.rate_limits (bucket, window_start, count)
+    values (
+      ${bucket},
+      to_timestamp(floor(extract(epoch from now()) / (${windowSeconds})::double precision) * (${windowSeconds})::double precision),
+      1
+    )
+    on conflict (bucket, window_start) do update set count = public.rate_limits.count + 1
+    returning count, window_start
+  `;
+  const row = rows[0] as { count?: number; window_start?: string | Date } | undefined;
+  const count = Number(row?.count ?? 1);
+  const startsAt = row?.window_start ? new Date(row.window_start).getTime() : Date.now();
+  return { allowed: count <= limit, count, resetIn: retryAfter(startsAt, windowSeconds) };
+}
+
+/**
+ * Returns a 429 response when the caller is over the limit, otherwise null.
+ * Fails open on database errors so a rate-limit outage never takes the app down.
+ */
+export async function enforceRateLimit(
+  request: Request,
+  options: {
+    name: string;
+    limit: number;
+    windowSeconds: number;
+    userId?: string | null;
+  }
+) {
+  const identity = options.userId ? `user:${options.userId}` : `ip:${clientIp(request)}`;
+  const bucket = `${options.name}:${identity}`.slice(0, 240);
+  try {
+    const result = await consumeBucket(bucket, options.limit, options.windowSeconds);
+    if (!result.allowed) return rateLimited(result.resetIn);
+  } catch (error) {
+    console.error('[rate-limit]', options.name, error);
+  }
+  return null;
+}
+
+/** Per-user daily AI budget. Returns a 429 once the route quota is exhausted. */
+export async function enforceAiQuota(userId: string, route: string, limit: number) {
+  const sql = getSql();
+  try {
+    const rows = await sql`
+      insert into public.ai_usage (user_id, day, route, count)
+      values (${userId}::uuid, current_date, ${route}, 1)
+      on conflict (user_id, day, route) do update set count = public.ai_usage.count + 1
+      returning count
+    `;
+    const count = Number((rows[0] as { count?: number } | undefined)?.count ?? 1);
+    if (count > limit) {
+      const tomorrow = new Date();
+      tomorrow.setHours(24, 0, 0, 0);
+      const seconds = Math.max(60, Math.ceil((tomorrow.getTime() - Date.now()) / 1000));
+      return rateLimited(seconds, 'You have reached today’s AI limit. Try again tomorrow.');
+    }
+  } catch (error) {
+    console.error('[ai-quota]', route, error);
+  }
+  return null;
+}

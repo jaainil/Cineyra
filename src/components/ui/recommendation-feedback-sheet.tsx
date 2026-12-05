@@ -1,0 +1,146 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { colors, fonts, radius } from '@/constants/tokens';
+import { FEEDBACK_LABELS, type FeedbackAction } from '@/lib/recommendation-feedback';
+import type { RecommendationMovie } from '@/types/movie';
+
+export function RecommendationFeedbackSheet({
+  movie,
+  busy,
+  onClose,
+  onSelect,
+}: {
+  movie: RecommendationMovie | null;
+  busy?: boolean;
+  onClose: () => void;
+  onSelect: (action: FeedbackAction) => void;
+}) {
+  return (
+    <Modal
+      visible={!!movie}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose}>
+        <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
+          <Text style={styles.eyebrow}>TUNE YOUR RECOMMENDATIONS</Text>
+          <Text style={styles.title} numberOfLines={2}>{movie?.title}</Text>
+          <Text style={styles.hint}>
+            Your feedback changes the next lineup. It never changes your ratings or reviews.
+          </Text>
+          {FEEDBACK_LABELS.map((option) => {
+            const icon =
+              option.action === 'more_like_this' ? 'sparkles-outline'
+                : option.action === 'less_like_this' ? 'trending-down-outline'
+                  : option.action === 'already_watched' ? 'checkmark-done-outline'
+                    : 'close-circle-outline';
+            return (
+              <Pressable
+                key={option.action}
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => onSelect(option.action)}
+                style={({ pressed }) => [
+                  styles.option,
+                  pressed && styles.pressed,
+                  busy && styles.disabled,
+                ]}>
+                <View style={styles.optionIcon}>
+                  <Ionicons name={icon} size={17} color={colors.gold} />
+                </View>
+                <View style={styles.optionText}>
+                  <Text style={styles.optionLabel}>{option.label}</Text>
+                  <Text style={styles.optionHint}>{option.hint}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
+              </Pressable>
+            );
+          })}
+          <Pressable accessibilityRole="button" onPress={onClose} style={styles.cancel}>
+            <Text style={styles.cancelText}>Cancel</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.66)',
+    justifyContent: 'flex-end',
+    padding: 14,
+  },
+  sheet: {
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    padding: 16,
+    gap: 10,
+  },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 8.5,
+    letterSpacing: 1.5,
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 25,
+    lineHeight: 27,
+    marginTop: -4,
+  },
+  hint: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    lineHeight: 15,
+    marginBottom: 2,
+  },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 11,
+    borderRadius: radius.md,
+    backgroundColor: colors.panelInset,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  optionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(233,182,76,0.09)',
+  },
+  optionText: { flex: 1, gap: 1 },
+  optionLabel: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+  },
+  optionHint: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10,
+  },
+  cancel: {
+    height: 42,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+  },
+  disabled: { opacity: 0.55 },
+  pressed: { opacity: 0.8 },
+});

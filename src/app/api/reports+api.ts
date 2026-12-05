@@ -1,0 +1,124 @@
+import { getUserId, unauthorized } from '@/server/auth';
+import {
+  isUuid,
+  reportContent,
+  REPORT_REASONS,
+  type ReportReason,
+} from '@/server/moderation';
+import { enforceRateLimit } from '@/server/rate-limit';
+import { getSql } from '@/server/db';
+
+function isAdmin(userId: string) {
+  return (process.env.ADMIN_USER_IDS ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+    .includes(userId);
+}
+
+export async function POST(request: Request) {
+  const userId = await getUserId(request);
+  if (!userId) return unauthorized();
+
+  const limited = await enforceRateLimit(request, {
+    name: 'reports',
+    limit: 10,
+    windowSeconds: 60 * 60,
+    userId,
+  });
+  if (limited) return limited;
+
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object') {
+    return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const raw = body as Record<string, unknown>;
+  const reviewId = raw.reviewId === undefined || raw.reviewId === null ? null : Number(raw.reviewId);
+  const targetUserId = typeof raw.targetUserId === 'string' ? raw.targetUserId : null;
+
+  if (reviewId !== null && (!Number.isInteger(reviewId) || reviewId < 1)) {
+    return Response.json({ error: 'Invalid reviewId' }, { status: 400 });
+  }
+  if (targetUserId && !isUuid(targetUserId)) {
+    return Response.json({ error: 'Invalid targetUserId' }, { status: 400 });
+  }
+  if (!reviewId && !targetUserId) {
+    return Response.json({ error: 'Report a review or a user' }, { status: 400 });
+  }
+  if (targetUserId === userId) {
+    return Response.json({ error: 'You cannot report yourself' }, { status: 400 });
+  }
+
+  const reason: ReportReason = REPORT_REASONS.includes(raw.reason as ReportReason)
+    ? (raw.reason as ReportReason)
+    : 'other';
+  const details = typeof raw.details === 'string' ? raw.details.trim().slice(0, 1000) : null;
+
+  await reportContent({ reporterId: userId, reviewId, targetUserId, reason, details });
+  return Response.json({ ok: true }, { status: 201 });
+}
+
+/** Minimal admin queue; set ADMIN_USER_IDS to a comma-separated list of user ids. */
+export async function GET(request: Request) {
+  const userId = await getUserId(request);
+  if (!userId || !isAdmin(userId)) {
+    return Response.json({ error: 'Not found' }, { status: 404 });
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select r.id, r.reason, r.details, r.status, r.created_at,
+           r.review_id, r.target_user_id,
+           p.username as reporter_username,
+           rev.title as review_title, rev.status as review_status, rev.body as review_body
+    from public.reports r
+    join public.profiles p on p.id = r.reporter_id
+    left join public.reviews rev on rev.id = r.review_id
+    where r.status = 'open'
+    order by r.created_at desc
+    limit 100
+  `;
+  return Response.json({ reports: rows }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+export async function PATCH(request: Request) {
+  const userId = await getUserId(request);
+  if (!userId || !isAdmin(userId)) {
+    return Response.json({ error: 'Not found' }, { status: 404 });
+  }
+
+  const body = await request.json().catch(() => null);
+  const reportId = Number((body as Record<string, unknown> | null)?.reportId);
+  const action = (body as Record<string, unknown> | null)?.action;
+  if (!Number.isInteger(reportId) || reportId < 1 ||
+      (action !== 'hide' && action !== 'remove' && action !== 'dismiss')) {
+    return Response.json({ error: 'Invalid moderation action' }, { status: 400 });
+  }
+
+  const sql = getSql();
+  const rows = await sql`
+    select review_id from public.reports where id = ${reportId} limit 1
+  `;
+  const reviewId = rows[0]?.review_id ? Number(rows[0].review_id) : null;
+
+  await sql.transaction([
+    sql`
+      update public.reports
+      set status = ${action === 'dismiss' ? 'dismissed' : 'reviewed'}, reviewed_at = now()
+      where id = ${reportId}
+    `,
+    ...(reviewId && action !== 'dismiss'
+      ? [
+          sql`
+            update public.reviews
+            set status = ${action === 'remove' ? 'removed' : 'hidden'},
+                moderated_at = now(), moderated_by = ${userId}::uuid
+            where id = ${reviewId}
+          `,
+        ]
+      : []),
+  ]);
+
+  return Response.json({ ok: true });
+}

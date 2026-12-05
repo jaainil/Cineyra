@@ -1,0 +1,493 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Avatar } from '@/components/ui/avatar';
+import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { LEGAL } from '@/constants/legal';
+import { useApi } from '@/hooks/use-api';
+import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
+import type { BlockedUser, UserSettings } from '@/types/movie';
+
+const DEFAULT_SETTINGS: UserSettings = {
+  profileVisibility: 'public',
+  allowTagging: true,
+  showWatchTime: true,
+  emailNotifications: true,
+};
+
+export default function SettingsScreen() {
+  const insets = useSafeAreaInsets();
+  const { user, signOut } = useAuth();
+  const settingsQuery = useApi<{ settings: UserSettings }>(user ? '/api/settings' : null);
+  const blocksQuery = useApi<{ users: BlockedUser[] }>(user ? '/api/blocks' : null);
+  const settings = settingsQuery.data?.settings ?? DEFAULT_SETTINGS;
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function update(patch: Partial<UserSettings>) {
+    const previous = settings;
+    settingsQuery.setData({ settings: { ...previous, ...patch } });
+    try {
+      const result = await api<{ settings: UserSettings }>('/api/settings', {
+        method: 'PATCH',
+        body: patch,
+      });
+      settingsQuery.setData({ settings: result.settings });
+    } catch (error) {
+      settingsQuery.setData({ settings: previous });
+      Alert.alert(
+        'Could not save',
+        error instanceof Error ? error.message : 'Try again in a moment.'
+      );
+    }
+  }
+
+  async function exportData() {
+    setSaving(true);
+    try {
+      const data = await api<Record<string, unknown>>('/api/account/export');
+      const json = JSON.stringify(data, null, 2);
+      if (Platform.OS === 'web') {
+        const clipboard = (globalThis as { navigator?: { clipboard?: { writeText?: (text: string) => Promise<void> } } })
+          .navigator?.clipboard;
+        if (clipboard?.writeText) {
+          await clipboard.writeText(json);
+          Alert.alert('Copied', 'Your data export was copied to the clipboard.');
+        } else {
+          Alert.alert('Export ready', 'Your data export could not be copied on this browser.');
+        }
+      } else {
+        await Share.share({ message: json, title: 'Cineyra data export' });
+      }
+    } catch (error) {
+      Alert.alert(
+        'Could not export',
+        error instanceof Error ? error.message : 'Try again in a moment.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function confirmDelete() {
+    Alert.alert(
+      'Delete your account?',
+      'This removes your profile, library, reviews, likes, tags and settings. It cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete account',
+          style: 'destructive',
+          onPress: () => void deleteAccount(),
+        },
+      ]
+    );
+  }
+
+  async function deleteAccount() {
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      await api('/api/account', { method: 'DELETE' });
+      await signOut();
+      router.replace('/');
+    } catch (error) {
+      Alert.alert(
+        'Could not delete account',
+        error instanceof Error ? error.message : 'Try again or contact support.'
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function unblock(person: BlockedUser) {
+    try {
+      await api('/api/blocks', { method: 'POST', body: { userId: person.id } });
+      blocksQuery.setData({
+        users: (blocksQuery.data?.users ?? []).filter((item) => item.id !== person.id),
+      });
+    } catch (error) {
+      Alert.alert('Could not unblock', error instanceof Error ? error.message : 'Try again.');
+    }
+  }
+
+  if (!user) {
+    return (
+      <View style={[styles.center, { paddingTop: insets.top }]}>
+        <Text style={styles.emptyText}>Sign in to manage your account.</Text>
+        <Pressable onPress={() => router.push('/sign-in')} style={styles.primaryButton}>
+          <Text style={styles.primaryButtonText}>Sign in</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.root}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 48 },
+        ]}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.topBar}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+            style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+            <Ionicons name="arrow-back" size={19} color={colors.text} />
+          </Pressable>
+          <Text style={styles.topTitle}>Settings</Text>
+          <View style={styles.placeholder} />
+        </View>
+
+        <Text style={styles.title}>Your account,{'\n'}your rules.</Text>
+
+        <Section title="Privacy">
+          <ToggleRow
+            icon="globe-outline"
+            label="Public profile"
+            hint="Anyone can see your profile and reviews"
+            value={settings.profileVisibility === 'public'}
+            onValueChange={(value) =>
+              void update({ profileVisibility: value ? 'public' : 'private' })
+            }
+          />
+          <Divider />
+          <ToggleRow
+            icon="pricetag-outline"
+            label="Allow tagging"
+            hint="People can invite you to review a film"
+            value={settings.allowTagging}
+            onValueChange={(value) => void update({ allowTagging: value })}
+          />
+          <Divider />
+          <ToggleRow
+            icon="time-outline"
+            label="Show watch time"
+            hint="Display your total watch time on your profile"
+            value={settings.showWatchTime}
+            onValueChange={(value) => void update({ showWatchTime: value })}
+          />
+          <Divider />
+          <ToggleRow
+            icon="mail-outline"
+            label="Email notifications"
+            hint="Account and security emails only"
+            value={settings.emailNotifications}
+            onValueChange={(value) => void update({ emailNotifications: value })}
+          />
+        </Section>
+
+        <Section title="Blocked people">
+          {blocksQuery.isLoading ? (
+            <ActivityIndicator color={colors.gold} style={styles.loading} />
+          ) : blocksQuery.data?.users.length ? (
+            blocksQuery.data.users.map((person, index) => (
+              <View key={person.id}>
+                {index > 0 ? <Divider /> : null}
+                <View style={styles.personRow}>
+                  <Avatar
+                    name={person.displayName}
+                    uri={person.avatarUrl}
+                    seed={person.id}
+                    size={34}
+                  />
+                  <View style={styles.personText}>
+                    <Text style={styles.rowLabel} numberOfLines={1}>
+                      {person.displayName}
+                    </Text>
+                    <Text style={styles.rowHint} numberOfLines={1}>
+                      @{person.username}
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void unblock(person)}
+                    style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}>
+                    <Text style={styles.ghostButtonText}>Unblock</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.emptyRow}>
+              You haven’t blocked anyone. Use the review menu to block someone.
+            </Text>
+          )}
+        </Section>
+
+        <Section title="Your data">
+          <ActionRow
+            icon="download-outline"
+            label="Download my data"
+            hint="Profile, library, reviews and preferences as JSON"
+            onPress={() => void exportData()}
+            busy={saving}
+          />
+          <Divider />
+          <ActionRow
+            icon="trash-outline"
+            label="Delete account"
+            hint="Permanently remove your account and content"
+            danger
+            onPress={confirmDelete}
+            busy={deleting}
+          />
+        </Section>
+
+        <Section title="Legal">
+          <ActionRow
+            icon="shield-checkmark-outline"
+            label="Privacy Policy"
+            onPress={() => router.push('/legal/privacy')}
+          />
+          <Divider />
+          <ActionRow
+            icon="document-text-outline"
+            label="Terms of Use"
+            onPress={() => router.push('/legal/terms')}
+          />
+          <Divider />
+          <ActionRow
+            icon="information-circle-outline"
+            label="About Cineyra"
+            hint="Version, TMDB attribution and AI disclosure"
+            onPress={() => router.push('/legal/about')}
+          />
+        </Section>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void signOut()}
+          style={({ pressed }) => [styles.signOut, pressed && styles.pressed]}>
+          <Ionicons name="log-out-outline" size={17} color={colors.danger} />
+          <Text style={styles.signOutText}>Sign out</Text>
+        </Pressable>
+
+        <Text style={styles.footer}>
+          {LEGAL.product} · {LEGAL.entity} · {LEGAL.supportEmail}
+        </Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <View style={styles.sectionBody}>{children}</View>
+    </View>
+  );
+}
+
+function ToggleRow({
+  icon,
+  label,
+  hint,
+  value,
+  onValueChange,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  hint?: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={styles.row}>
+      <Ionicons name={icon} size={18} color={colors.textSecondary} />
+      <View style={styles.rowText}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        {hint ? <Text style={styles.rowHint}>{hint}</Text> : null}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        trackColor={{ false: colors.panelRaised, true: 'rgba(233,182,76,0.55)' }}
+        thumbColor={value ? colors.gold : colors.textFaint}
+        ios_backgroundColor={colors.panelRaised}
+      />
+    </View>
+  );
+}
+
+function ActionRow({
+  icon,
+  label,
+  hint,
+  danger,
+  onPress,
+  busy,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  hint?: string;
+  danger?: boolean;
+  onPress: () => void;
+  busy?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed, busy && styles.busy]}>
+      <Ionicons name={icon} size={18} color={danger ? colors.danger : colors.textSecondary} />
+      <View style={styles.rowText}>
+        <Text style={[styles.rowLabel, danger && styles.dangerText]}>{label}</Text>
+        {hint ? <Text style={styles.rowHint}>{hint}</Text> : null}
+      </View>
+      {busy ? (
+        <ActivityIndicator size="small" color={colors.gold} />
+      ) : (
+        <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
+      )}
+    </Pressable>
+  );
+}
+
+function Divider() {
+  return <View style={styles.divider} />;
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.ink },
+  content: { paddingHorizontal: spacing.xl, gap: spacing.xl },
+  center: { flex: 1, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  emptyText: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  back: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  placeholder: { width: 38 },
+  topTitle: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+    letterSpacing: 1.6,
+    textTransform: 'uppercase',
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 40,
+    lineHeight: 42,
+    marginTop: spacing.sm,
+  },
+  section: { gap: 8 },
+  sectionTitle: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 9.5,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+  },
+  sectionBody: {
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    minHeight: 58,
+  },
+  rowText: { flex: 1, gap: 2 },
+  rowLabel: { color: colors.text, fontFamily: fonts.medium, fontSize: 12.5 },
+  rowHint: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 10.5, lineHeight: 14 },
+  dangerText: { color: colors.danger },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+    marginLeft: 43,
+  },
+  emptyRow: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+    lineHeight: 17,
+    padding: 14,
+  },
+  loading: { paddingVertical: 24 },
+  personRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  personText: { flex: 1, gap: 1 },
+  ghostButton: {
+    paddingHorizontal: 11,
+    height: 30,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+  },
+  ghostButtonText: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 10.5 },
+  signOut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,114,104,0.35)',
+    backgroundColor: 'rgba(255,114,104,0.07)',
+  },
+  signOutText: { color: colors.danger, fontFamily: fonts.semibold, fontSize: 12.5 },
+  primaryButton: {
+    height: 44,
+    paddingHorizontal: 20,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
+  },
+  primaryButtonText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 12.5 },
+  footer: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10,
+    textAlign: 'center',
+  },
+  busy: { opacity: 0.6 },
+  pressed: { opacity: 0.7 },
+});

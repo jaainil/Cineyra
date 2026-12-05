@@ -1,0 +1,71 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { colors, fonts } from '@/constants/tokens';
+
+type SectionHeaderProps = {
+  title: string;
+  eyebrow?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+};
+
+export function SectionHeader({ title, eyebrow, actionLabel, onAction }: SectionHeaderProps) {
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.textWrap}>
+        {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
+        <Text style={styles.title}>{title}</Text>
+      </View>
+      {actionLabel ? (
+        <Pressable
+          onPress={onAction}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+          <Text style={styles.actionText}>{actionLabel}</Text>
+          <Ionicons name="arrow-forward" size={13} color={colors.gold} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  textWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 9,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 27,
+    lineHeight: 31,
+  },
+  action: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingBottom: 5,
+  },
+  actionText: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+  },
+  pressed: {
+    opacity: 0.65,
+  },
+});

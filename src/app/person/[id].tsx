@@ -1,0 +1,377 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { EmptyState } from '@/components/ui/empty-state';
+import { MovieRail } from '@/components/ui/movie-rail';
+import { Skeleton } from '@/components/ui/skeleton';
+import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
+import { useApi } from '@/hooks/use-api';
+import { releaseYear } from '@/lib/format';
+import type { PersonDetail } from '@/types/movie';
+
+function param(value: string | string[] | undefined) {
+  return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
+}
+
+export default function PersonScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const personId = Number(param(id));
+  const insets = useSafeAreaInsets();
+  const query = useApi<PersonDetail>(
+    Number.isSafeInteger(personId) ? `/api/people/${personId}` : null
+  );
+  const [expanded, setExpanded] = useState(false);
+
+  const person = query.data;
+
+  if (!person) {
+    return (
+      <View style={styles.root}>
+        {query.isLoading ? (
+          <View style={[styles.content, { paddingTop: insets.top + 8 }]}>
+            <View style={styles.topBar}>
+              <Skeleton width={38} height={38} radius={19} />
+              <Skeleton width={92} height={11} />
+              <View style={styles.iconPlaceholder} />
+            </View>
+            <View style={styles.identity}>
+              <Skeleton width={104} height={140} radius={radius.lg} />
+              <View style={[styles.identityText, { paddingTop: 10 }]}>
+                <Skeleton width="90%" height={26} />
+                <Skeleton width="55%" height={11} />
+                <Skeleton width="70%" height={10} />
+                <Skeleton width="62%" height={10} />
+              </View>
+            </View>
+            <View style={styles.section}>
+              <Skeleton width={64} height={9} />
+              <Skeleton width="100%" height={12} />
+              <Skeleton width="96%" height={12} />
+              <Skeleton width="88%" height={12} />
+              <Skeleton width="70%" height={12} />
+            </View>
+            <View style={styles.section}>
+              <Skeleton width={90} height={9} />
+              {[0, 1, 2].map((index) => (
+                <Skeleton key={index} width="100%" height={80} radius={radius.md} />
+              ))}
+            </View>
+          </View>
+        ) : (
+          <View style={styles.center}>
+            <EmptyState
+              icon="person-outline"
+              title="Person not found"
+              body="We could not load this filmography right now."
+              actionLabel="Go back"
+              onAction={() => router.back()}
+            />
+          </View>
+        )}
+      </View>
+    );
+  }
+
+  const photo = posterUrl(person.profilePath, 'w342');
+  const knownFor = [...person.credits]
+    .filter((credit) => credit.character)
+    .sort((a, b) => b.popularity - a.popularity)
+    .slice(0, 10);
+
+  return (
+    <View style={styles.root}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 8, paddingBottom: 80 },
+        ]}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.topBar}>
+          <Pressable
+            accessibilityLabel="Go back"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+            <Ionicons name="arrow-back" size={19} color={colors.text} />
+          </Pressable>
+          <Text style={styles.topTitle}>Filmography</Text>
+          <View style={styles.iconPlaceholder} />
+        </View>
+
+        <View style={styles.identity}>
+          {photo ? (
+            <Image
+              source={{ uri: photo }}
+              style={styles.photo}
+              contentFit="cover"
+              transition={250}
+            />
+          ) : (
+            <View style={[styles.photo, styles.photoFallback]}>
+              <Ionicons name="person" size={40} color={colors.textFaint} />
+            </View>
+          )}
+          <View style={styles.identityText}>
+            <Text style={styles.name}>{person.name}</Text>
+            {person.knownForDepartment ? (
+              <Text style={styles.knownFor}>Known for {person.knownForDepartment}</Text>
+            ) : null}
+            {person.birthday ? (
+              <View style={styles.factRow}>
+                <Ionicons name="calendar-outline" size={13} color={colors.textFaint} />
+                <Text style={styles.fact}>
+                  {person.deathday
+                    ? `${person.birthday} – ${person.deathday}`
+                    : person.birthday}
+                </Text>
+              </View>
+            ) : null}
+            {person.placeOfBirth ? (
+              <View style={styles.factRow}>
+                <Ionicons name="location-outline" size={13} color={colors.textFaint} />
+                <Text style={styles.fact} numberOfLines={2}>
+                  {person.placeOfBirth}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        {person.biography ? (
+          <View style={styles.section}>
+            <Text style={styles.eyebrow}>BIOGRAPHY</Text>
+            <Text style={styles.bio} numberOfLines={expanded ? undefined : 6}>
+              {person.biography}
+            </Text>
+            {person.biography.length > 320 ? (
+              <Pressable onPress={() => setExpanded((value) => !value)}>
+                <Text style={styles.more}>{expanded ? 'Show less' : 'Read more'}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {knownFor.length ? (
+          <View style={styles.railWrap}>
+            <MovieRail
+              title="Known for"
+              eyebrow="The roles people remember"
+              movies={knownFor}
+              cardWidth={120}
+            />
+          </View>
+        ) : null}
+
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <View style={styles.sectionHeadText}>
+              <Text style={styles.eyebrow}>FILMOGRAPHY</Text>
+              <Text style={styles.sectionTitle}>Every credit</Text>
+            </View>
+            <Text style={styles.count}>{person.credits.length}</Text>
+          </View>
+
+          {person.credits.length ? (
+            <View style={styles.creditList}>
+              {person.credits.map((credit) => {
+                const creditPoster = posterUrl(credit.posterPath, 'w185');
+                const role =
+                  credit.character || credit.job || credit.department || 'Film';
+                return (
+                  <Pressable
+                    key={credit.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${credit.title}. ${role}`}
+                    onPress={() => router.push(`/movie/${credit.id}`)}
+                    style={({ pressed }) => [styles.creditRow, pressed && styles.pressed]}>
+                    {creditPoster ? (
+                      <Image
+                        source={{ uri: creditPoster }}
+                        style={styles.creditPoster}
+                        contentFit="cover"
+                        transition={150}
+                      />
+                    ) : (
+                      <View style={[styles.creditPoster, styles.creditPosterFallback]}>
+                        <Ionicons name="film-outline" size={18} color={colors.textFaint} />
+                      </View>
+                    )}
+                    <View style={styles.creditText}>
+                      <Text style={styles.creditTitle} numberOfLines={2}>
+                        {credit.title}
+                      </Text>
+                      <Text style={styles.creditMeta} numberOfLines={1}>
+                        {[releaseYear(credit.releaseDate), role].filter(Boolean).join(' · ')}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <EmptyState
+              icon="film-outline"
+              title="No credits yet"
+              body="We could not find any films for this person."
+            />
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.ink },
+  center: {
+    flex: 1,
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  content: { paddingHorizontal: 20, gap: spacing.xl },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  iconButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  iconPlaceholder: { width: 38 },
+  topTitle: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+  },
+  identity: {
+    flexDirection: 'row',
+    gap: 16,
+    alignItems: 'flex-start',
+  },
+  photo: {
+    width: 104,
+    height: 140,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+  },
+  photoFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  identityText: { flex: 1, gap: 6, paddingTop: 2 },
+  name: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 30,
+    lineHeight: 32,
+  },
+  knownFor: {
+    color: colors.gold,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
+  factRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  fact: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    flex: 1,
+  },
+  section: { gap: 10 },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 9,
+    letterSpacing: 1.8,
+  },
+  bio: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    lineHeight: 20,
+  },
+  more: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    paddingTop: 2,
+  },
+  railWrap: { marginHorizontal: -20 },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  sectionHeadText: { gap: 2 },
+  sectionTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 27,
+    lineHeight: 31,
+  },
+  count: {
+    color: colors.textFaint,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    paddingBottom: 4,
+  },
+  creditList: { gap: 10 },
+  creditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  creditPoster: {
+    width: 44,
+    height: 64,
+    borderRadius: 8,
+    backgroundColor: colors.panelRaised,
+  },
+  creditPosterFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  creditText: { flex: 1, gap: 3 },
+  creditTitle: {
+    color: colors.text,
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    lineHeight: 16,
+  },
+  creditMeta: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+  },
+  pressed: { opacity: 0.7 },
+});

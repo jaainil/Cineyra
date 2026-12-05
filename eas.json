@@ -1,0 +1,34 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_APP_ORIGIN": "http://localhost:8081"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_APP_ORIGIN": "https://cineyar.altctrlai.com",
+        "EXPO_PUBLIC_API_URL": "https://cineyar.altctrlai.com",
+        "OPENROUTER_SITE_URL": "https://cineyar.altctrlai.com"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_APP_ORIGIN": "https://cineyar.altctrlai.com",
+        "EXPO_PUBLIC_API_URL": "https://cineyar.altctrlai.com",
+        "OPENROUTER_SITE_URL": "https://cineyar.altctrlai.com"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

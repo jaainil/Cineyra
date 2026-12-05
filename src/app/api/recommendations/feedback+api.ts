@@ -1,0 +1,47 @@
+import { getUserId, unauthorized } from '@/server/auth';
+import { getSql } from '@/server/db';
+import { apiError } from '@/server/log';
+import { enforceRateLimit } from '@/server/rate-limit';
+import { invalidateRecommendations } from '@/server/recommendations';
+import { readFeedbackAction } from '@/lib/recommendation-feedback';
+
+export async function POST(request: Request) {
+  const userId = await getUserId(request);
+  if (!userId) return unauthorized();
+
+  const limited = await enforceRateLimit(request, {
+    name: 'recommendations-feedback',
+    limit: 60,
+    windowSeconds: 60,
+    userId,
+  });
+  if (limited) return limited;
+
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const movieId = Number(body?.movieId);
+  const action = readFeedbackAction(body?.action);
+  if (!Number.isInteger(movieId) || movieId < 1 || movieId > 2147483647 || !action) {
+    return Response.json({ error: 'Invalid feedback' }, { status: 400 });
+  }
+
+  const surface = typeof body?.surface === 'string' ? body.surface.slice(0, 40) : 'home';
+  const context = body?.context && typeof body.context === 'object' && !Array.isArray(body.context)
+    ? body.context
+    : {};
+
+  try {
+    const sql = getSql();
+    await sql`
+      insert into public.recommendation_feedback (user_id, movie_id, action, surface, context)
+      values (${userId}::uuid, ${movieId}, ${action}, ${surface}, ${JSON.stringify(context)}::jsonb)
+      on conflict (user_id, movie_id, action) do update set
+        surface = excluded.surface,
+        context = excluded.context,
+        created_at = now()
+    `;
+    invalidateRecommendations(userId);
+    return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    return apiError(request, 'recommendations.feedback', error);
+  }
+}

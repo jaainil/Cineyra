@@ -1,0 +1,1439 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Location from 'expo-location';
+import { router, useLocalSearchParams } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Chip } from '@/components/ui/chip';
+import {
+  DEFAULT_COUNTRY_CODE,
+  QUICK_COUNTRIES,
+  countryCodeFromLocale,
+  countryFlag,
+  countryLabel,
+  normalizeCountryCode,
+  searchCountries,
+  type Country,
+} from '@/constants/countries';
+import { DIRECTOR_SUGGESTIONS } from '@/constants/directors';
+import { GENRES } from '@/constants/genres';
+import { INDUSTRIES } from '@/constants/industries';
+import { LANGUAGES } from '@/constants/taste';
+import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
+import { useApi, useDebouncedValue } from '@/hooks/use-api';
+import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
+import { offlineHome, offlineSearch } from '@/lib/offline';
+import { VIBES } from '@/lib/vibes';
+import type {
+  MovieSummary,
+  PersonSearchResult,
+  SearchResults,
+  TasteDirector,
+  TasteProfile,
+} from '@/types/movie';
+
+type StepKey =
+  | 'location'
+  | 'industries'
+  | 'languages'
+  | 'genres'
+  | 'moods'
+  | 'directors'
+  | 'films';
+type WizardStep = { key: StepKey; label: string };
+
+const STEPS: WizardStep[] = [
+  { key: 'location', label: 'Location' },
+  { key: 'industries', label: 'Industries' },
+  { key: 'languages', label: 'Languages' },
+  { key: 'genres', label: 'Genres' },
+  { key: 'moods', label: 'Moods' },
+  { key: 'directors', label: 'Directors' },
+];
+const FIRST_RUN_STEPS: WizardStep[] = [...STEPS, { key: 'films', label: 'Films' }];
+
+type LocationState = 'idle' | 'requesting' | 'locating' | 'ready' | 'denied' | 'error' | 'manual';
+
+const LOCATION_MESSAGES: Record<LocationState, string> = {
+  idle: 'Optional. Used for streaming services and release dates.',
+  requesting: 'Asking for location permission…',
+  locating: 'Finding your country from your location…',
+  ready: 'Matched from your location. Tap another country to change it.',
+  denied: 'Location access is off. Pick your country below.',
+  error: "Couldn't detect your location. Pick your country below.",
+  manual: 'Used for streaming availability and cinema releases.',
+};
+
+const TITLES: Record<StepKey, string> = {
+  location: 'Where are you watching from?',
+  industries: 'Which film worlds?',
+  languages: 'Which languages do you seek out?',
+  genres: 'What do you love?',
+  moods: 'How do you want films to feel?',
+  directors: 'Who do you follow?',
+  films: 'Which films did you love?',
+};
+
+const SUBTITLES: Record<StepKey, string> = {
+  location:
+    'Your country shapes streaming services and cinema release dates. We ask once, and you can always change it.',
+  industries: 'Pick the industries you return to. We will mix them into your home feed.',
+  languages: 'Original audio preferences, separate from industry and region.',
+  genres: 'Choose any genres you enjoy.',
+  moods: 'These emotional signals power Mood Match and your Taste DNA.',
+  directors: 'Add directors you trust, if you like.',
+  films: 'Pick films you’ve seen and loved. We’ll use them to suggest something new.',
+};
+
+function chunk<T>(items: T[], size: number) {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += size) rows.push(items.slice(i, i + size));
+  return rows;
+}
+
+export default function OnboardingScreen() {
+  const { user } = useAuth();
+  const params = useLocalSearchParams<{ edit?: string }>();
+  const isEdit = params.edit === '1';
+  const steps = isEdit ? STEPS : FIRST_RUN_STEPS;
+
+  const [step, setStep] = useState(0);
+  const [country, setCountry] = useState(() =>
+    isEdit
+      ? DEFAULT_COUNTRY_CODE
+      : countryCodeFromLocale() ?? DEFAULT_COUNTRY_CODE
+  );
+  const [countryQuery, setCountryQuery] = useState('');
+  const [locationState, setLocationState] = useState<LocationState>('idle');
+  const [industries, setIndustries] = useState<string[]>([]);
+  const [languages, setLanguages] = useState<string[]>([]);
+  const [genres, setGenres] = useState<number[]>([]);
+  const [moods, setMoods] = useState<string[]>([]);
+  const [directors, setDirectors] = useState<TasteDirector[]>([]);
+  const [starterFilms, setStarterFilms] = useState<MovieSummary[]>([]);
+  const [filmQuery, setFilmQuery] = useState('');
+  const [query, setQuery] = useState('');
+  const [aiText, setAiText] = useState('');
+  const [aiSummary, setAiSummary] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(!isEdit);
+  const locationBusy = useRef(false);
+  const locationRequested = useRef(false);
+  const manualCountryChoice = useRef(false);
+  const stepKey = steps[step]?.key ?? 'location';
+
+  const debounced = useDebouncedValue(query.trim(), 350);
+  const peopleQuery = useApi<{ people: PersonSearchResult[] }>(
+    stepKey === 'directors' && debounced.length >= 2
+      ? `/api/people/search?query=${encodeURIComponent(debounced)}`
+      : null
+  );
+  const filmTerm = useDebouncedValue(filmQuery.trim(), 350);
+  const filmResults = useApi<SearchResults>(stepKey === 'films' && filmTerm.length >= 2
+    ? `/api/movies/search?query=${encodeURIComponent(filmTerm)}` : null);
+  const starterChoices = filmTerm.length >= 2
+    ? filmResults.data?.results ?? offlineSearch(filmTerm)
+    : offlineHome.popular;
+  const preferencesQuery = useApi<{ preferences: TasteProfile | null }>(
+    isEdit ? '/api/preferences' : null
+  );
+
+  /* eslint-disable react-hooks/set-state-in-effect -- hydrate the edit form once saved taste arrives */
+  useEffect(() => {
+    if (!isEdit || hydrated || !preferencesQuery.data) return;
+    const profile = preferencesQuery.data.preferences;
+    if (profile) {
+      setCountry(normalizeCountryCode(profile.country) ?? DEFAULT_COUNTRY_CODE);
+      setIndustries(profile.industries);
+      setLanguages(profile.languages);
+      setGenres(profile.genres.map((genre) => genre.id));
+      setMoods(profile.moods);
+      setDirectors(profile.directors);
+    }
+    setHydrated(true);
+  }, [isEdit, hydrated, preferencesQuery.data]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  // Ask once on the first run. Edit mode keeps the saved country until asked again.
+  useEffect(() => {
+    if (isEdit || !hydrated || stepKey !== 'location' || locationRequested.current) return;
+    locationRequested.current = true;
+    void requestCountryFromLocation();
+  }, [hydrated, isEdit, stepKey]);
+
+  const countryResults = useMemo(
+    () => searchCountries(countryQuery),
+    [countryQuery]
+  );
+
+  const suggestions = useMemo(() => {
+    const keys = industries.length ? industries : Object.keys(DIRECTOR_SUGGESTIONS);
+    return [...new Set(keys.flatMap((key) => DIRECTOR_SUGGESTIONS[key] ?? []))].slice(0, 8);
+  }, [industries]);
+
+  const selectedGenres = useMemo(
+    () => GENRES.filter((genre) => genres.includes(genre.id)),
+    [genres]
+  );
+
+  function toggleIndustry(key: string) {
+    void Haptics.selectionAsync();
+    setIndustries((current) =>
+      current.includes(key)
+        ? current.filter((item) => item !== key)
+        : [...current, key]
+    );
+  }
+
+  function toggleLanguage(code: string) {
+    void Haptics.selectionAsync();
+    setLanguages((current) =>
+      current.includes(code)
+        ? current.filter((item) => item !== code)
+        : [...current, code]
+    );
+  }
+
+  function toggleGenre(id: number) {
+    void Haptics.selectionAsync();
+    setGenres((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id]
+    );
+  }
+
+  function toggleMood(mood: string) {
+    void Haptics.selectionAsync();
+    setMoods((current) => current.includes(mood)
+      ? current.filter((item) => item !== mood)
+      : current.length < 6 ? [...current, mood] : current);
+  }
+
+  function toggleDirector(person: PersonSearchResult | TasteDirector) {
+    void Haptics.selectionAsync();
+    setDirectors((current) =>
+      current.some((director) => director.id === person.id)
+        ? current.filter((director) => director.id !== person.id)
+        : [
+            ...current,
+            {
+              id: person.id,
+              name: person.name,
+              profilePath: 'profilePath' in person ? person.profilePath : null,
+            },
+          ]
+    );
+  }
+
+  function selectCountry(code: string) {
+    const normalized = normalizeCountryCode(code);
+    if (!normalized) return;
+    manualCountryChoice.current = true;
+    void Haptics.selectionAsync();
+    setCountry(normalized);
+    setLocationState('manual');
+  }
+
+  async function requestCountryFromLocation() {
+    if (locationBusy.current) return;
+    locationBusy.current = true;
+    manualCountryChoice.current = false;
+    setLocationState('requesting');
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (manualCountryChoice.current) return;
+      if (permission.status !== 'granted') {
+        setLocationState('denied');
+        return;
+      }
+      setLocationState('locating');
+      const services = await Location.hasServicesEnabledAsync().catch(() => true);
+      if (manualCountryChoice.current) return;
+      if (!services) {
+        setLocationState('denied');
+        return;
+      }
+
+      const lastKnown = await Location.getLastKnownPositionAsync({
+        maxAge: 10 * 60 * 1000,
+        requiredAccuracy: 100_000,
+      }).catch(() => null);
+      if (manualCountryChoice.current) return;
+      const position =
+        lastKnown ??
+        (await Promise.race([
+          Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Low,
+            mayShowUserSettingsDialog: false,
+          }),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 10_000)),
+        ]));
+      if (manualCountryChoice.current) return;
+      if (!position) {
+        setLocationState('error');
+        return;
+      }
+
+      const addresses = await Location.reverseGeocodeAsync({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      });
+      if (manualCountryChoice.current) return;
+      const detected = addresses
+        .map((address) => normalizeCountryCode(address.isoCountryCode))
+        .find((code): code is string => !!code);
+      if (!detected) {
+        setLocationState('error');
+        return;
+      }
+      setCountry(detected);
+      setLocationState('ready');
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      if (!manualCountryChoice.current) setLocationState('error');
+    } finally {
+      locationBusy.current = false;
+    }
+  }
+
+  function goBack() {
+    if (step > 0) {
+      setStep((value) => value - 1);
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace('/profile');
+  }
+
+  async function askAi() {
+    if (aiBusy || aiText.trim().length < 8) return;
+    setAiBusy(true);
+    setAiSummary('');
+    setError(null);
+    try {
+      const result = await api<{
+        suggestion: {
+          summary: string;
+          industries: string[];
+          genres: { id: number; name: string }[];
+          directors: TasteDirector[];
+        };
+      }>('/api/ai/taste', {
+        method: 'POST',
+        body: {
+          description: aiText.trim(),
+          industries,
+          genres: selectedGenres.map((genre) => genre.name),
+          directors: directors.map((director) => director.name),
+        },
+      });
+
+      setIndustries((current) => [
+        ...new Set([...current, ...result.suggestion.industries]),
+      ]);
+      setGenres((current) => [
+        ...new Set([...current, ...result.suggestion.genres.map((genre) => genre.id)]),
+      ]);
+      setDirectors((current) => {
+        const next = [...current];
+        for (const director of result.suggestion.directors) {
+          if (!next.some((item) => item.id === director.id)) next.push(director);
+        }
+        return next;
+      });
+      setAiSummary(result.suggestion.summary);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not read that yet.');
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  function skip() {
+    if (isEdit) router.back();
+    else router.replace('/');
+  }
+
+  async function finish() {
+    if (busy) return;
+    if (!user) {
+      router.dismissTo('/sign-in');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api<{ preferences: TasteProfile }>('/api/preferences', {
+        method: 'POST',
+        body: {
+          country,
+          industries,
+          languages,
+          genres: selectedGenres,
+          moods,
+          directors,
+          onboardingCompleted: true,
+          ...(starterFilms.length ? { starterMovieIds: starterFilms.map(({ id }) => id) } : {}),
+        },
+      });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (isEdit) router.back();
+      else router.replace('/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your taste profile.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (isEdit && !hydrated) {
+    return (
+      <View style={styles.loadingRoot}>
+        <ActivityIndicator color={colors.gold} />
+      </View>
+    );
+  }
+
+  const title = TITLES[stepKey];
+  const subtitle = SUBTITLES[stepKey];
+
+  return (
+    <View style={styles.root}>
+      <LinearGradient
+        colors={['rgba(233,182,76,0.16)', 'transparent']}
+        style={styles.glow}
+      />
+      <SafeAreaView edges={['top', 'bottom']} style={styles.safe}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.flex}>
+          <View style={styles.topBar}>
+            <Pressable
+              accessibilityLabel="Go back"
+              hitSlop={10}
+              onPress={goBack}
+              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+              <Ionicons name="arrow-back" size={19} color={colors.text} />
+            </Pressable>
+            <Text style={styles.brand}>CINEYRA</Text>
+            <Pressable hitSlop={10} onPress={skip}>
+              <Text style={styles.skip}>{isEdit ? 'Cancel' : 'Skip'}</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            <View style={styles.progressRow}>
+              {steps.map((item, index) => (
+                <View key={item.key} style={styles.progressItem}>
+                  <View style={[styles.progressBar, index <= step && styles.progressBarActive]} />
+                  <Text style={[styles.progressLabel, index === step && styles.progressLabelActive]}>
+                    {item.label}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.heading}>
+              <Text style={styles.eyebrow}>YOUR TASTE PROFILE</Text>
+              <Text style={styles.title}>{title}</Text>
+              <Text style={styles.subtitle}>{subtitle}</Text>
+            </View>
+
+            {stepKey === 'location' ? (
+              <View style={styles.locationStep}>
+                <View style={styles.locationCard}>
+                  <View style={styles.locationCardTop}>
+                    <View style={styles.locationIcon}>
+                      <Ionicons name="location" size={18} color={colors.gold} />
+                    </View>
+                    <View style={styles.locationText}>
+                      <Text style={styles.locationEyebrow}>WATCHING FROM</Text>
+                      <Text style={styles.locationCountry}>
+                        {countryFlag(country)} {countryLabel(country)}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Use my current location"
+                      disabled={locationState === 'requesting' || locationState === 'locating'}
+                      onPress={() => void requestCountryFromLocation()}
+                      style={({ pressed }) => [styles.locationButton, pressed && styles.pressed]}>
+                      {locationState === 'requesting' || locationState === 'locating' ? (
+                        <ActivityIndicator size="small" color={colors.gold} />
+                      ) : (
+                        <>
+                          <Ionicons name="navigate-outline" size={14} color={colors.gold} />
+                          <Text style={styles.locationButtonText}>Use my location</Text>
+                        </>
+                      )}
+                    </Pressable>
+                  </View>
+                  <Text style={styles.locationMessage}>{LOCATION_MESSAGES[locationState]}</Text>
+                  <Text style={styles.locationPrivacy}>
+                    Your location is used once to find your country. We store just the country.
+                  </Text>
+                </View>
+
+                <View style={styles.suggestionBlock}>
+                  <Text style={styles.suggestionLabel}>QUICK PICKS</Text>
+                  <View style={styles.suggestionWrap}>
+                    {QUICK_COUNTRIES.map((item) => (
+                      <Chip
+                        key={item.code}
+                        label={`${countryFlag(item.code)} ${item.name}`}
+                        active={country === item.code}
+                        onPress={() => selectCountry(item.code)}
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                <View style={styles.searchBar}>
+                  <Ionicons name="search" size={17} color={colors.textFaint} />
+                  <TextInput
+                    accessibilityLabel="Search countries"
+                    value={countryQuery}
+                    onChangeText={setCountryQuery}
+                    placeholder="Search all countries"
+                    placeholderTextColor={colors.textFaint}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={styles.searchInput}
+                  />
+                  {countryQuery.length ? (
+                    <Pressable onPress={() => setCountryQuery('')} hitSlop={8}>
+                      <Ionicons name="close-circle" size={17} color={colors.textFaint} />
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <View style={styles.countryList}>
+                  <ScrollView
+                    nestedScrollEnabled
+                    removeClippedSubviews
+                    keyboardShouldPersistTaps="handled"
+                    showsVerticalScrollIndicator={false}>
+                    {countryResults.map((item: Country) => {
+                      const active = country === item.code;
+                      return (
+                        <Pressable
+                          key={item.code}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => selectCountry(item.code)}
+                          style={[styles.countryRow, active && styles.countryRowActive]}>
+                          <Text style={styles.countryFlag}>{countryFlag(item.code)}</Text>
+                          <Text style={[styles.countryName, active && styles.countryNameActive]}>
+                            {item.name}
+                          </Text>
+                          {active ? (
+                            <Ionicons name="checkmark-circle" size={18} color={colors.gold} />
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                    {!countryResults.length ? (
+                      <Text style={styles.emptyPeople}>
+                        No countries found. Try another spelling.
+                      </Text>
+                    ) : null}
+                  </ScrollView>
+                </View>
+              </View>
+            ) : null}
+
+            {stepKey === 'industries' ? (
+              <View style={styles.aiCard}>
+                <View style={styles.aiHeader}>
+                  <Ionicons name="sparkles" size={15} color={colors.gold} />
+                  <Text style={styles.aiTitle}>Let AI read your taste</Text>
+                </View>
+                <Text style={styles.aiHint}>
+                  One line is enough — a mood, a language, a director, or three films you love.
+                </Text>
+                <Text style={styles.aiDisclosure}>
+                  Sent to an AI provider only to build this profile. Do not include personal details.
+                </Text>
+                <View style={styles.aiRow}>
+                  <TextInput
+                    value={aiText}
+                    onChangeText={setAiText}
+                    placeholder="Warm Hindi comedies, Nolan, Korean thrillers…"
+                    placeholderTextColor={colors.textFaint}
+                    selectionColor={colors.gold}
+                    style={styles.aiInput}
+                    returnKeyType="send"
+                    onSubmitEditing={() => void askAi()}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={aiBusy || aiText.trim().length < 8}
+                    onPress={() => void askAi()}
+                    style={({ pressed }) => [
+                      styles.aiButton,
+                      (aiBusy || aiText.trim().length < 8) && styles.aiButtonDisabled,
+                      pressed && styles.pressed,
+                    ]}>
+                    {aiBusy ? (
+                      <ActivityIndicator size="small" color={colors.ink} />
+                    ) : (
+                      <Text style={styles.aiButtonText}>Ask</Text>
+                    )}
+                  </Pressable>
+                </View>
+                {aiSummary ? <Text style={styles.aiSummary}>{aiSummary}</Text> : null}
+              </View>
+            ) : null}
+
+            {stepKey === 'industries' ? (
+              <View style={styles.industryGrid}>
+                {chunk(INDUSTRIES, 2).map((row, rowIndex) => (
+                  <View key={`row-${rowIndex}`} style={styles.industryRow}>
+                    {row.map((industry) => {
+                      const active = industries.includes(industry.key);
+                      return (
+                        <Pressable
+                          key={industry.key}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => toggleIndustry(industry.key)}
+                          style={[
+                            styles.industryCard,
+                            active && styles.industryCardActive,
+                          ]}>
+                          <View style={styles.industryTop}>
+                            <Text
+                              style={[
+                                styles.industryLabel,
+                                active && styles.industryLabelActive,
+                              ]}>
+                              {industry.label}
+                            </Text>
+                            <Ionicons
+                              name={active ? 'checkmark-circle' : 'add-circle-outline'}
+                              size={17}
+                              color={active ? colors.ink : colors.textFaint}
+                            />
+                          </View>
+                          <Text
+                            style={[
+                              styles.industryDescription,
+                              active && styles.industryDescriptionActive,
+                            ]}>
+                            {industry.description}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                    {row.length === 1 ? <View style={styles.industryCardGhost} /> : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {stepKey === 'languages' ? (
+              <View style={styles.genreWrap}>
+                {LANGUAGES.map((language) => (
+                  <Chip
+                    key={language.code}
+                    label={language.label}
+                    active={languages.includes(language.code)}
+                    onPress={() => toggleLanguage(language.code)}
+                  />
+                ))}
+              </View>
+            ) : null}
+
+            {stepKey === 'genres' ? (
+              <View style={styles.genreWrap}>
+                {GENRES.map((genre) => (
+                  <Chip
+                    key={genre.id}
+                    label={genre.name}
+                    active={genres.includes(genre.id)}
+                    onPress={() => toggleGenre(genre.id)}
+                  />
+                ))}
+              </View>
+            ) : null}
+
+            {stepKey === 'moods' ? (
+              <View style={styles.moodStep}>
+                <View style={styles.genreWrap}>
+                  {VIBES.map((mood) => (
+                    <Chip
+                      key={mood}
+                      label={mood}
+                      active={moods.includes(mood)}
+                      onPress={() => toggleMood(mood)}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.moodHint}>
+                  Pick up to six. Mood Match lets you change this for a single evening later.
+                </Text>
+              </View>
+            ) : null}
+
+            {stepKey === 'directors' ? (
+              <View style={styles.directorStep}>
+                <View style={styles.searchBar}>
+                  <Ionicons name="search" size={17} color={colors.textFaint} />
+                  <TextInput
+                    value={query}
+                    onChangeText={setQuery}
+                    placeholder="Search any director"
+                    placeholderTextColor={colors.textFaint}
+                    selectionColor={colors.gold}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    returnKeyType="search"
+                    style={styles.searchInput}
+                  />
+                  {query.length ? (
+                    <Pressable onPress={() => setQuery('')} hitSlop={8}>
+                      <Ionicons name="close-circle" size={17} color={colors.textFaint} />
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                {directors.length ? (
+                  <View style={styles.selectedWrap}>
+                    {directors.map((director) => (
+                      <Pressable
+                        key={director.id}
+                        onPress={() => toggleDirector(director)}
+                        style={styles.selectedChip}>
+                        <Text style={styles.selectedName}>{director.name}</Text>
+                        <Ionicons name="close" size={13} color={colors.gold} />
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+
+                {debounced.length < 2 ? (
+                  <View style={styles.suggestionBlock}>
+                    <Text style={styles.suggestionLabel}>POPULAR PICKS</Text>
+                    <View style={styles.suggestionWrap}>
+                      {suggestions.map((name) => (
+                        <Pressable
+                          key={name}
+                          onPress={() => setQuery(name)}
+                          style={({ pressed }) => [
+                            styles.suggestionChip,
+                            pressed && styles.pressed,
+                          ]}>
+                          <Text style={styles.suggestionText}>{name}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+
+                {debounced.length >= 2 ? (
+                  <View style={styles.resultList}>
+                    {peopleQuery.isLoading ? (
+                      <ActivityIndicator color={colors.gold} style={styles.peopleLoading} />
+                    ) : peopleQuery.data?.people.length ? (
+                      peopleQuery.data.people.map((person) => {
+                        const active = directors.some(
+                          (director) => director.id === person.id
+                        );
+                        return (
+                          <Pressable
+                            key={person.id}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            onPress={() => toggleDirector(person)}
+                            style={[
+                              styles.resultRow,
+                              active && styles.resultRowActive,
+                            ]}>
+                            {person.profilePath ? (
+                              <Image
+                                source={{
+                                  uri: posterUrl(person.profilePath, 'w185') ?? '',
+                                }}
+                                style={styles.resultAvatar}
+                                contentFit="cover"
+                                transition={150}
+                              />
+                            ) : (
+                              <View style={[styles.resultAvatar, styles.avatarFallback]}>
+                                <Ionicons name="person" size={18} color={colors.textFaint} />
+                              </View>
+                            )}
+                            <View style={styles.resultText}>
+                              <Text style={styles.resultName}>{person.name}</Text>
+                              <Text style={styles.resultMeta} numberOfLines={1}>
+                                {person.knownFor.length
+                                  ? person.knownFor.join(' · ')
+                                  : person.knownForDepartment || 'Film director'}
+                              </Text>
+                            </View>
+                            <Ionicons
+                              name={active ? 'checkmark-circle' : 'add-circle-outline'}
+                              size={20}
+                              color={active ? colors.gold : colors.textFaint}
+                            />
+                          </Pressable>
+                        );
+                      })
+                    ) : (
+                      <Text style={styles.emptyPeople}>
+                        No people found. Try another spelling.
+                      </Text>
+                    )}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            {stepKey === 'films' && (
+              <View style={styles.directorStep}>
+                <View style={styles.searchBar}>
+                  <Ionicons name="search" size={17} color={colors.textFaint} />
+                  <TextInput
+                    accessibilityLabel="Search films"
+                    value={filmQuery}
+                    onChangeText={setFilmQuery}
+                    placeholder="Search films you love"
+                    placeholderTextColor={colors.textFaint}
+                    style={styles.searchInput}
+                  />
+                </View>
+                {!!starterFilms.length && (
+                  <View style={styles.selectedWrap}>
+                    {starterFilms.map((movie) => (
+                      <Pressable
+                        key={movie.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${movie.title}`}
+                        style={styles.selectedChip}
+                        onPress={() => setStarterFilms((current) => current.filter(({ id }) => id !== movie.id))}>
+                        <Text style={styles.selectedName}>{movie.title}</Text>
+                        <Ionicons name="close" size={13} color={colors.gold} />
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+                {filmResults.isLoading ? (
+                  <ActivityIndicator color={colors.gold} style={styles.peopleLoading} />
+                ) : (
+                  <View style={styles.resultList}>
+                    {starterChoices.slice(0, 8).map((movie) => {
+                      const selected = starterFilms.some(({ id }) => id === movie.id);
+                      return (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ selected, disabled: !selected && starterFilms.length >= 50 }}
+                          disabled={!selected && starterFilms.length >= 50}
+                          key={movie.id}
+                          onPress={() => setStarterFilms((current) => selected
+                            ? current.filter(({ id }) => id !== movie.id) : [...current, movie])}
+                          style={[styles.resultRow, selected && styles.resultRowActive]}>
+                          <View style={styles.resultText}>
+                            <Text style={styles.resultName}>{movie.title}</Text>
+                            {!!movie.releaseDate && <Text style={styles.resultMeta}>{movie.releaseDate.slice(0, 4)}</Text>}
+                          </View>
+                          <Ionicons name={selected ? 'checkmark-circle' : 'add-circle-outline'}
+                            size={20} color={selected ? colors.gold : colors.textFaint} />
+                        </Pressable>
+                      );
+                    })}
+                    {!starterChoices.length && <Text style={styles.emptyPeople}>No films found. Try another title.</Text>}
+                  </View>
+                )}
+              </View>
+            )}
+
+            {error ? (
+              <View style={styles.errorBox}>
+                <Ionicons name="alert-circle" size={15} color={colors.danger} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            <View style={styles.selectionNote}>
+              <Text style={styles.selectionCount}>
+                {stepKey === 'location'
+                  ? `${countryFlag(country)} ${countryLabel(country)}`
+                  : stepKey === 'industries'
+                    ? `${industries.length} selected`
+                    : stepKey === 'languages'
+                      ? `${languages.length} selected`
+                      : stepKey === 'genres'
+                        ? `${genres.length} selected`
+                        : stepKey === 'moods'
+                          ? `${moods.length} selected`
+                          : stepKey === 'directors'
+                            ? `${directors.length} selected`
+                            : `${starterFilms.length} selected`}
+              </Text>
+              <Text style={styles.selectionHint}>Every step is optional</Text>
+            </View>
+          </ScrollView>
+
+          <View style={styles.footer}>
+            {step > 0 ? (
+              <Pressable
+                onPress={() => setStep((value) => value - 1)}
+                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+                <Text style={styles.backText}>Back</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => {
+                if (step < steps.length - 1) {
+                  void Haptics.selectionAsync();
+                  setStep((value) => value + 1);
+                } else {
+                  void finish();
+                }
+              }}
+              style={({ pressed }) => [
+                styles.cta,
+                step === 0 && styles.ctaFull,
+                busy && styles.ctaDisabled,
+                pressed && styles.ctaPressed,
+              ]}>
+              {busy ? (
+                <ActivityIndicator color={colors.ink} />
+              ) : (
+                <>
+                  <Text style={styles.ctaText}>
+                    {step < steps.length - 1
+                      ? (stepKey === 'industries' && !industries.length) ||
+                        (stepKey === 'languages' && !languages.length) ||
+                        (stepKey === 'genres' && !genres.length) ||
+                        (stepKey === 'moods' && !moods.length)
+                        ? 'Skip this step'
+                        : 'Continue'
+                      : isEdit
+                        ? 'Save taste'
+                        : 'Build my home'}
+                  </Text>
+                  <Ionicons
+                    name={step < steps.length - 1 ? 'arrow-forward' : 'sparkles'}
+                    size={17}
+                    color={colors.ink}
+                  />
+                </>
+              )}
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.ink },
+  flex: { flex: 1 },
+  safe: { flex: 1 },
+  loadingRoot: {
+    flex: 1,
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  glow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 260,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 6,
+  },
+  iconButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  brand: {
+    color: colors.text,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 3,
+  },
+  skip: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+  },
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: spacing.lg,
+    paddingBottom: 120,
+    gap: spacing.xl,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  progressItem: { flex: 1, gap: 5 },
+  progressBar: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.panelRaised,
+  },
+  progressBarActive: { backgroundColor: colors.gold },
+  progressLabel: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 8.5,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  progressLabelActive: { color: colors.gold },
+  heading: { gap: 7 },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 9,
+    letterSpacing: 1.8,
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 34,
+    lineHeight: 37,
+  },
+  subtitle: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    lineHeight: 19,
+    maxWidth: 350,
+  },
+  locationStep: { gap: 14 },
+  locationCard: {
+    gap: 8,
+    padding: 13,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  locationCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  locationIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(233,182,76,0.12)',
+  },
+  locationText: { flex: 1, gap: 2 },
+  locationEyebrow: {
+    color: colors.textFaint,
+    fontFamily: fonts.semibold,
+    fontSize: 8,
+    letterSpacing: 1.4,
+  },
+  locationCountry: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+  },
+  locationButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    height: 32,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(233,182,76,0.1)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.35)',
+  },
+  locationButtonText: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+  },
+  locationMessage: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    lineHeight: 15,
+  },
+  locationPrivacy: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 9,
+    lineHeight: 13,
+    opacity: 0.85,
+  },
+  countryList: {
+    maxHeight: 300,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  countryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: 42,
+    paddingHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  countryRowActive: { backgroundColor: 'rgba(233,182,76,0.08)' },
+  countryFlag: { fontSize: 16 },
+  countryName: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+  },
+  countryNameActive: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+  },
+  industryGrid: { gap: 10 },
+  industryRow: { flexDirection: 'row', gap: 10 },
+  industryCard: {
+    flex: 1,
+    minHeight: 76,
+    borderRadius: radius.md,
+    padding: 13,
+    gap: 5,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  industryCardActive: {
+    backgroundColor: colors.gold,
+    borderColor: colors.gold,
+  },
+  industryCardGhost: { flex: 1 },
+  industryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  industryLabel: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+  },
+  industryLabelActive: { color: colors.ink },
+  industryDescription: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 9.5,
+    lineHeight: 13,
+  },
+  industryDescriptionActive: { color: 'rgba(8,8,11,0.65)' },
+  aiCard: {
+    gap: 8,
+    padding: 13,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(233,182,76,0.06)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.28)',
+  },
+  aiHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  aiTitle: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    letterSpacing: 0.4,
+  },
+  aiHint: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    lineHeight: 15,
+  },
+  aiDisclosure: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 9.5,
+    lineHeight: 13,
+    opacity: 0.8,
+  },
+  aiRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  aiInput: {
+    flex: 1,
+    height: 42,
+    paddingHorizontal: 11,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+  },
+  aiButton: {
+    height: 42,
+    paddingHorizontal: 16,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
+  },
+  aiButtonDisabled: { opacity: 0.4 },
+  aiButtonText: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+  },
+  aiSummary: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    lineHeight: 15,
+  },
+  genreWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  moodStep: { gap: 12 },
+  moodHint: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    lineHeight: 15,
+  },
+  directorStep: { gap: 14 },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    height: 46,
+    paddingHorizontal: 13,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  searchInput: {
+    flex: 1,
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    paddingVertical: 0,
+  },
+  selectedWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  selectedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(233,182,76,0.1)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.4)',
+  },
+  selectedName: {
+    color: colors.gold,
+    fontFamily: fonts.medium,
+    fontSize: 10.5,
+  },
+  suggestionBlock: { gap: 8 },
+  suggestionLabel: {
+    color: colors.textFaint,
+    fontFamily: fonts.semibold,
+    fontSize: 8.5,
+    letterSpacing: 1.5,
+  },
+  suggestionWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  suggestionChip: {
+    paddingHorizontal: 10,
+    height: 30,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  suggestionText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 10.5,
+  },
+  resultList: { gap: 8 },
+  peopleLoading: { paddingVertical: 20 },
+  resultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 9,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  resultRowActive: {
+    borderColor: 'rgba(233,182,76,0.55)',
+    backgroundColor: 'rgba(233,182,76,0.07)',
+  },
+  resultAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.panelRaised,
+  },
+  avatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resultText: { flex: 1, gap: 2 },
+  resultName: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+  },
+  resultMeta: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10,
+  },
+  emptyPeople: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+    paddingVertical: 8,
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    padding: 11,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(228,87,61,0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(228,87,61,0.3)',
+  },
+  errorText: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 11,
+    flex: 1,
+  },
+  selectionNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  selectionCount: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+  },
+  selectionHint: {
+    color: colors.gold,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+  },
+  footer: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 12,
+    backgroundColor: colors.ink,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  backButton: {
+    height: 50,
+    paddingHorizontal: 20,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  backText: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+  },
+  cta: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    height: 50,
+    borderRadius: radius.md,
+    backgroundColor: colors.gold,
+  },
+  ctaFull: { flex: 1 },
+  ctaDisabled: { opacity: 0.4 },
+  ctaPressed: { opacity: 0.86, transform: [{ scale: 0.995 }] },
+  ctaText: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+  },
+  pressed: { opacity: 0.7 },
+});

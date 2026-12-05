@@ -1,0 +1,574 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { PosterCard } from '@/components/ui/poster-card';
+import { RecommendationFeedbackSheet } from '@/components/ui/recommendation-feedback-sheet';
+import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { useAccountData } from '@/lib/account-data';
+import type { FeedbackAction } from '@/lib/recommendation-feedback';
+import {
+  getContextualRecommendations,
+  logContextualImpressions,
+  submitRecommendationFeedback,
+} from '@/lib/recommendations';
+import { VIBES } from '@/lib/vibes';
+import type {
+  ContextualRecommendation,
+  RecommendationCompany,
+  RecommendationContext,
+  RecommendationMovie,
+} from '@/types/movie';
+
+const DURATIONS: { key: string; label: string; maxRuntime: number | null }[] = [
+  { key: 'any', label: 'Any length', maxRuntime: null },
+  { key: 'short', label: 'Under 90 min', maxRuntime: 90 },
+  { key: 'standard', label: '90–120 min', maxRuntime: 120 },
+  { key: 'long', label: 'Over 2 hours', maxRuntime: 300 },
+];
+
+const COMPANIES: { key: RecommendationCompany | null; label: string }[] = [
+  { key: 'solo', label: 'Just me' },
+  { key: 'partner', label: 'Partner' },
+  { key: 'friends', label: 'Friends' },
+  { key: 'family', label: 'Family' },
+  { key: null, label: 'Anyone' },
+];
+
+export default function ForYouScreen() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { recommendations } = useAccountData();
+  const [moods, setMoods] = useState<string[]>([]);
+  const [duration, setDuration] = useState('any');
+  const [company, setCompany] = useState<RecommendationCompany | null>('solo');
+  const [exploration, setExploration] = useState(
+    recommendations?.taste?.discoveryLevel ?? 25
+  );
+  const [result, setResult] = useState<ContextualRecommendation | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [feedbackMovie, setFeedbackMovie] = useState<RecommendationMovie | null>(null);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const started = useRef(false);
+
+  const columns = width > 1000 ? 5 : width > 700 ? 4 : 3;
+  const gap = 12;
+  const available = Math.min(width, 1100) - 40 - gap * (columns - 1);
+  const cardWidth = Math.max(96, available / columns);
+  const selectedDuration = DURATIONS.find((item) => item.key === duration) ?? DURATIONS[0];
+
+  async function search(next?: Partial<RecommendationContext>) {
+    setLoading(true);
+    setError('');
+    const context: RecommendationContext = {
+      moods: next?.moods ?? moods,
+      maxRuntime: next?.maxRuntime ?? selectedDuration.maxRuntime,
+      company: next?.company ?? company,
+      exploration: next?.exploration ?? exploration,
+    };
+    try {
+      const data = await getContextualRecommendations(context);
+      setResult(data);
+      void logContextualImpressions(data).catch(() => undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not build your lineup.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void search();
+    // First lineup uses the defaults above; later changes are explicit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function sendFeedback(action: FeedbackAction) {
+    if (!feedbackMovie || feedbackBusy) return;
+    setFeedbackBusy(true);
+    try {
+      await submitRecommendationFeedback(feedbackMovie.id, action, {
+        surface: 'mood-match',
+        context: { moods, company, exploration, maxRuntime: selectedDuration.maxRuntime },
+      });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setResult((current) => current
+        ? { ...current, items: current.items.filter((movie) => movie.id !== feedbackMovie.id) }
+        : current);
+      setFeedbackMovie(null);
+    } catch {
+      // Keep the sheet open so the action can be retried.
+    } finally {
+      setFeedbackBusy(false);
+    }
+  }
+
+  function toggleMood(mood: string) {
+    void Haptics.selectionAsync();
+    setMoods((current) => current.includes(mood)
+      ? current.filter((item) => item !== mood)
+      : current.length < 3 ? [...current, mood] : current);
+  }
+
+  const dna = result?.tasteDna ?? recommendations?.tasteDna;
+
+  return (
+    <View style={styles.root}>
+      <FlatList
+        key={`for-you-${columns}`}
+        data={result?.items ?? []}
+        numColumns={columns}
+        keyExtractor={(item) => `movie:${item.id}`}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 48 },
+        ]}
+        columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <View style={styles.headerWrap}>
+            <View style={styles.topBar}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
+                style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+                <Ionicons name="arrow-back" size={19} color={colors.text} />
+              </Pressable>
+              <Text style={styles.topTitle}>Mood Match</Text>
+              <View style={styles.backPlaceholder} />
+            </View>
+
+            <View style={styles.heading}>
+              <Text style={styles.eyebrow}>YOUR NEXT 2 HOURS</Text>
+              <Text style={styles.title}>What are you{'\n'}in the mood for?</Text>
+              <Text style={styles.subtitle}>
+                Structured taste matching — no AI guesswork. Pick a feeling, your time and who’s watching.
+              </Text>
+            </View>
+
+            {dna ? (
+              <View style={styles.dnaCard}>
+                <View style={styles.dnaTop}>
+                  <Ionicons name="finger-print-outline" size={15} color={colors.gold} />
+                  <Text style={styles.dnaTitle}>YOUR TASTE DNA</Text>
+                  <Text style={styles.dnaConfidence}>
+                    {Math.round(dna.confidence * 100)}% learned
+                  </Text>
+                </View>
+                <Text style={styles.dnaSummary} numberOfLines={2}>
+                  {[
+                    ...dna.genres.slice(0, 3).map((bar) => bar.label),
+                    ...dna.emotions.slice(0, 2).map((bar) => bar.label),
+                  ].join(' · ') || 'Build your profile to sharpen the match.'}
+                </Text>
+              </View>
+            ) : null}
+
+            <Text style={styles.groupLabel}>HOW DO YOU WANT TO FEEL?</Text>
+            <View style={styles.chipWrap}>
+              {VIBES.map((mood) => {
+                const active = moods.includes(mood);
+                return (
+                  <Pressable
+                    key={mood}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => toggleMood(mood)}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      active && styles.chipActive,
+                      pressed && styles.pressed,
+                    ]}>
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{mood}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.groupLabel}>HOW MUCH TIME DO YOU HAVE?</Text>
+            <View style={styles.chipWrap}>
+              {DURATIONS.map((item) => {
+                const active = duration === item.key;
+                return (
+                  <Pressable
+                    key={item.key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setDuration(item.key);
+                    }}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      active && styles.chipActive,
+                      pressed && styles.pressed,
+                    ]}>
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.groupLabel}>WHO ARE YOU WATCHING WITH?</Text>
+            <View style={styles.chipWrap}>
+              {COMPANIES.map((item) => {
+                const active = company === item.key;
+                return (
+                  <Pressable
+                    key={item.key ?? 'any'}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setCompany(item.key);
+                    }}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      active && styles.chipActive,
+                      pressed && styles.pressed,
+                    ]}>
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.exploreHeader}>
+              <Text style={styles.groupLabel}>DISCOVERY LEVEL</Text>
+              <Text style={styles.exploreValue}>{exploration}% new</Text>
+            </View>
+            <View style={styles.exploreRow}>
+              {[0, 25, 50, 75, 100].map((value) => {
+                const active = exploration === value;
+                return (
+                  <Pressable
+                    key={value}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setExploration(value);
+                    }}
+                    style={({ pressed }) => [
+                      styles.exploreChip,
+                      active && styles.exploreChipActive,
+                      pressed && styles.pressed,
+                    ]}>
+                    <Text style={[styles.exploreChipText, active && styles.chipTextActive]}>
+                      {value === 0 ? 'Comfort' : value === 100 ? 'Surprise' : `${value}%`}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              disabled={loading}
+              onPress={() => void search()}
+              style={({ pressed }) => [
+                styles.searchButton,
+                loading && styles.searchButtonBusy,
+                pressed && styles.ctaPressed,
+              ]}>
+              {loading ? (
+                <ActivityIndicator color={colors.ink} />
+              ) : (
+                <>
+                  <Ionicons name="sparkles" size={17} color={colors.ink} />
+                  <Text style={styles.searchButtonText}>Show my matches</Text>
+                </>
+              )}
+            </Pressable>
+
+            {error ? (
+              <View style={styles.errorBox}>
+                <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            {result?.items.length ? (
+              <View style={styles.resultsHeader}>
+                <Text style={styles.resultsTitle}>
+                  {result.items.length} {result.items.length === 1 ? 'film' : 'films'} for this mood
+                </Text>
+                <Text style={styles.resultsHint}>Tap ··· to tune the engine</Text>
+              </View>
+            ) : null}
+          </View>
+        }
+        renderItem={({ item }) => (
+          <PosterCard
+            movie={item}
+            width={cardWidth}
+            reason={item.reason}
+            onFeedback={() => setFeedbackMovie(item)}
+            onPress={() => router.push(`/movie/${item.id}`)}
+          />
+        )}
+        ListEmptyComponent={
+          loading ? (
+            <View style={styles.stateBox}>
+              <ActivityIndicator color={colors.gold} />
+              <Text style={styles.stateText}>Building a lineup around this moment…</Text>
+            </View>
+          ) : (
+            <View style={styles.stateBox}>
+              <Ionicons name="film-outline" size={22} color={colors.gold} />
+              <Text style={styles.stateTitle}>No matches yet</Text>
+              <Text style={styles.stateText}>
+                Try a different mood, a longer runtime or more discovery.
+              </Text>
+            </View>
+          )
+        }
+        ListFooterComponent={
+          result?.items.length ? (
+            <Pressable
+              onPress={() => router.push('/onboarding?edit=1')}
+              style={({ pressed }) => [styles.tuneLink, pressed && styles.pressed]}>
+              <Ionicons name="options-outline" size={14} color={colors.gold} />
+              <Text style={styles.tuneText}>Tune your taste profile</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
+
+      <RecommendationFeedbackSheet
+        movie={feedbackMovie}
+        busy={feedbackBusy}
+        onClose={() => setFeedbackMovie(null)}
+        onSelect={(action) => void sendFeedback(action)}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.ink },
+  content: { paddingHorizontal: 20 },
+  headerWrap: { gap: 12, paddingBottom: 18 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  back: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  backPlaceholder: { width: 38 },
+  topTitle: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+    letterSpacing: 1.6,
+    textTransform: 'uppercase',
+  },
+  heading: { gap: 8, marginTop: spacing.sm },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 9,
+    letterSpacing: 2,
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 40,
+    lineHeight: 42,
+  },
+  subtitle: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    lineHeight: 19,
+    maxWidth: 420,
+  },
+  dnaCard: {
+    padding: 13,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    gap: 5,
+  },
+  dnaTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dnaTitle: {
+    flex: 1,
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 8.5,
+    letterSpacing: 1.4,
+  },
+  dnaConfidence: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 9.5,
+  },
+  dnaSummary: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  groupLabel: {
+    color: colors.textFaint,
+    fontFamily: fonts.semibold,
+    fontSize: 9,
+    letterSpacing: 1.4,
+    marginTop: 4,
+  },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  chip: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  chipActive: {
+    backgroundColor: colors.gold,
+    borderColor: colors.gold,
+  },
+  chipText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
+  chipTextActive: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+  },
+  exploreHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  exploreValue: {
+    color: colors.gold,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+  },
+  exploreRow: { flexDirection: 'row', gap: 7 },
+  exploreChip: {
+    flex: 1,
+    height: 34,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  exploreChipActive: {
+    backgroundColor: colors.gold,
+    borderColor: colors.gold,
+  },
+  exploreChipText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+  },
+  searchButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    height: 50,
+    borderRadius: radius.md,
+    backgroundColor: colors.gold,
+    marginTop: 4,
+  },
+  searchButtonBusy: { opacity: 0.75 },
+  searchButtonText: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    padding: 10,
+    borderRadius: radius.sm,
+    backgroundColor: 'rgba(255,114,104,0.08)',
+  },
+  errorText: {
+    flex: 1,
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 11,
+  },
+  resultsHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  resultsTitle: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+  },
+  resultsHint: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10,
+  },
+  stateBox: {
+    paddingVertical: 54,
+    alignItems: 'center',
+    gap: 8,
+  },
+  stateTitle: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+  },
+  stateText: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+  tuneLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 18,
+  },
+  tuneText: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+  },
+  ctaPressed: { opacity: 0.86, transform: [{ scale: 0.995 }] },
+  pressed: { opacity: 0.75 },
+});

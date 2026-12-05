@@ -1,0 +1,18 @@
+import type { LibraryEntry, MovieSummary } from '@/types/movie';
+
+export function entryToMovie(entry: LibraryEntry): MovieSummary {
+  return {
+    id: entry.movieId,
+    mediaType: 'movie',
+    title: entry.title,
+    overview: '',
+    posterPath: entry.posterPath,
+    backdropPath: null,
+    releaseDate: entry.releaseDate,
+    voteAverage: 0,
+    voteCount: 0,
+    genreIds: [],
+    originalLanguage: 'en',
+    popularity: 0,
+  };
+}
