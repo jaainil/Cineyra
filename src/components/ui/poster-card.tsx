@@ -44,7 +44,9 @@ export function PosterCard({
   const backdrop = movie.backdropPath ? backdropUrl(movie.backdropPath, 'w1280') : null;
   const release = getReleaseStatus(movie.releaseDate);
   const tone = countdownTone(release);
-  const showStatus = release.kind === 'upcoming' || release.kind === 'new';
+  const statusLabel = badgeLabel || (
+    release.kind === 'new' ? 'NEW' : release.kind === 'upcoming' ? `IN ${release.days}D` : ''
+  );
 
   function open() {
     void Haptics.selectionAsync();
@@ -55,7 +57,7 @@ export function PosterCard({
     onPress?.();
   }
 
-  return (
+  const card = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${movie.title}, ${releaseYear(movie.releaseDate)}${reason ? `. ${reason}` : ''}${subtitle ? `. ${subtitle}` : ''}`}
@@ -88,37 +90,14 @@ export function PosterCard({
           </View>
         ) : null}
 
-        {onFeedback ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Tune recommendations for ${movie.title}`}
-            hitSlop={8}
-            onPress={(event) => {
-              event.stopPropagation();
-              void Haptics.selectionAsync();
-              onFeedback();
-            }}
-            style={styles.feedbackButton}>
-            <Ionicons name="ellipsis-horizontal" size={13} color={colors.text} />
-          </Pressable>
-        ) : badgeLabel ? (
+        {!onFeedback && statusLabel ? (
           <LinearGradient
             colors={COUNTDOWN_GRADIENTS[tone]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.statusBadge}>
             <Text style={[styles.statusText, tone === 'brand' && styles.statusTextOnGold]}>
-              {badgeLabel}
-            </Text>
-          </LinearGradient>
-        ) : showStatus ? (
-          <LinearGradient
-            colors={COUNTDOWN_GRADIENTS[tone]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.statusBadge}>
-            <Text style={[styles.statusText, tone === 'brand' && styles.statusTextOnGold]}>
-              {release.kind === 'new' ? 'NEW' : `IN ${release.days}D`}
+              {statusLabel}
             </Text>
           </LinearGradient>
         ) : null}
@@ -162,6 +141,26 @@ export function PosterCard({
         </View>
       ) : null}
     </Pressable>
+  );
+
+  if (!onFeedback) return card;
+
+  return (
+    <View style={{ width }}>
+      {card}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Tune recommendations for ${movie.title}`}
+        onPress={() => {
+          void Haptics.selectionAsync();
+          onFeedback();
+        }}
+        style={styles.feedbackButton}>
+        <View style={styles.feedbackIcon}>
+          <Ionicons name="ellipsis-horizontal" size={13} color={colors.text} />
+        </View>
+      </Pressable>
+    </View>
   );
 }
 
@@ -286,8 +285,14 @@ const styles = StyleSheet.create({
   },
   feedbackButton: {
     position: 'absolute',
-    top: 8,
-    right: 8,
+    top: 0,
+    right: 0,
+    width: 48,
+    height: 48,
+    alignItems: 'flex-end',
+    padding: 8,
+  },
+  feedbackIcon: {
     width: 24,
     height: 24,
     borderRadius: 12,

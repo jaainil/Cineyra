@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Avatar, SignedOutAvatar } from '@/components/ui/avatar';
+import { Avatar } from '@/components/ui/avatar';
 import { RecommendationFeedbackSheet } from '@/components/ui/recommendation-feedback-sheet';
 import { ReviewCard } from '@/components/ui/review-card';
 import { MovieRail } from '@/components/ui/movie-rail';
@@ -62,8 +62,8 @@ const INTEREST_WINDOWS: { key: InterestWindow; label: string }[] = [
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const { user } = useAuth();
-  const { getEntry, toggleWatchlist, refresh: refreshLibrary } = useLibrary();
+  const { user, isLoading: authLoading } = useAuth();
+  const { entries, getEntry, toggleWatchlist, refresh: refreshLibrary } = useLibrary();
 
   const feed = useApi<HomeFeed>('/api/movies/home');
   const reviews = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=4');
@@ -88,11 +88,23 @@ export default function HomeScreen() {
   const [feedbackBusy, setFeedbackBusy] = useState(false);
 
   const data = feed.data ?? offlineHome;
-  const personalized = recommendations?.personalized ? recommendations : null;
-  const hero = personalized?.hero ?? data.trending[0];
-  const entry = hero ? getEntry(hero.id) : undefined;
+  const personalized = user && recommendations?.personalized ? recommendations : null;
+  const [firstRecommendation, ...moreRecommendations] = personalized?.rails ?? [];
+  const trendingLead = data.trending[0];
+  const hero = personalized?.hero ?? trendingLead ?? data.popular[0] ?? offlineHome.trending[0];
+  const heroIsTrendingLead = !personalized?.hero && !!trendingLead;
+  const entry = user && hero ? getEntry(hero.id) : undefined;
   const inWatchlist = entry?.status === 'watchlist';
   const isWatched = entry?.status === 'watched';
+  const taste = profile?.taste ?? recommendations?.taste;
+  const showTasteSetup = !personalized && !!(profile || recommendations) && !taste?.onboardingCompleted;
+  const watchlist = useMemo(
+    () => Object.values(entries)
+      .filter((item) => item.status === 'watchlist')
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+    [entries]
+  );
+  const latestSaved = user ? watchlist[0] : undefined;
 
   const talkMovies =
     interest.data?.movies ??
@@ -149,7 +161,7 @@ export default function HomeScreen() {
   }, [recommendationRequestId, recommendations]);
 
   // After the country is changed in onboarding, regional shelves must reload.
-  const tasteCountry = profile?.taste?.country ?? recommendations?.taste?.country;
+  const tasteCountry = taste?.country;
   const lastCountry = useRef<string | null>(null);
   const refreshFeed = feed.refresh;
   const refreshInterest = interest.refresh;
@@ -200,8 +212,12 @@ export default function HomeScreen() {
 
   async function onWatchlist() {
     if (!hero || actionBusy) return;
+    if (!user) {
+      router.push('/sign-in');
+      return;
+    }
     if (isWatched) {
-      router.push(`/movie/${hero.id}`);
+      openHero();
       return;
     }
     setActionBusy(true);
@@ -209,6 +225,16 @@ export default function HomeScreen() {
     if (!result.ok && result.needsAuth) router.push('/sign-in');
     else if (result.ok) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setActionBusy(false);
+  }
+
+  function openHero() {
+    if (!hero) return;
+    const urls = [
+      posterUrl(hero.posterPath, 'w500'),
+      backdropUrl(hero.backdropPath, 'w1280'),
+    ].filter((url): url is string => !!url);
+    if (urls.length) void Image.prefetch(urls, 'memory-disk');
+    router.push(`/movie/${hero.id}`);
   }
 
   if (!hero) {
@@ -225,6 +251,47 @@ export default function HomeScreen() {
     .join(' · ');
   const heroRelease = getReleaseStatus(hero.releaseDate);
   const heroTone = countdownTone(heroRelease);
+  const saved = inWatchlist || isWatched;
+  const watchlistLabel = isWatched ? 'Watched' : inWatchlist ? 'In watchlist' : 'Save';
+
+  const detailsButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="View details"
+      onPress={openHero}
+      style={({ pressed }) => [
+        styles.heroButton,
+        user ? styles.heroButtonSecondary : styles.heroButtonPrimary,
+        pressed && styles.pressed,
+      ]}>
+      <Text style={user ? styles.heroButtonText : styles.heroButtonTextOnGold}>View details</Text>
+      <Ionicons name="arrow-forward" size={17} color={user ? colors.text : colors.ink} />
+    </Pressable>
+  );
+  const watchlistButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        isWatched ? 'Watched, view details' : inWatchlist ? 'Remove from watchlist' : 'Save to watchlist'
+      }
+      accessibilityHint={user ? undefined : 'Opens sign-up to start a watchlist'}
+      onPress={() => void onWatchlist()}
+      disabled={actionBusy}
+      style={({ pressed }) => [
+        styles.heroButton,
+        user && !saved ? styles.heroButtonPrimary : styles.heroButtonSecondary,
+        (pressed || actionBusy) && styles.pressed,
+      ]}>
+      <Ionicons
+        name={saved ? 'checkmark' : 'bookmark-outline'}
+        size={17}
+        color={user && !saved ? colors.ink : colors.gold}
+      />
+      <Text style={user && !saved ? styles.heroButtonTextOnGold : styles.heroButtonText}>
+        {watchlistLabel}
+      </Text>
+    </Pressable>
+  );
 
   return (
     <View style={styles.root}>
@@ -240,7 +307,7 @@ export default function HomeScreen() {
             progressBackgroundColor={colors.panel}
           />
         }>
-        <View style={[styles.hero, { height: Math.min(580, height * 0.7) }]}>
+        <View style={[styles.hero, { minHeight: Math.min(480, height * (user ? 0.46 : 0.52)) }]}>
           {backdrop ? (
             <Image
               source={{ uri: backdrop }}
@@ -252,8 +319,8 @@ export default function HomeScreen() {
             />
           ) : null}
           <LinearGradient
-            colors={['rgba(8,8,11,0.35)', 'rgba(8,8,11,0.2)', colors.ink]}
-            locations={[0, 0.45, 1]}
+            colors={['transparent', 'rgba(8,8,11,0.18)', 'rgba(8,8,11,0.94)', colors.ink]}
+            locations={[0, 0.28, 0.74, 1]}
             style={StyleSheet.absoluteFill}
           />
           <LinearGradient
@@ -271,33 +338,38 @@ export default function HomeScreen() {
 
             <View style={styles.headerActions}>
               <Pressable
+                accessibilityRole="button"
                 accessibilityLabel="Release calendar"
                 onPress={() => router.push('/calendar')}
                 style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}>
                 <Ionicons name="calendar-outline" size={18} color={colors.text} />
               </Pressable>
-              <Pressable
-                onPress={() => router.push(user ? '/profile' : '/sign-in')}
-                style={({ pressed }) => [styles.account, pressed && styles.pressed]}>
-                {user ? (
-                  <Avatar
-                    name={user.name || user.email}
-                    seed={user.id}
-                    size={32}
-                    uri={null}
-                  />
-                ) : (
-                  <SignedOutAvatar size={30} />
-                )}
-              </Pressable>
+              {user ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Your profile"
+                  onPress={() => router.navigate('/profile')}
+                  style={({ pressed }) => [styles.account, pressed && styles.pressed]}>
+                  <Avatar name={user.name || user.email} seed={user.id} size={34} />
+                </Pressable>
+              ) : !authLoading ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push('/sign-in?mode=signin')}
+                  style={({ pressed }) => [styles.account, pressed && styles.pressed]}>
+                  <Text style={styles.signInText}>Sign in</Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
 
           <View style={styles.heroContent}>
+            <Text accessibilityRole="header" style={styles.heroTitle} numberOfLines={3}>
+              {hero.title}
+            </Text>
             <View style={styles.liveRow}>
-              <View style={styles.liveDot} />
-              <Text style={styles.eyebrow}>
-                {personalized ? 'PICKED FOR YOU' : 'TRENDING NOW · #1'}
+              <Text style={styles.heroLabel}>
+                {personalized?.hero ? 'Picked for you' : heroIsTrendingLead ? '#1 trending' : 'Featured film'}
               </Text>
               {heroRelease.kind === 'upcoming' || heroRelease.kind === 'new' ? (
                 <LinearGradient
@@ -315,9 +387,6 @@ export default function HomeScreen() {
                 </LinearGradient>
               ) : null}
             </View>
-            <Text style={styles.heroTitle} numberOfLines={3}>
-              {hero.title}
-            </Text>
             <View style={styles.metaRow}>
               <Text style={styles.metaText}>{releaseYear(hero.releaseDate)}</Text>
               <View style={styles.dotSeparator} />
@@ -334,117 +403,90 @@ export default function HomeScreen() {
                 </>
               ) : null}
             </View>
-            <Text style={styles.overview} numberOfLines={3}>
-              {hero.overview || 'A film worth staying for the credits.'}
-            </Text>
-            {personalized?.heroReason ? (
+            {hero.overview ? (
+              <Text style={styles.overview} numberOfLines={2}>{hero.overview}</Text>
+            ) : null}
+            {personalized?.hero?.reason ? (
               <View style={styles.heroReason}>
                 <Ionicons name="sparkles" size={11} color={colors.gold} />
                 <Text style={styles.heroReasonText} numberOfLines={1}>
-                  {personalized.heroReason}
+                  {personalized.hero.reason}
                 </Text>
               </View>
             ) : null}
 
             <View style={styles.actions}>
-              <Pressable
-                onPress={() => void onWatchlist()}
-                disabled={actionBusy}
-                style={({ pressed }) => [
-                  styles.primaryButton,
-                  (inWatchlist || isWatched) && styles.primaryButtonSaved,
-                  pressed && styles.ctaPressed,
-                ]}>
-                <Ionicons
-                  name={inWatchlist || isWatched ? 'checkmark' : 'add'}
-                  size={17}
-                  color={inWatchlist || isWatched ? colors.gold : colors.ink}
-                />
-                <Text
-                  style={[styles.primaryText, (inWatchlist || isWatched) && styles.primaryTextSaved]}>
-                  {isWatched ? 'Watched' : inWatchlist ? 'In watchlist' : 'Watchlist'}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  const urls = [
-                    posterUrl(hero.posterPath, 'w500'),
-                    hero.backdropPath ? backdropUrl(hero.backdropPath, 'w1280') : null,
-                  ].filter((url): url is string => !!url);
-                  if (urls.length) void Image.prefetch(urls, 'memory-disk');
-                  router.push(`/movie/${hero.id}`);
-                }}
-                style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}>
-                <Ionicons name="information-circle-outline" size={18} color={colors.text} />
-                <Text style={styles.ghostText}>More info</Text>
-              </Pressable>
+              {user ? watchlistButton : detailsButton}
+              {user ? detailsButton : !authLoading ? watchlistButton : null}
             </View>
           </View>
         </View>
 
         <View style={styles.sections}>
-          {personalized ? (
-            <View style={styles.forYouSection}>
+          {user ? (
+            <View style={styles.shortcuts}>
+              {latestSaved ? (
+                <HomeShortcut
+                  icon="bookmark-outline"
+                  artwork={posterUrl(latestSaved.posterPath, 'w185')}
+                  title="Your watchlist"
+                  detail={`${watchlist.length} saved · ${latestSaved.title}`}
+                  onPress={() => router.navigate('/library?segment=watchlist')}
+                />
+              ) : null}
+              {showTasteSetup ? (
+                <HomeShortcut
+                  icon="sparkles-outline"
+                  title="Set up your taste profile"
+                  detail="Choose what you love to get better picks."
+                  onPress={() => router.push('/onboarding')}
+                />
+              ) : (
+                <HomeShortcut
+                  icon="color-wand-outline"
+                  title="Find a film for your mood"
+                  detail="Pick a mood, how much time you have, and who’s watching."
+                  onPress={() => router.push('/for-you')}
+                />
+              )}
+            </View>
+          ) : null}
+
+          {firstRecommendation ? (
+            <MovieRail
+              key={firstRecommendation.key}
+              title={firstRecommendation.title}
+              movies={firstRecommendation.movies}
+              showReasons
+              onFeedback={setFeedbackMovie}
+            />
+          ) : null}
+
+          <MovieRail
+            title="Trending now"
+            movies={heroIsTrendingLead ? data.trending.slice(1) : data.trending}
+            ranked
+            rankOffset={heroIsTrendingLead ? 1 : 0}
+            cardWidth={138}
+            actionLabel="Discover more"
+            onAction={() => router.navigate('/discover')}
+          />
+
+          {!user && !authLoading ? (
+            <View style={styles.guestInvite}>
+              <Text accessibilityRole="header" style={styles.guestTitle}>Keep a watchlist</Text>
+              <Text style={styles.guestBody}>
+                Save films and series for later, and get picks based on what you like.
+              </Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Find a movie for your mood"
-                onPress={() => router.push('/for-you')}
-                style={({ pressed }) => [styles.moodCard, pressed && styles.pressed]}>
-                <View style={styles.moodIcon}>
-                  <Ionicons name="color-wand" size={18} color={colors.gold} />
-                </View>
-                <View style={styles.moodText}>
-                  <Text style={styles.moodEyebrow}>MOOD MATCH</Text>
-                  <Text style={styles.moodTitle}>What are you in the mood for?</Text>
-                  <Text style={styles.moodBody}>
-                    Pick a feeling, your time and who you’re watching with.
-                  </Text>
-                </View>
-                <Ionicons name="arrow-forward" size={17} color={colors.gold} />
-              </Pressable>
-
-              {personalized.tasteDna?.genres.length ? (
-                <View style={styles.dnaRow}>
-                  <Text style={styles.dnaLabel}>YOUR TASTE DNA</Text>
-                  <Text style={styles.dnaValue} numberOfLines={1}>
-                    {personalized.tasteDna.genres.slice(0, 3).map((bar) => bar.label).join(' · ')}
-                  </Text>
-                </View>
-              ) : null}
-
-              {personalized.rails.map((rail) => (
-                <MovieRail
-                  key={rail.key}
-                  title={rail.title}
-                  eyebrow={rail.eyebrow}
-                  movies={rail.movies}
-                  cardWidth={136}
-                  showReasons
-                  onFeedback={setFeedbackMovie}
-                />
-              ))}
-              <Pressable
-                onPress={() => router.push('/onboarding?edit=1')}
-                style={({ pressed }) => [styles.tasteLink, pressed && styles.pressed]}>
-                <Ionicons name="options-outline" size={14} color={colors.gold} />
-                <Text style={styles.tasteLinkText}>Tune your taste profile</Text>
+                accessibilityLabel="Create an account"
+                onPress={() => router.push('/sign-in')}
+                style={({ pressed }) => [styles.guestAction, pressed && styles.pressed]}>
+                <Text style={styles.guestActionText}>Create an account</Text>
+                <Ionicons name="arrow-forward" size={15} color={colors.gold} />
               </Pressable>
             </View>
-          ) : user && recommendations ? (
-            <Pressable
-              onPress={() => router.push('/onboarding')}
-              style={({ pressed }) => [styles.tastePrompt, pressed && styles.pressed]}>
-              <View style={styles.tastePromptIcon}>
-                <Ionicons name="sparkles" size={17} color={colors.gold} />
-              </View>
-              <View style={styles.tastePromptText}>
-                <Text style={styles.tastePromptTitle}>Make this home yours</Text>
-                <Text style={styles.tastePromptBody}>
-                  Set your country, industries and directors.
-                </Text>
-              </View>
-              <Ionicons name="arrow-forward" size={16} color={colors.gold} />
-            </Pressable>
           ) : null}
 
           <MovieRail
@@ -473,52 +515,6 @@ export default function HomeScreen() {
             cardWidth={136}
             loading={feed.isLoading}
           />
-
-          <MovieRail
-            title="Trending this week"
-            eyebrow="What the world is watching"
-            movies={data.trending}
-            ranked
-            cardWidth={138}
-          />
-
-          <View style={styles.talkSection}>
-            <SectionHeader
-              title="Talk of the town"
-              eyebrow="Most interested · community + TMDB"
-            />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}>
-              {INTEREST_WINDOWS.map((item) => (
-                <Chip
-                  key={item.key}
-                  label={item.label}
-                  active={interestWindow === item.key}
-                  onPress={() => {
-                    if (item.key === interestWindow) return;
-                    void Haptics.selectionAsync();
-                    setInterestWindow(item.key);
-                  }}
-                />
-              ))}
-            </ScrollView>
-            <Text style={styles.interestNote}>
-              {talkLoading
-                ? `Loading ${selectedWindow.label.toLowerCase()}…`
-                : `Ranked by community saves and TMDB buzz · ${selectedWindow.label}`}
-            </Text>
-            <MovieRail
-              hideHeader
-              title=""
-              movies={talkMovies}
-              communityCounts={Object.fromEntries(talkMovies.map((movie) => [movie.id, movie.communityCount]))}
-              ranked
-              cardWidth={132}
-              loading={talkLoading}
-            />
-          </View>
 
           {selectedProvider ? (
             <View style={styles.streamingSection}>
@@ -570,18 +566,31 @@ export default function HomeScreen() {
             </View>
           ) : null}
 
-          <MovieRail
-            title="Popular right now"
-            eyebrow="The crowd favourites"
-            movies={data.popular}
-          />
+          {personalized ? (
+            <View style={styles.moreRecommendations}>
+              {moreRecommendations.map((rail) => (
+                <MovieRail
+                  key={rail.key}
+                  title={rail.title}
+                  movies={rail.movies}
+                  showReasons
+                  onFeedback={setFeedbackMovie}
+                />
+              ))}
+              <HomeShortcut
+                icon="options-outline"
+                title="Tune your taste profile"
+                detail={personalized.tasteDna?.genres.slice(0, 3).map((bar) => bar.label).join(' · ')}
+                onPress={() => router.push('/onboarding?edit=1')}
+              />
+            </View>
+          ) : null}
 
           <View style={styles.community}>
             <SectionHeader
               title="From the community"
-              eyebrow="Community reviews"
               actionLabel={reviews.data?.reviews.length ? 'See the reel' : undefined}
-              onAction={() => router.push('/feed')}
+              onAction={() => router.navigate('/feed')}
             />
             {reviews.data?.reviews.length ? (
               <View style={styles.reviewList}>
@@ -590,22 +599,50 @@ export default function HomeScreen() {
                 ))}
               </View>
             ) : (
-              <Pressable
-                onPress={() => router.push(user ? '/feed' : '/sign-in')}
-                style={({ pressed }) => [styles.communityEmpty, pressed && styles.pressed]}>
-                <View style={styles.communityIcon}>
-                  <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.gold} />
-                </View>
-                <View style={styles.communityText}>
-                  <Text style={styles.communityTitle}>The reel is quiet</Text>
-                  <Text style={styles.communityBody}>
-                    Be the first to put a film into words.
-                  </Text>
-                </View>
-                <Ionicons name="arrow-forward" size={16} color={colors.gold} />
-              </Pressable>
+              <HomeShortcut
+                icon="chatbubble-ellipses-outline"
+                title="Explore the Reel"
+                onPress={() => router.navigate('/feed')}
+              />
             )}
           </View>
+
+          <View style={styles.talkSection}>
+            <SectionHeader title="Talk of the town" />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}>
+              {INTEREST_WINDOWS.map((item) => (
+                <Chip
+                  key={item.key}
+                  label={item.label}
+                  active={interestWindow === item.key}
+                  onPress={() => {
+                    if (item.key === interestWindow) return;
+                    void Haptics.selectionAsync();
+                    setInterestWindow(item.key);
+                  }}
+                />
+              ))}
+            </ScrollView>
+            <Text style={styles.interestNote}>
+              {talkLoading
+                ? `Loading ${selectedWindow.label.toLowerCase()}…`
+                : `Ranked by community saves and TMDB buzz · ${selectedWindow.label}`}
+            </Text>
+            <MovieRail
+              hideHeader
+              title=""
+              movies={talkMovies}
+              communityCounts={Object.fromEntries(talkMovies.map((movie) => [movie.id, movie.communityCount]))}
+              ranked
+              cardWidth={132}
+              loading={talkLoading}
+            />
+          </View>
+
+          <MovieRail title="Popular right now" movies={data.popular} />
 
           <MovieRail
             title="Top rated of all time"
@@ -640,11 +677,45 @@ export default function HomeScreen() {
   );
 }
 
+function HomeShortcut({
+  icon,
+  artwork,
+  title,
+  detail,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  artwork?: string | null;
+  title: string;
+  detail?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={detail ? `${title}. ${detail}` : title}
+      onPress={onPress}
+      style={({ pressed }) => [styles.shortcut, pressed && styles.pressed]}>
+      <View style={styles.shortcutIcon}>
+        <Ionicons name={icon} size={19} color={colors.gold} />
+        {artwork ? <Image source={artwork} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      </View>
+      <View style={styles.shortcutText}>
+        <Text style={styles.shortcutTitle}>{title}</Text>
+        {detail ? (
+          <Text style={styles.shortcutDetail} numberOfLines={2}>{detail}</Text>
+        ) : null}
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={colors.gold} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingBottom: 132 },
   hero: {
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     backgroundColor: colors.panel,
   },
   topFade: {
@@ -655,10 +726,6 @@ const styles = StyleSheet.create({
     height: 150,
   },
   header: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -685,9 +752,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(8,8,11,0.45)',
@@ -695,12 +762,19 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.18)',
   },
   account: {
-    padding: 2,
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
   },
+  signInText: { color: colors.text, fontFamily: fonts.bold, fontSize: 13 },
   heroContent: {
     paddingHorizontal: 20,
-    paddingBottom: 22,
-    gap: 9,
+    paddingTop: spacing.xxxl,
+    paddingBottom: spacing.xl,
+    maxWidth: 560,
+    gap: spacing.sm,
   },
   liveRow: {
     flexDirection: 'row',
@@ -724,23 +798,16 @@ const styles = StyleSheet.create({
   heroStatusTextOnGold: {
     color: colors.ink,
   },
-  liveDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.crimson,
-  },
-  eyebrow: {
+  heroLabel: {
     color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 2,
+    fontFamily: fonts.bold,
+    fontSize: 11,
   },
   heroTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 46,
-    lineHeight: 46,
+    fontSize: 44,
+    lineHeight: 44,
     letterSpacing: -0.6,
   },
   metaRow: {
@@ -789,156 +856,108 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 6,
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
   },
-  primaryButton: {
-    flex: 1,
+  heroButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    height: 48,
+    gap: spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
     borderRadius: radius.md,
+  },
+  heroButtonPrimary: {
     backgroundColor: colors.gold,
   },
-  primaryButtonSaved: {
-    backgroundColor: 'rgba(233,182,76,0.12)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.5)',
-  },
-  primaryText: {
+  heroButtonTextOnGold: {
     color: colors.ink,
     fontFamily: fonts.bold,
     fontSize: 13,
   },
-  primaryTextSaved: {
-    color: colors.gold,
-  },
-  ghostButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 48,
-    paddingHorizontal: 18,
-    borderRadius: radius.md,
+  heroButtonSecondary: {
     backgroundColor: 'rgba(255,255,255,0.08)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
   },
-  ghostText: {
+  heroButtonText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
-  ctaPressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
   pressed: { opacity: 0.7 },
   sections: {
     gap: spacing.xxl,
     paddingTop: spacing.sm,
   },
-  forYouSection: {
+  moreRecommendations: {
     gap: spacing.xxl,
   },
-  moodCard: {
+  shortcuts: {
+    gap: spacing.sm,
+  },
+  shortcut: {
     marginHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 15,
-    borderRadius: radius.lg,
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
     backgroundColor: colors.panel,
-    borderWidth: 1,
-    borderColor: 'rgba(233,182,76,0.28)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
   },
-  moodIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  shortcutIcon: {
+    width: 36,
+    height: 46,
+    borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.1)',
+    overflow: 'hidden',
   },
-  moodText: { flex: 1, gap: 2 },
-  moodEyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.5,
-  },
-  moodTitle: {
+  shortcutText: { flex: 1, gap: spacing.xs },
+  shortcutTitle: {
     color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13.5,
+    fontFamily: fonts.bold,
+    fontSize: 14,
   },
-  moodBody: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 10.5,
-    lineHeight: 14,
-  },
-  dnaRow: {
-    marginHorizontal: 20,
-    marginTop: -8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  dnaLabel: {
-    color: colors.textFaint,
-    fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.2,
-  },
-  dnaValue: {
-    flex: 1,
+  shortcutDetail: {
     color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontFamily: fonts.body,
+    fontSize: 12,
   },
-  tasteLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 20,
-    marginTop: -8,
-  },
-  tasteLinkText: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10.5,
-  },
-  tastePrompt: {
+  guestInvite: {
     marginHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: radius.lg,
+    padding: spacing.lg,
+    paddingBottom: spacing.sm,
+    gap: spacing.xs,
+    borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
   },
-  tastePromptIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(233,182,76,0.09)',
-  },
-  tastePromptText: { flex: 1, gap: 2 },
-  tastePromptTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
+  guestTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 26 },
+  guestBody: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
     fontSize: 13,
   },
-  tastePromptBody: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11,
+  guestAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 48,
+    alignSelf: 'flex-start',
+  },
+  guestActionText: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 13,
   },
   talkSection: {
     gap: 10,
@@ -1000,36 +1019,6 @@ const styles = StyleSheet.create({
   reviewList: {
     paddingHorizontal: 20,
     gap: 12,
-  },
-  communityEmpty: {
-    marginHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: radius.lg,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  communityIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(233,182,76,0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  communityText: { flex: 1, gap: 2 },
-  communityTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13,
-  },
-  communityBody: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11.5,
   },
   footer: {
     flexDirection: 'row',

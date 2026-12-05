@@ -12,6 +12,7 @@ type MovieRailProps = {
   eyebrow?: string;
   movies: MovieSummary[];
   ranked?: boolean;
+  rankOffset?: number;
   actionLabel?: string;
   onAction?: () => void;
   cardWidth?: number;
@@ -30,6 +31,7 @@ export function MovieRail({
   eyebrow,
   movies,
   ranked,
+  rankOffset = 0,
   actionLabel,
   onAction,
   cardWidth = 136,
@@ -82,7 +84,7 @@ export function MovieRail({
           <PosterCard
             movie={item}
             width={cardWidth}
-            rank={ranked ? index + 1 : undefined}
+            rank={ranked ? rankOffset + index + 1 : undefined}
             entry={getEntryFor(mediaType, item.id)}
             communityCount={communityCounts?.[item.id]}
             badgeLabel={badgeLabels?.[item.id]}
