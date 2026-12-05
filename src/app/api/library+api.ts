@@ -105,6 +105,7 @@ export async function POST(request: Request) {
       releaseDate: readReleaseDate(body.releaseDate),
       status: body.status,
       preserveWatched: body.preserveWatched === true,
+      tvManuallyWatched: typeof body.tvManuallyWatched === 'boolean' ? body.tvManuallyWatched : undefined,
       rating,
       favorite: typeof body.favorite === 'boolean' ? body.favorite : undefined,
       runtime,

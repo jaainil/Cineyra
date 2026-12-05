@@ -1,36 +1,15 @@
-import { getUserId, unauthorized } from '@/server/auth';
-import { openRouterJson } from '@/server/openrouter';
-import { enforceAiQuota, enforceRateLimit } from '@/server/rate-limit';
+import { aiError, aiRoute, readAiMedia } from '@/server/ai-request';
+import { openRouterConfigured, openRouterJson } from '@/server/openrouter';
 import { parseTicket, ticketFields } from '@/lib/ticket';
 
-type Transcript = { text?: string };
-
-export async function POST(request: Request) {
-  const userId = await getUserId(request);
-  if (!userId) return unauthorized();
-
-  const limited = await enforceRateLimit(request, {
-    name: 'ai-ticket',
-    limit: 20,
-    windowSeconds: 60 * 60,
-    userId,
-  });
-  if (limited) return limited;
-  const quota = await enforceAiQuota(userId, 'ticket', 10);
+export const POST = aiRoute('ticket', { hourly: 20, daily: 10, media: true }, async ({ body, signal, charge }) => {
+  const image = readAiMedia(body.image, 'image');
+  if (!image) return aiError(400, 'invalid_input', 'Choose a supported ticket image under 8 MB.');
+  if (!openRouterConfigured()) return aiError(503, 'ai_unavailable', 'Ticket scanning is temporarily unavailable.');
+  const quota = await charge();
   if (quota) return quota;
 
-  const declared = Number(request.headers.get('content-length') ?? 0);
-  if (Number.isFinite(declared) && declared > 13_000_000) {
-    return Response.json({ error: 'Choose a ticket image under 8 MB.' }, { status: 413 });
-  }
-
-  const body = await request.json().catch(() => null);
-  const image = body && typeof body.image === 'string' ? body.image : '';
-  if (!image.startsWith('data:image/') || image.length > 12_000_000) {
-    return Response.json({ error: 'Choose a ticket image under 8 MB.' }, { status: 400 });
-  }
-
-  const result = await openRouterJson<Transcript>(
+  const result = await openRouterJson<{ text?: unknown }>(
     [
       {
         role: 'system',
@@ -50,23 +29,20 @@ export async function POST(request: Request) {
         ],
       },
     ],
-    { temperature: 0, maxTokens: 1200, retries: 2 }
+    { temperature: 0, maxTokens: 1200, signal, retryTransient: true }
   );
 
-  const text = result?.data.text?.trim() ?? '';
+  if (typeof result?.data.text !== 'string') {
+    return aiError(503, 'ai_unavailable', 'Ticket scanning is temporarily unavailable. You can enter details manually.');
+  }
+  const text = result.data.text.trim().slice(0, 12_000);
   if (text.length < 10) {
-    return Response.json(
-      { error: 'Could not read this ticket right now. Try a clearer screenshot or enter it manually.' },
-      { status: 502 }
-    );
+    return aiError(422, 'no_match', 'Could not read the image. Try a clearer screenshot or enter it manually.');
   }
 
   const parsed = parseTicket(text);
   if (!parsed.title && !parsed.cinema && !parsed.date && !parsed.time) {
-    return Response.json(
-      { error: 'No ticket details were found in that image.' },
-      { status: 422 }
-    );
+    return aiError(422, 'no_match', 'No ticket details were found in that image.');
   }
 
   const ticket = Object.fromEntries(
@@ -74,4 +50,4 @@ export async function POST(request: Request) {
   ) as Record<(typeof ticketFields)[number][0], string>;
 
   return Response.json({ ticket: { ...ticket, title: parsed.title }, source: 'ai' });
-}
+});

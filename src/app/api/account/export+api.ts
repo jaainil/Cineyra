@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const data = await exportAccount(userId);
   return Response.json(data, {
     headers: {
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'private, no-store',
       'Content-Disposition': 'attachment; filename="cineyra-export.json"',
     },
   });

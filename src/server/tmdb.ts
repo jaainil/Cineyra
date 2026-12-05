@@ -12,6 +12,7 @@ import type {
   CollectionInfo,
   Genre,
   HomeFeed,
+  HomeSectionSource,
   InterestWindow,
   MovieDetail,
   MovieSummary,
@@ -37,8 +38,10 @@ const pending = new Map<string, Promise<unknown>>();
 async function tmdb<T>(
   path: string,
   params: Record<string, string | number | undefined> = {},
-  ttl = CACHE_TTL
+  ttl = CACHE_TTL,
+  signal?: AbortSignal,
 ): Promise<T> {
+  signal?.throwIfAborted();
   const key = process.env.TMDB_API_KEY;
   if (!key) throw new Error('TMDB_API_KEY is not configured');
 
@@ -51,13 +54,13 @@ async function tmdb<T>(
   const cacheKey = url.pathname + url.search;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < ttl) return hit.data as T;
-  const running = pending.get(cacheKey);
+  const running = signal ? undefined : pending.get(cacheKey);
   if (running) return running as Promise<T>;
 
   url.searchParams.set('api_key', key);
   const request = fetch(url, {
     headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(8000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
   }).then(async (response) => {
     if (!response.ok) throw new Error(`TMDB ${response.status} for ${path}`);
     const data = (await response.json()) as T;
@@ -69,9 +72,9 @@ async function tmdb<T>(
     }
     return data;
   }).finally(() => {
-    pending.delete(cacheKey);
+    if (!signal) pending.delete(cacheKey);
   });
-  pending.set(cacheKey, request);
+  if (!signal) pending.set(cacheKey, request);
   return request;
 }
 
@@ -327,8 +330,7 @@ function fallbackDetail(id: number): MovieDetail | null {
 
 function settledMovies(result: PromiseSettledResult<RawRecord> | undefined): MovieSummary[] | null {
   if (!result || result.status !== 'fulfilled') return null;
-  const rows = Array.isArray(result.value?.results) ? result.value.results : [];
-  return rows.map(normalizeSummary);
+  return Array.isArray(result.value?.results) ? result.value.results.map(normalizeSummary) : null;
 }
 
 function byReleaseDate(a: MovieSummary, b: MovieSummary) {
@@ -336,28 +338,23 @@ function byReleaseDate(a: MovieSummary, b: MovieSummary) {
 }
 
 /** Regional theatrical releases, with a discover fallback for the now-playing strip. */
-async function getNowPlayingMovies(region: string): Promise<MovieSummary[]> {
+async function getNowPlayingMovies(region: string, signal: AbortSignal): Promise<MovieSummary[]> {
   try {
-    const data = await tmdb<RawRecord>('/movie/now_playing', { region });
-    const movies = ((data.results ?? []) as RawRecord[]).map(normalizeSummary);
-    if (movies.length) return movies;
+    const data = await tmdb<RawRecord>('/movie/now_playing', { region }, CACHE_TTL, signal);
+    return readHomeMovies(data);
   } catch {
     // Fall through to the discover query below.
   }
 
-  try {
-    const data = await tmdb<RawRecord>('/discover/movie', {
-      region,
-      'release_date.gte': isoDaysAgo(35),
-      'release_date.lte': isoDaysAgo(0),
-      with_release_type: '2|3',
-      sort_by: 'popularity.desc',
-      include_adult: 'false',
-    });
-    return ((data.results ?? []) as RawRecord[]).map(normalizeSummary);
-  } catch {
-    return fallbackHome.nowPlaying;
-  }
+  const data = await tmdb<RawRecord>('/discover/movie', {
+    region,
+    'release_date.gte': isoDaysAgo(35),
+    'release_date.lte': isoDaysAgo(0),
+    with_release_type: '2|3',
+    sort_by: 'popularity.desc',
+    include_adult: 'false',
+  }, CACHE_TTL, signal);
+  return readHomeMovies(data);
 }
 
 /**
@@ -365,7 +362,7 @@ async function getNowPlayingMovies(region: string): Promise<MovieSummary[]> {
  * region-aware; `primary_release_date` only sees the worldwide premiere, which
  * hides films that reach India later.
  */
-async function getUpcomingMovies(region: string): Promise<MovieSummary[]> {
+async function getUpcomingMovies(region: string, signal: AbortSignal): Promise<MovieSummary[]> {
   try {
     const data = await tmdb<RawRecord>('/discover/movie', {
       region,
@@ -374,54 +371,68 @@ async function getUpcomingMovies(region: string): Promise<MovieSummary[]> {
       with_release_type: '2|3',
       sort_by: 'popularity.desc',
       include_adult: 'false',
-    });
-    const movies = ((data.results ?? []) as RawRecord[]).map(normalizeSummary);
-    if (movies.length) return movies.sort(byReleaseDate);
+    }, CACHE_TTL, signal);
+    return readHomeMovies(data).sort(byReleaseDate);
   } catch {
     // Fall through to the dedicated upcoming endpoint.
   }
 
-  try {
-    const data = await tmdb<RawRecord>('/movie/upcoming', { region });
-    const movies = ((data.results ?? []) as RawRecord[]).map(normalizeSummary);
-    if (movies.length) return movies.sort(byReleaseDate);
-  } catch {
-    // Keep the offline catalogue useful when TMDB is unreachable.
-  }
-  return fallbackHome.upcoming;
+  const data = await tmdb<RawRecord>('/movie/upcoming', { region }, CACHE_TTL, signal);
+  return readHomeMovies(data).sort(byReleaseDate);
 }
 
 /** Recent films from the viewer's own industry, so Home does not feel global-only. */
 async function getRegionalSpotlight(region: string): Promise<MovieSummary[]> {
-  try {
-    const data = await tmdb<RawRecord>('/discover/movie', {
-      region,
-      with_origin_country: region,
-      'primary_release_date.gte': isoDaysAgo(180),
-      'primary_release_date.lte': isoDaysAgo(0),
-      sort_by: 'popularity.desc',
-      'vote_count.gte': 5,
-      include_adult: 'false',
-    });
-    return ((data.results ?? []) as RawRecord[])
-      .map(normalizeSummary)
-      .slice(0, 20);
-  } catch {
-    return [];
+  const data = await tmdb<RawRecord>('/discover/movie', {
+    region,
+    with_origin_country: region,
+    'primary_release_date.gte': isoDaysAgo(180),
+    'primary_release_date.lte': isoDaysAgo(0),
+    sort_by: 'popularity.desc',
+    'vote_count.gte': 5,
+    include_adult: 'false',
+  });
+  return readHomeMovies(data).slice(0, 20);
+}
+
+function readHomeMovies(data: RawRecord): MovieSummary[] {
+  if (!Array.isArray(data?.results)) throw new Error('TMDB did not return a movie list');
+  return data.results.map(normalizeSummary);
+}
+
+const regionalHomeCache = new Map<string, { movies: MovieSummary[]; fetchedAt: number }>();
+const MAX_REGIONAL_HOME_AGE = 24 * 60 * 60 * 1000;
+
+function regionalHomeSection(
+  country: string,
+  section: 'nowPlaying' | 'upcoming' | 'regional',
+  result: PromiseSettledResult<MovieSummary[]>,
+): { movies: MovieSummary[]; source: HomeSectionSource } {
+  const key = `${country}:${section}`;
+  if (result.status === 'fulfilled') {
+    regionalHomeCache.set(key, { movies: result.value, fetchedAt: Date.now() });
+    return { movies: result.value, source: { status: 'live' } };
   }
+  const previous = regionalHomeCache.get(key);
+  if (previous && Date.now() - previous.fetchedAt <= MAX_REGIONAL_HOME_AGE) {
+    return { movies: previous.movies, source: { status: 'stale', fetchedAt: new Date(previous.fetchedAt).toISOString() } };
+  }
+  regionalHomeCache.delete(key);
+  return { movies: [], source: { status: 'unavailable' } };
 }
 
 export async function getHomeFeed(country: string = DEFAULT_COUNTRY_CODE): Promise<HomeFeed> {
   const code = normalizeCountryCode(country) ?? DEFAULT_COUNTRY_CODE;
   const region = tmdbRegion(code);
+  const releaseDeadline = AbortSignal.timeout(8500);
 
   const [trendingResult, popularResult, topRatedResult, nowPlayingResult,
     upcomingResult, genresResult, regionalResult] = await Promise.allSettled([
     tmdb<RawRecord>('/trending/movie/day'),
     tmdb<RawRecord>('/movie/popular'),
     tmdb<RawRecord>('/movie/top_rated'),
-    getNowPlayingMovies(region),
-    getUpcomingMovies(region),
+    getNowPlayingMovies(region, releaseDeadline),
+    getUpcomingMovies(region, releaseDeadline),
     tmdb<RawRecord>('/genre/movie/list'),
     getRegionalSpotlight(region),
   ]);
@@ -429,27 +440,34 @@ export async function getHomeFeed(country: string = DEFAULT_COUNTRY_CODE): Promi
   const trending = settledMovies(trendingResult);
   const popular = settledMovies(popularResult);
   const topRated = settledMovies(topRatedResult);
-  const nowPlaying = nowPlayingResult.status === 'fulfilled' ? nowPlayingResult.value : null;
-  const upcoming = upcomingResult.status === 'fulfilled' ? upcomingResult.value : null;
-  const regional = regionalResult.status === 'fulfilled' ? regionalResult.value : [];
+  const nowPlaying = regionalHomeSection(code, 'nowPlaying', nowPlayingResult);
+  const upcoming = regionalHomeSection(code, 'upcoming', upcomingResult);
+  const regional = regionalHomeSection(code, 'regional', regionalResult);
   const genres =
-    genresResult.status === 'fulfilled' && Array.isArray(genresResult.value.genres)
+    genresResult.status === 'fulfilled' && Array.isArray(genresResult.value?.genres)
       ? genresResult.value.genres
-      : fallbackGenres;
+      : null;
+  const sections: NonNullable<HomeFeed['sections']> = {
+    trending: { status: trending === null ? 'offline' : 'live' },
+    popular: { status: popular === null ? 'offline' : 'live' },
+    topRated: { status: topRated === null ? 'offline' : 'live' },
+    nowPlaying: nowPlaying.source,
+    upcoming: upcoming.source,
+    regional: regional.source,
+    genres: { status: genres === null ? 'offline' : 'live' },
+  };
 
   return {
-    trending: trending?.length ? trending : fallbackHome.trending,
-    popular: popular?.length ? popular : fallbackHome.popular,
-    topRated: topRated?.length ? topRated : fallbackHome.topRated,
-    upcoming: upcoming?.length ? upcoming : fallbackHome.upcoming,
-    nowPlaying: nowPlaying?.length ? nowPlaying : fallbackHome.nowPlaying,
-    regional,
+    trending: trending ?? fallbackHome.trending,
+    popular: popular ?? fallbackHome.popular,
+    topRated: topRated ?? fallbackHome.topRated,
+    upcoming: upcoming.movies,
+    nowPlaying: nowPlaying.movies,
+    regional: regional.movies,
     country: code,
-    genres,
-    source:
-      trending || popular || topRated || nowPlaying || upcoming || genresResult.status === 'fulfilled'
-        ? 'tmdb'
-        : 'offline',
+    genres: genres ?? fallbackGenres,
+    source: Object.values(sections).some(({ status }) => status === 'live') ? 'tmdb' : 'offline',
+    sections,
   };
 }
 
@@ -535,7 +553,7 @@ async function buildSearchCorpus(): Promise<SearchItem[]> {
   return items;
 }
 
-export async function searchMovies(query: string, page = 1): Promise<SearchResults> {
+export async function searchMovies(query: string, page = 1, signal?: AbortSignal): Promise<SearchResults> {
   const clean = query.trim();
   if (!clean) {
     return {
@@ -548,7 +566,7 @@ export async function searchMovies(query: string, page = 1): Promise<SearchResul
   }
 
   try {
-    const data = await tmdb<RawRecord>('/search/movie', { query: clean, page, include_adult: 'false' });
+    const data = await tmdb<RawRecord>('/search/movie', { query: clean, page, include_adult: 'false' }, CACHE_TTL, signal);
     return {
       page: Number(data.page ?? page),
       totalPages: Number(data.total_pages ?? 1),
@@ -557,6 +575,7 @@ export async function searchMovies(query: string, page = 1): Promise<SearchResul
       source: 'tmdb',
     };
   } catch {
+    signal?.throwIfAborted();
     const needle = clean.toLowerCase();
     const results = fallbackMovies.filter(
       (movie) =>
@@ -849,13 +868,13 @@ function normalizePersonCredit(raw: RawRecord, kind: 'cast' | 'crew'): PersonCre
   };
 }
 
-export async function searchPeople(query: string): Promise<PersonSearchResult[]> {
+export async function searchPeople(query: string, signal?: AbortSignal): Promise<PersonSearchResult[]> {
   const clean = query.trim();
   if (!clean) return [];
   const data = await tmdb<RawRecord>('/search/person', {
     query: clean,
     include_adult: 'false',
-  });
+  }, CACHE_TTL, signal);
   return ((data.results ?? []) as RawRecord[])
     .slice(0, 14)
     .map((person) => ({

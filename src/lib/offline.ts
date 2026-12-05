@@ -33,12 +33,21 @@ export const offlineHome: HomeFeed = {
   trending: ids(catalogJson.sections.trending),
   popular: ids(catalogJson.sections.popular),
   topRated: ids(catalogJson.sections.topRated),
-  upcoming: ids(catalogJson.sections.upcoming),
-  nowPlaying: ids(catalogJson.sections.nowPlaying),
+  upcoming: [],
+  nowPlaying: [],
   regional: [],
   country: DEFAULT_COUNTRY_CODE,
   genres,
   source: 'offline',
+  sections: {
+    trending: { status: 'offline' },
+    popular: { status: 'offline' },
+    topRated: { status: 'offline' },
+    upcoming: { status: 'unavailable' },
+    nowPlaying: { status: 'unavailable' },
+    regional: { status: 'unavailable' },
+    genres: { status: 'offline' },
+  },
 };
 
 export function offlineDetail(id: number): MovieDetail | null {

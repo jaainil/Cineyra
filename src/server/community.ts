@@ -1,7 +1,8 @@
-import { getSql } from '@/server/db';
+import { getSql, lockWrite } from '@/server/db';
 import { getPreferences } from '@/server/preferences';
 import { getSettings } from '@/server/settings';
 import { getMovieRuntime } from '@/server/tmdb';
+import { deleteTvEntry, lockTvEntry } from '@/server/tv-progress';
 import { getWatchMinutes } from '@/server/watch-time';
 import { readVerdict, VERDICTS, type Verdict } from '@/lib/verdict';
 import { readVibes, VIBES, type Vibe } from '@/lib/vibes';
@@ -34,6 +35,9 @@ export function mapEntry(row: Row): LibraryEntry {
     posterPath: row.poster_path ?? null,
     releaseDate: row.release_date ?? null,
     status: row.status === 'watched' ? 'watched' : 'watchlist',
+    ...(row.media_type === 'tv' && typeof row.tv_manually_watched === 'boolean'
+      ? { tvManuallyWatched: row.tv_manually_watched }
+      : {}),
     rating: row.rating === null || row.rating === undefined ? null : Number(row.rating),
     favorite: !!row.favorite,
     watchedAt: row.watched_at ? toIso(row.watched_at) : null,
@@ -177,7 +181,7 @@ export async function ensureProfile(userId: string) {
 export async function getLibrary(userId: string): Promise<LibraryEntry[]> {
   const sql = getSql();
   const rows = await sql`
-    select id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes
+    select id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes, tv_manually_watched
     from public.entries
     where user_id = ${userId}::uuid
     order by updated_at desc
@@ -193,6 +197,7 @@ export type SaveEntryInput = {
   releaseDate?: string | null;
   status: 'watchlist' | 'watched';
   preserveWatched?: boolean;
+  tvManuallyWatched?: boolean;
   rating?: number | null;
   favorite?: boolean;
   runtime?: number | null;
@@ -218,56 +223,66 @@ export async function saveEntry(userId: string, input: SaveEntryInput): Promise<
           : null
       : null;
 
-  const rows = await sql`
+  const tvManuallyWatched = mediaType === 'tv' && (input.tvManuallyWatched ?? input.status === 'watched');
+  const tvStatus = tvManuallyWatched ? 'watched' : 'watchlist';
+  const status = mediaType === 'tv' ? tvStatus : input.status;
+  // Favouriting and clearing a rating may echo the client's old effective status.
+  const keepTvManualStatus = input.tvManuallyWatched === undefined
+    && (input.rating === null || (!ratingProvided && favoriteProvided));
+  const query = sql`
     insert into public.entries (
-      user_id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes
+      user_id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes, tv_manually_watched
     )
     values (
       ${userId}::uuid, ${input.movieId}, ${mediaType}, ${input.title}, ${input.posterPath ?? null},
-      ${input.releaseDate ?? null}, ${input.status}, ${ratingProvided ? rating : null},
-      ${favoriteProvided ? favorite : false}, ${input.status === 'watched' ? input.screening ?? new Date().toISOString() : null}, now(),
+      ${input.releaseDate ?? null}, ${status}, ${ratingProvided ? rating : null},
+      ${favoriteProvided ? favorite : false},
+      ${status === 'watched' ? input.screening ?? new Date().toISOString() : null}, now(),
       ${input.ticket && input.status === 'watched' ? JSON.stringify(input.ticket) : null}::jsonb,
-      ${runtime}
+      ${runtime}, ${tvManuallyWatched}
     )
     on conflict (user_id, movie_id, media_type) do update set
       title = excluded.title,
       poster_path = excluded.poster_path,
       release_date = excluded.release_date,
-      status = case when ${!!input.preserveWatched} and public.entries.status = 'watched'
-        then public.entries.status else excluded.status end,
+      status = case
+        when excluded.media_type = 'tv' and ${keepTvManualStatus} then entries.status
+        when ${!!input.preserveWatched} and public.entries.status = 'watched'
+        then public.entries.status
+        when excluded.status = 'watchlist' and excluded.media_type = 'tv' and exists (
+          select 1 from public.tv_episodes_watched t
+          where t.user_id = entries.user_id and t.show_id = entries.movie_id
+        ) then 'watched' else excluded.status end,
+      tv_manually_watched = case when ${keepTvManualStatus} then entries.tv_manually_watched
+        else excluded.tv_manually_watched or (${!!input.preserveWatched} and entries.tv_manually_watched) end,
       rating = case when ${ratingProvided} then excluded.rating else public.entries.rating end,
       favorite = case when ${favoriteProvided} then excluded.favorite else public.entries.favorite end,
       ticket = coalesce(excluded.ticket, public.entries.ticket),
       runtime_minutes = coalesce(public.entries.runtime_minutes, excluded.runtime_minutes),
       watched_at = case
+        when excluded.media_type = 'tv' and ${keepTvManualStatus} then entries.watched_at
         when excluded.status = 'watched' and ${!!input.screening} then excluded.watched_at
         when excluded.status = 'watched' then coalesce(public.entries.watched_at, now())
+        when excluded.media_type = 'tv' and not (${!!input.preserveWatched} and entries.tv_manually_watched)
+          and not exists (
+            select 1 from public.tv_episodes_watched t
+            where t.user_id = entries.user_id and t.show_id = entries.movie_id
+          ) then null
         else public.entries.watched_at
       end,
       updated_at = now()
-    returning id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes
+    returning id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes, tv_manually_watched
   `;
+  const rows = mediaType === 'tv'
+    ? (await sql.transaction([lockTvEntry(sql, userId, input.movieId), query]))[1]
+    : await query;
 
   return mapEntry(rows[0] as Row);
 }
 
 export async function deleteEntry(userId: string, movieId: number, mediaType: 'movie' | 'tv' = 'movie') {
-  const sql = getSql();
-  if (mediaType === 'tv') {
-    // Episodes are a separate table; never leave orphaned progress behind.
-    await sql.transaction([
-      sql`
-        delete from public.tv_episodes_watched
-        where user_id = ${userId}::uuid and show_id = ${movieId}
-      `,
-      sql`
-        delete from public.entries
-        where user_id = ${userId}::uuid and movie_id = ${movieId} and media_type = 'tv'
-      `,
-    ]);
-    return;
-  }
-  await sql`
+  if (mediaType === 'tv') return deleteTvEntry(userId, movieId);
+  await getSql()`
     delete from public.entries
     where user_id = ${userId}::uuid and movie_id = ${movieId} and media_type = 'movie'
   `;
@@ -286,7 +301,8 @@ export async function getMovieReviews(movieId: number, viewerId: string | null, 
              ) order by tp.display_name)
              from public.review_tags rt
              join public.profiles tp on tp.id = rt.user_id
-             where rt.review_id = r.id and rt.status = 'accepted'
+              where rt.review_id = r.id and rt.status = 'accepted'
+                and public.can_view_community_profile(tp.id, ${viewerId}::uuid)
            ), '[]'::json) as tagged,
            (select count(*)::int from public.review_likes l where l.review_id = r.id) as like_count,
            exists(
@@ -296,13 +312,7 @@ export async function getMovieReviews(movieId: number, viewerId: string | null, 
     from public.reviews r
     join public.profiles p on p.id = r.user_id
     where r.movie_id = ${movieId} and r.media_type = ${mediaType}
-      and r.status = 'published'
-      and coalesce((select s.profile_visibility from public.user_settings s where s.user_id = r.user_id), 'public') = 'public'
-      and not exists (
-        select 1 from public.blocks b
-        where (b.blocker_id = ${viewerId}::uuid and b.blocked_id = r.user_id)
-           or (b.blocker_id = r.user_id and b.blocked_id = ${viewerId}::uuid)
-      )
+      and public.can_view_community_review(r.user_id, ${viewerId}::uuid, r.status)
     order by r.created_at desc
     limit 50
   `;
@@ -322,7 +332,8 @@ export async function getFeedReviews(viewerId: string | null, limit = 30): Promi
              ) order by tp.display_name)
              from public.review_tags rt
              join public.profiles tp on tp.id = rt.user_id
-             where rt.review_id = r.id and rt.status = 'accepted'
+              where rt.review_id = r.id and rt.status = 'accepted'
+                and public.can_view_community_profile(tp.id, ${viewerId}::uuid)
            ), '[]'::json) as tagged,
            (select count(*)::int from public.review_likes l where l.review_id = r.id) as like_count,
            exists(
@@ -331,13 +342,7 @@ export async function getFeedReviews(viewerId: string | null, limit = 30): Promi
            ) as liked_by_me
     from public.reviews r
     join public.profiles p on p.id = r.user_id
-    where r.status = 'published'
-      and coalesce((select s.profile_visibility from public.user_settings s where s.user_id = r.user_id), 'public') = 'public'
-      and not exists (
-        select 1 from public.blocks b
-        where (b.blocker_id = ${viewerId}::uuid and b.blocked_id = r.user_id)
-           or (b.blocker_id = r.user_id and b.blocked_id = ${viewerId}::uuid)
-      )
+    where public.can_view_community_review(r.user_id, ${viewerId}::uuid, r.status)
     order by r.created_at desc
     limit ${limit}
   `;
@@ -361,7 +366,7 @@ export async function getMyReview(
              ) order by tp.display_name)
              from public.review_tags rt
              join public.profiles tp on tp.id = rt.user_id
-             where rt.review_id = r.id and rt.status = 'accepted'
+              where rt.review_id = r.id and rt.status in ('accepted', 'pending')
            ), '[]'::json) as tagged,
            (select count(*)::int from public.review_likes l where l.review_id = r.id) as like_count,
            exists(
@@ -395,7 +400,8 @@ export async function getReviewsByAuthor(
              ) order by tp.display_name)
              from public.review_tags rt
              join public.profiles tp on tp.id = rt.user_id
-             where rt.review_id = r.id and rt.status = 'accepted'
+              where rt.review_id = r.id and rt.status = 'accepted'
+                and public.can_view_community_profile(tp.id, ${viewerId}::uuid)
            ), '[]'::json) as tagged,
            (select count(*)::int from public.review_likes l where l.review_id = r.id) as like_count,
            exists(
@@ -407,15 +413,7 @@ export async function getReviewsByAuthor(
     where r.user_id = ${authorId}::uuid
       and (
         r.user_id = ${viewerId}::uuid
-        or (
-          r.status = 'published'
-          and coalesce((select s.profile_visibility from public.user_settings s where s.user_id = r.user_id), 'public') = 'public'
-          and not exists (
-            select 1 from public.blocks b
-            where (b.blocker_id = ${viewerId}::uuid and b.blocked_id = r.user_id)
-               or (b.blocker_id = r.user_id and b.blocked_id = ${viewerId}::uuid)
-          )
-        )
+        or public.can_view_community_review(r.user_id, ${viewerId}::uuid, r.status)
       )
     order by r.created_at desc, r.id desc
     limit ${limit} offset ${offset}
@@ -445,13 +443,13 @@ export async function saveReview(userId: string, input: SaveReviewInput): Promis
   const genreRatings = input.genreRatings ?? {};
   const mediaType = input.mediaType ?? 'movie';
   const syncTags = input.taggedUserIds !== undefined;
-  const tagged = [...new Set(input.taggedUserIds ?? [])]
+  const tagged = [...new Set((input.taggedUserIds ?? []).map((id) => id.toLowerCase()))]
     .filter((id) => UUID_PATTERN.test(id) && id !== userId)
     .slice(0, 10);
 
   // One statement so the review, tag requests, notifications and the matching
   // library row can never commit independently.
-  const rows = await sql`
+  const query = sql`
     with review as (
       insert into public.reviews (
         user_id, movie_id, media_type, title, poster_path, release_date, rating, body,
@@ -472,20 +470,28 @@ export async function saveReview(userId: string, input: SaveReviewInput): Promis
         vibes = case when ${input.vibes !== undefined} then excluded.vibes else public.reviews.vibes end,
         verdict = case when ${input.verdict !== undefined} then excluded.verdict else public.reviews.verdict end,
         updated_at = now()
-      returning id
+      returning id, status
     ),
     allowed as (
       select u.id
       from unnest(${tagged}::uuid[]) as u(id)
-      join neon_auth."user" au on au.id = u.id
+      join public.profiles p on p.id = u.id
       left join public.user_settings s on s.user_id = u.id
+      cross join review r
       where ${syncTags} and coalesce(s.allow_tagging, true)
+        and public.can_view_community_review(${userId}::uuid, u.id, r.status)
     ),
     removed as (
       delete from public.review_tags rt
       where rt.review_id = (select id from review)
         and ${syncTags}
-        and not (rt.user_id = any(select id from allowed))
+        and rt.status <> 'declined'
+        and not (rt.user_id = any(${tagged}::uuid[]))
+      returning rt.user_id, rt.review_id
+    ),
+    cleared_notifications as (
+      delete from public.notifications n using removed
+      where n.user_id = removed.user_id and n.review_id = removed.review_id and n.type = 'review_tag'
     ),
     inserted_tags as (
       insert into public.review_tags (review_id, user_id, status)
@@ -507,24 +513,28 @@ export async function saveReview(userId: string, input: SaveReviewInput): Promis
     entry_sync as (
       insert into public.entries (
         user_id, movie_id, media_type, title, poster_path, release_date, status, rating,
-        watched_at, updated_at
+        watched_at, updated_at, tv_manually_watched
       )
       values (
         ${userId}::uuid, ${input.movieId}, ${mediaType}, ${input.title},
         ${input.posterPath ?? null}, ${input.releaseDate ?? null}, 'watched', ${input.rating},
-        now(), now()
+        now(), now(), ${mediaType === 'tv'}
       )
       on conflict (user_id, movie_id, media_type) do update set
         title = excluded.title,
         poster_path = coalesce(excluded.poster_path, public.entries.poster_path),
         release_date = coalesce(excluded.release_date, public.entries.release_date),
         status = 'watched',
+        tv_manually_watched = excluded.tv_manually_watched,
         rating = excluded.rating,
         watched_at = coalesce(public.entries.watched_at, now()),
         updated_at = now()
     )
     select id from review
   `;
+  const rows = mediaType === 'tv'
+    ? (await sql.transaction([lockTvEntry(sql, userId, input.movieId), query]))[1]
+    : await query;
 
   const reviewId = Number(rows[0]?.id);
   const review = await getMyReview(input.movieId, userId, mediaType);
@@ -541,109 +551,71 @@ export async function respondToTag(
   action: 'accept' | 'decline'
 ) {
   const sql = getSql();
-  const rows = await sql`
-    select rt.review_id, r.movie_id, r.media_type, r.title, r.poster_path, r.release_date
-    from public.review_tags rt
-    join public.reviews r on r.id = rt.review_id
-    where rt.review_id = ${reviewId}
-      and rt.user_id = ${userId}::uuid
-      and rt.status = 'pending'
-    limit 1
-  `;
-  const tag = rows[0] as Row | undefined;
-  if (!tag) return null;
-
-  if (action === 'decline') {
-    await sql`
-      update public.review_tags
-      set status = 'declined'
-      where review_id = ${reviewId} and user_id = ${userId}::uuid
-    `;
-    await sql`
-      update public.notifications
-      set read_at = coalesce(read_at, now())
-      where user_id = ${userId}::uuid and review_id = ${reviewId} and type = 'review_tag'
-    `;
-    return { accepted: false };
-  }
-
-  await sql.transaction([
+  const status = action === 'accept' ? 'accepted' : 'declined';
+  const [, rows] = await sql.transaction([
+    lockWrite(sql, `review:${reviewId}`),
     sql`
-      update public.review_tags
-      set status = 'accepted'
-      where review_id = ${reviewId} and user_id = ${userId}::uuid
-    `,
-    sql`
-      insert into public.entries (
-        user_id, movie_id, media_type, title, poster_path, release_date, status
+      with resolved as (
+        update public.review_tags rt
+        set status = ${status}
+        from public.reviews r
+        where rt.review_id = ${reviewId} and rt.user_id = ${userId}::uuid
+          and rt.status = 'pending' and r.id = rt.review_id
+          and public.can_view_community_review(r.user_id, rt.user_id, r.status)
+          and (${action} = 'decline' or coalesce((
+            select allow_tagging from public.user_settings where user_id = rt.user_id
+          ), true))
+        returning rt.user_id, rt.review_id, r.movie_id, r.media_type, r.title, r.poster_path, r.release_date
+      ), saved as (
+        insert into public.entries (user_id, movie_id, media_type, title, poster_path, release_date, status)
+        select user_id, movie_id, media_type, title, poster_path, release_date, 'watchlist'
+        from resolved where ${action} = 'accept'
+        on conflict (user_id, movie_id, media_type) do nothing
+      ), notified as (
+        update public.notifications n
+        set read_at = coalesce(n.read_at, now())
+        from resolved
+        where n.user_id = resolved.user_id and n.review_id = resolved.review_id and n.type = 'review_tag'
       )
-      values (
-        ${userId}::uuid, ${tag.movie_id}, ${tag.media_type}, ${tag.title},
-        ${tag.poster_path}, ${tag.release_date}, 'watchlist'
-      )
-      on conflict (user_id, movie_id, media_type) do update set
-        title = excluded.title,
-        poster_path = coalesce(excluded.poster_path, public.entries.poster_path),
-        release_date = coalesce(excluded.release_date, public.entries.release_date),
-        updated_at = now()
-    `,
-    sql`
-      update public.notifications
-      set read_at = coalesce(read_at, now())
-      where user_id = ${userId}::uuid and review_id = ${reviewId} and type = 'review_tag'
+      select 1 from resolved
+      union all
+      select 1 from public.review_tags rt
+      join public.reviews r on r.id = rt.review_id
+      where rt.review_id = ${reviewId} and rt.user_id = ${userId}::uuid and rt.status = ${status}
+        and public.can_view_community_review(r.user_id, rt.user_id, r.status)
     `,
   ]);
-  return { accepted: true };
+  return rows.length ? { accepted: action === 'accept' } : null;
 }
 
 export async function getMovieStats(movieId: number, mediaType = 'movie'): Promise<CommunityStats> {
   const sql = getSql();
-  const [scores, reviews, vibes, verdicts] = await Promise.all([
-    sql`
-      with scores as (
-        select user_id, rating, updated_at, 0 as priority
-        from public.entries
-        where movie_id = ${movieId} and media_type = ${mediaType} and rating is not null
-        union all
-        select user_id, rating, updated_at, 1 as priority
-        from public.reviews
-        where movie_id = ${movieId} and media_type = ${mediaType} and status = 'published'
-      ),
-      per_user as (
-        select distinct on (user_id) user_id, rating
-        from scores
-        order by user_id, priority desc, updated_at desc
-      )
-      select
-        count(*)::int as count,
-        coalesce(avg(rating), 0)::float as average
-      from per_user
-    `,
-    sql`select count(*)::int as count from public.reviews where movie_id = ${movieId} and media_type = ${mediaType} and status = 'published'`,
-    sql`select label, count(*)::int as count
-        from public.reviews cross join lateral unnest(vibes) as labels(label)
-        where movie_id = ${movieId} and media_type = ${mediaType} and status = 'published'
-          and label = any(${VIBES}::text[])
-        group by label order by count desc, label`,
-    sql`select verdict, count(*)::int as count
-        from public.reviews
-        where movie_id = ${movieId} and media_type = ${mediaType} and status = 'published'
-          and verdict = any(${VERDICTS.map((item) => item.id)}::text[])
-        group by verdict`,
-  ]);
-
-  const row = scores[0] as Row | undefined;
-  const verdictCounts = new Map(
-    (verdicts as Row[]).map((item) => [String(item.verdict), Number(item.count)])
-  );
+  // Library ratings and saves are private. Public charts use only published public reviews.
+  const [row] = await sql`
+    with visible as (
+      select rating, vibes, verdict from public.reviews
+      where movie_id = ${movieId} and media_type = ${mediaType}
+        and public.can_view_community_review(user_id, null::uuid, status)
+    ), vibe_counts as (
+      select label, count(*)::int as count
+      from visible cross join lateral unnest(vibes) as labels(label)
+      where label = any(${VIBES}::text[]) group by label
+    ), verdict_counts as (
+      select verdict, count(*)::int as count from visible where verdict is not null group by verdict
+    )
+    select count(*)::int as count, coalesce(avg(rating), 0)::float as average,
+      coalesce((select json_agg(v order by v.count desc, v.label) from vibe_counts v), '[]') as vibes,
+      coalesce((select json_object_agg(verdict, count) from verdict_counts), '{}') as verdicts
+    from visible
+  `;
   return {
     ratingCount: Number(row?.count ?? 0),
     averageRating: Number(row?.average ?? 0),
-    reviewCount: Number((reviews[0] as Row | undefined)?.count ?? 0),
-    vibes: vibes.map((row) => ({ label: row.label as Vibe, count: Number(row.count) })),
+    reviewCount: Number(row?.count ?? 0),
+    vibes: row?.vibes ?? [],
     verdicts: VERDICTS.map((item) => ({
       verdict: item.id,
-      count: verdictCounts.get(item.id) ?? 0,
+      count: Number(row?.verdicts?.[item.id] ?? 0),
     })),
   };
 }
@@ -658,48 +630,31 @@ export async function deleteReview(userId: string, reviewId: number) {
   return rows.length > 0;
 }
 
-export async function toggleReviewLike(userId: string, reviewId: number) {
+export async function setReviewLike(userId: string, reviewId: number, liked?: boolean) {
   const sql = getSql();
-  const rows = await sql`
-    with deleted as (
-      delete from public.review_likes
-      where review_id = ${reviewId} and user_id = ${userId}::uuid
-      returning 1
-    ),
-    inserted as (
-      insert into public.review_likes (review_id, user_id)
-      select ${reviewId}, ${userId}::uuid
-      where not exists (select 1 from deleted)
-      on conflict do nothing
-      returning 1
-    )
-    select
-      (select count(*) from deleted) = 0 as liked,
-      (select count(*)::int from public.review_likes where review_id = ${reviewId}) as like_count
-  `;
-  const row = rows[0] as { liked?: boolean; like_count?: number } | undefined;
-  return {
-    liked: !!row?.liked,
-    likeCount: Number(row?.like_count ?? 0),
-  };
-}
-
-async function getProfileRow(
-  where: 'id' | 'username',
-  value: string
-): Promise<Row | null> {
-  const sql = getSql();
-  const rows =
-    where === 'id'
-      ? await sql`
-          select id, username, display_name, bio, avatar_url, created_at
-          from public.profiles where id = ${value}::uuid limit 1
-        `
-      : await sql`
-          select id, username, display_name, bio, avatar_url, created_at
-          from public.profiles where lower(username) = lower(${value}) limit 1
-        `;
-  return (rows[0] as Row | undefined) ?? null;
+  const [, rows] = await sql.transaction([
+    lockWrite(sql, `review:${reviewId}`),
+    sql`
+      with desired as (
+        select r.id, coalesce(${liked ?? null}::boolean, not exists (
+          select 1 from public.review_likes where review_id = r.id and user_id = ${userId}::uuid
+        )) as liked
+        from public.reviews r where r.id = ${reviewId}
+          and public.can_view_community_review(r.user_id, ${userId}::uuid, r.status)
+      ), deleted as (
+        delete from public.review_likes l using desired d
+        where l.review_id = d.id and l.user_id = ${userId}::uuid and not d.liked returning 1
+      ), inserted as (
+        insert into public.review_likes (review_id, user_id)
+        select id, ${userId}::uuid from desired where liked on conflict do nothing returning 1
+      )
+      select liked, (
+        (select count(*) from public.review_likes where review_id = desired.id)
+        + (select count(*) from inserted) - (select count(*) from deleted)
+      )::int as like_count from desired
+    `,
+  ]);
+  return rows[0] ? { liked: rows[0].liked === true, likeCount: Number(rows[0].like_count) } : null;
 }
 
 async function buildProfile(
@@ -762,7 +717,11 @@ export async function getMyProfile(
   userId: string,
   viewerId: string | null
 ): Promise<PublicProfile | null> {
-  const profile = await getProfileRow('id', userId) ?? await ensureProfile(userId);
+  const [existing] = await getSql()`
+    select id, username, display_name, bio, avatar_url, created_at
+    from public.profiles where id = ${userId}::uuid
+  `;
+  const profile = existing ?? await ensureProfile(userId);
   return profile ? buildProfile(profile, viewerId) : null;
 }
 
@@ -770,21 +729,14 @@ export async function getProfileByUsername(
   username: string,
   viewerId: string | null
 ): Promise<PublicProfile | null> {
-  const profile = await getProfileRow('username', username);
+  const [profile] = await getSql()`
+    select id, username, display_name, bio, avatar_url, created_at
+    from public.profiles
+    where lower(username) = lower(${username})
+      and public.can_view_community_profile(id, ${viewerId}::uuid)
+    limit 1
+  `;
   if (!profile) return null;
-  if (viewerId !== profile.id) {
-    const settings = await getSettings(profile.id);
-    if (settings.profileVisibility === 'private') return null;
-    if (viewerId) {
-      const blocked = await getSql()`
-        select 1 from public.blocks
-        where (blocker_id = ${viewerId}::uuid and blocked_id = ${profile.id}::uuid)
-           or (blocker_id = ${profile.id}::uuid and blocked_id = ${viewerId}::uuid)
-        limit 1
-      `;
-      if (blocked.length) return null;
-    }
-  }
   return buildProfile(profile, viewerId);
 }
 
@@ -803,12 +755,7 @@ export async function searchProfiles(
     from public.profiles
     where (username ilike ${pattern} or display_name ilike ${pattern})
       and (${excludeId}::uuid is null or id <> ${excludeId}::uuid)
-      and coalesce((select s.profile_visibility from public.user_settings s where s.user_id = public.profiles.id), 'public') = 'public'
-      and not exists (
-        select 1 from public.blocks b
-        where (b.blocker_id = ${excludeId}::uuid and b.blocked_id = public.profiles.id)
-           or (b.blocker_id = public.profiles.id and b.blocked_id = ${excludeId}::uuid)
-      )
+      and public.can_view_community_profile(id, ${excludeId}::uuid)
     order by (lower(username) = lower(${trimmed})) desc, display_name
     limit ${Math.min(Math.max(limit, 1), 20)}
   `;
@@ -867,8 +814,15 @@ export async function getNotifications(userId: string, limit = 40): Promise<AppN
       )
       and (
         n.review_id is null
-        or exists (select 1 from public.reviews r where r.id = n.review_id and r.status <> 'removed')
+        or exists (
+          select 1 from public.reviews r where r.id = n.review_id
+            and public.can_view_community_review(r.user_id, n.user_id, r.status)
+        )
       )
+      and (n.type <> 'review_tag' or rt.review_id is not null)
+      and (rt.status is distinct from 'pending' or coalesce((
+        select allow_tagging from public.user_settings where user_id = n.user_id
+      ), true))
     order by n.created_at desc
     limit ${Math.min(Math.max(limit, 1), 100)}
   `;
@@ -891,8 +845,18 @@ export async function getUnreadNotificationCount(userId: string): Promise<number
       )
       and (
         n.review_id is null
-        or exists (select 1 from public.reviews r where r.id = n.review_id and r.status <> 'removed')
+        or exists (
+          select 1 from public.reviews r where r.id = n.review_id
+            and public.can_view_community_review(r.user_id, n.user_id, r.status)
+        )
       )
+      and (n.type <> 'review_tag' or exists (
+        select 1 from public.review_tags rt
+        where rt.review_id = n.review_id and rt.user_id = n.user_id
+          and (rt.status <> 'pending' or coalesce((
+            select allow_tagging from public.user_settings where user_id = n.user_id
+          ), true))
+      ))
   `;
   return Number((rows[0] as Row | undefined)?.count ?? 0);
 }

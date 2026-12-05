@@ -2,8 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   verify:
@@ -19,3 +22,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx expo-doctor
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:web
+      - run: npx expo export --platform ios --platform android
+        env:
+          EXPO_NO_DOTENV: '1'

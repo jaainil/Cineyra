@@ -26,13 +26,11 @@ export default function ImportReelScreen() {
   const [movies, setMovies] = useState<MovieSummary[]>([]);
   const [preview, setPreview] = useState('');
 
-  async function analyze(payload: { image?: string; video?: string }): Promise<boolean> {
-    if (busy) return false;
+  async function analyze(payload: { image?: string; video?: string }) {
     if (!user) {
       router.push('/sign-in');
-      return false;
+      return;
     }
-    setBusy(true);
     setError('');
     setMovies([]);
     try {
@@ -43,38 +41,39 @@ export default function ImportReelScreen() {
       setMovies(result.movies);
       if (!result.movies.length) {
         setError('The AI found titles but no TMDB matches. Try a clearer screenshot.');
-        return false;
+        return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read this post.');
-      return false;
-    } finally {
-      setBusy(false);
     }
   }
 
   async function chooseScreenshot() {
     if (busy) return;
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.75,
-    });
-    if (result.canceled) return;
-    const uri = result.assets[0].uri;
-    setPreview(uri);
-    const jpeg = await imageToDataUrl(uri, 'jpeg');
-    const jpegWorked = jpeg ? await analyze({ image: jpeg }) : false;
-    if (!jpegWorked) {
-      const png = await imageToDataUrl(uri, 'png');
-      if (png) await analyze({ image: png });
+    if (!user) return router.push('/sign-in');
+    setBusy(true);
+    setError('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.75 });
+      if (result.canceled) return;
+      const uri = result.assets[0].uri;
+      setPreview(uri);
+      const image = await imageToDataUrl(uri, 'jpeg');
+      if (!image) throw new Error('Could not open that screenshot. Choose an image under 8 MB.');
+      await analyze({ image });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not read that screenshot.');
+    } finally {
+      setBusy(false);
     }
   }
 
   async function chooseRecording() {
     if (busy) return;
     if (!user) return router.push('/sign-in');
+    setBusy(true);
+    setError('');
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'] });
       if (result.canceled) return;
@@ -101,6 +100,8 @@ export default function ImportReelScreen() {
       await analyze({ video: dataUrl });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read that recording.');
+    } finally {
+      setBusy(false);
     }
   }
 

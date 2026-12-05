@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { neon } from '@neondatabase/serverless';
+import { assertTestTarget } from './test-target.mjs';
 
 const API = process.env.TEST_API_ORIGIN ?? 'http://localhost:8099';
 const authURL = process.env.NEON_AUTH_BASE_URL;
@@ -15,9 +16,10 @@ if (!authURL) {
   process.exit(1);
 }
 if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL is missing. Run with --env-file=.env.local.');
+  console.error('DATABASE_URL is missing. Set it in .env.test.local for the disposable branch.');
   process.exit(1);
 }
+assertTestTarget({ authUrl: authURL, apiUrl: API, databaseUrl: process.env.DATABASE_URL });
 const sql = neon(process.env.DATABASE_URL);
 
 let failures = 0;
@@ -133,14 +135,14 @@ try {
 
   const liked = await must(userA.token, '/api/reviews/like', {
     method: 'POST',
-    body: { reviewId: review.review.id },
+    body: { reviewId: review.review.id, liked: true },
   });
-  check('like toggled on', liked.liked === true);
+  check('like set with current count', liked.liked === true && liked.likeCount === 1);
   const unliked = await must(userA.token, '/api/reviews/like', {
     method: 'POST',
-    body: { reviewId: review.review.id },
+    body: { reviewId: review.review.id, liked: false },
   });
-  check('like toggled off', unliked.liked === false);
+  check('like cleared with current count', unliked.liked === false && unliked.likeCount === 0);
 
   const notifications = await must(userA.token, '/api/notifications');
   const tagNotification = notifications.notifications.find(
@@ -162,7 +164,7 @@ try {
 
   const blocked = await must(userA.token, '/api/blocks', {
     method: 'POST',
-    body: { userId: profileB.profile.id },
+    body: { userId: profileB.profile.id, blocked: true },
   });
   check('block toggled on', blocked.blocked === true);
 
@@ -176,16 +178,22 @@ try {
     method: 'POST',
     body: { reviewId: review.review.id, targetUserId: profileB.profile.id, reason: 'other' },
   });
-  check('report accepted', report.status === 201, `status ${report.status}`);
+  check('blocked review is not reportable', report.status === 404, `status ${report.status}`);
 
   const unblocked = await must(userA.token, '/api/blocks', {
     method: 'POST',
-    body: { userId: profileB.profile.id },
+    body: { userId: profileB.profile.id, blocked: false },
   });
   check('block toggled off', unblocked.blocked === false);
+  const visibleReport = await call(userA.token, '/api/reports', {
+    method: 'POST',
+    body: { reviewId: review.review.id, reason: 'other' },
+  });
+  check('visible review can be reported', visibleReport.status === 201);
 
   const exported = await must(userA.token, '/api/account/export');
-  check('data export', Array.isArray(exported.entries) && Array.isArray(exported.reviews));
+  check('versioned data export', exported.schemaVersion === 1 && exported.settings?.profile_visibility === 'private' &&
+    Array.isArray(exported.episodes) && Array.isArray(exported.likes) && Array.isArray(exported.blocks));
 
   // TV progress must promote the show to watched and delete episode progress
   // together with the show.

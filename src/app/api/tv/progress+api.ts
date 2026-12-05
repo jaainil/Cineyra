@@ -2,6 +2,7 @@ import { getUserId, unauthorized } from '@/server/auth';
 import { getSql } from '@/server/db';
 import { getSeason, getShow } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { deleteTvEntry, removeTvEpisodes, saveTvProgress } from '@/server/tv-progress';
 
 export async function GET(request: Request) {
   const userId = await getUserId(request);
@@ -57,7 +58,6 @@ export async function POST(request: Request) {
       new Date(date).toISOString().slice(0, 10) !== date || date > today)) {
     return Response.json({ error: 'Use a valid watch date no later than today (YYYY-MM-DD).' }, { status: 400 });
   }
-  const sql = getSql();
   if (watched) {
     const episodes = isSeason ? await getSeason(id, season) : [];
     const available = episodes.filter((item) =>
@@ -73,64 +73,12 @@ export async function POST(request: Request) {
         { status: 503, headers: { 'Cache-Control': 'no-store' } }
       );
     }
-    const episodeNumbers = available.map((item) => item.number);
-    const episodeRuntimes = available.map((item) => item.runtime ?? null);
     const watchedAt = date ? `${date}T12:00:00Z` : null;
-    await sql`
-      with saved as (
-        insert into public.entries (
-          user_id, movie_id, media_type, title, poster_path, release_date, status, watched_at
-        )
-        values (
-          ${userId}::uuid, ${id}, 'tv', ${show.title}, ${show.posterPath}, ${show.releaseDate},
-          'watched', coalesce(${watchedAt}::timestamptz, now())
-        )
-        on conflict (user_id, movie_id, media_type) do update set
-          title = excluded.title,
-          poster_path = coalesce(excluded.poster_path, public.entries.poster_path),
-          release_date = coalesce(excluded.release_date, public.entries.release_date),
-          status = 'watched',
-          watched_at = coalesce(public.entries.watched_at, excluded.watched_at),
-          updated_at = now()
-        returning user_id
-      )
-      insert into public.tv_episodes_watched (user_id, show_id, season, episode, watched_at, runtime_minutes)
-      select user_id, ${id}, ${season ?? 0}, aired.number,
-        coalesce(${watchedAt}::timestamptz, now()), aired.runtime
-      from saved cross join unnest(${episodeNumbers}::int[], ${episodeRuntimes}::int[]) as aired(number, runtime)
-      on conflict do nothing`;
-  } else if (isEpisode) {
-    await sql.transaction([
-      sql`delete from public.tv_episodes_watched where user_id = ${userId}::uuid
-          and show_id = ${id} and season = ${season} and episode = ${episode}`,
-      sql`update public.entries e set
-            status = case when exists (
-              select 1 from public.tv_episodes_watched t
-              where t.user_id = e.user_id and t.show_id = e.movie_id
-            ) then 'watched' else 'watchlist' end,
-            updated_at = now()
-          where e.user_id = ${userId}::uuid and e.movie_id = ${id} and e.media_type = 'tv'`,
-    ]);
+    await saveTvProgress(userId, show, watchedAt, season, available);
   } else if (isSeason) {
-    await sql.transaction([
-      sql`delete from public.tv_episodes_watched where user_id = ${userId}::uuid
-          and show_id = ${id} and season = ${season}`,
-      sql`update public.entries e set
-            status = case when exists (
-              select 1 from public.tv_episodes_watched t
-              where t.user_id = e.user_id and t.show_id = e.movie_id
-            ) then 'watched' else 'watchlist' end,
-            updated_at = now()
-          where e.user_id = ${userId}::uuid and e.movie_id = ${id} and e.media_type = 'tv'`,
-    ]);
+    await removeTvEpisodes(userId, id, season, episode);
   } else {
-    // Removing the show must also remove its episode progress.
-    await sql.transaction([
-      sql`delete from public.tv_episodes_watched
-          where user_id = ${userId}::uuid and show_id = ${id}`,
-      sql`delete from public.entries
-          where user_id = ${userId}::uuid and movie_id = ${id} and media_type = 'tv'`,
-    ]);
+    await deleteTvEntry(userId, id);
   }
   return readProgress(userId);
 }

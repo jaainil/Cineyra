@@ -37,35 +37,22 @@ export async function saveSettings(
   userId: string,
   input: Partial<UserSettings>
 ): Promise<UserSettings> {
-  const current = await getSettings(userId);
-  const next: UserSettings = {
-    profileVisibility:
-      input.profileVisibility === 'public' || input.profileVisibility === 'private'
-        ? input.profileVisibility
-        : current.profileVisibility,
-    allowTagging: typeof input.allowTagging === 'boolean' ? input.allowTagging : current.allowTagging,
-    showWatchTime:
-      typeof input.showWatchTime === 'boolean' ? input.showWatchTime : current.showWatchTime,
-    emailNotifications:
-      typeof input.emailNotifications === 'boolean'
-        ? input.emailNotifications
-        : current.emailNotifications,
-  };
-
   const sql = getSql();
   const rows = await sql`
     insert into public.user_settings (
       user_id, profile_visibility, allow_tagging, show_watch_time, email_notifications, updated_at
     )
     values (
-      ${userId}::uuid, ${next.profileVisibility}, ${next.allowTagging},
-      ${next.showWatchTime}, ${next.emailNotifications}, now()
+      ${userId}::uuid, coalesce(${input.profileVisibility ?? null}::text, ${DEFAULTS.profileVisibility}),
+      coalesce(${input.allowTagging ?? null}::boolean, ${DEFAULTS.allowTagging}),
+      coalesce(${input.showWatchTime ?? null}::boolean, ${DEFAULTS.showWatchTime}),
+      coalesce(${input.emailNotifications ?? null}::boolean, ${DEFAULTS.emailNotifications}), now()
     )
     on conflict (user_id) do update set
-      profile_visibility = excluded.profile_visibility,
-      allow_tagging = excluded.allow_tagging,
-      show_watch_time = excluded.show_watch_time,
-      email_notifications = excluded.email_notifications,
+      profile_visibility = coalesce(${input.profileVisibility ?? null}::text, user_settings.profile_visibility),
+      allow_tagging = coalesce(${input.allowTagging ?? null}::boolean, user_settings.allow_tagging),
+      show_watch_time = coalesce(${input.showWatchTime ?? null}::boolean, user_settings.show_watch_time),
+      email_notifications = coalesce(${input.emailNotifications ?? null}::boolean, user_settings.email_notifications),
       updated_at = now()
     returning profile_visibility, allow_tagging, show_watch_time, email_notifications
   `;

@@ -118,7 +118,8 @@
           "project": "1",
           "disableAutoUpload": true
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

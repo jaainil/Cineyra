@@ -93,6 +93,7 @@ export function LibraryProvider({ children }: PropsWithChildren) {
         rating?: number | null;
         favorite?: boolean;
         preserveWatched?: boolean;
+        tvManuallyWatched?: boolean;
       }
     ): Promise<ActionResult> => {
       if (!user) return { ok: false, needsAuth: true };
@@ -111,6 +112,7 @@ export function LibraryProvider({ children }: PropsWithChildren) {
             rating: changes.rating,
             favorite: changes.favorite,
             preserveWatched: changes.preserveWatched,
+            tvManuallyWatched: changes.tvManuallyWatched,
           },
         });
 
@@ -147,10 +149,11 @@ export function LibraryProvider({ children }: PropsWithChildren) {
   const toggleWatched = useCallback<LibraryContextValue['toggleWatched']>(
     async (movie) => {
       const current = getEntryFor(movie.mediaType ?? 'movie', movie.id);
-      if (current?.status === 'watched') {
-        return save(movie, { status: 'watchlist' });
-      }
-      return save(movie, { status: 'watched' });
+      const manuallyWatched = current?.tvManuallyWatched ?? (current?.status === 'watched');
+      return save(movie, {
+        status: manuallyWatched ? 'watchlist' : 'watched',
+        tvManuallyWatched: movie.mediaType === 'tv' ? !manuallyWatched : undefined,
+      });
     },
     [getEntryFor, save]
   );

@@ -26,22 +26,26 @@ export async function deleteAccount(userId: string) {
   return { authDeleted };
 }
 
-/** A portable JSON export of everything Cineyra stores for a user. */
+/** A consistent export of account and product data. Excludes credentials, sessions and internal abuse records. */
 export async function exportAccount(userId: string) {
   const sql = getSql();
-  const [profileRows, entryRows, reviewRows, preferenceRows, notificationRows, tagRows, feedbackRows] =
-    await Promise.all([
+  const [identity, profile, entries, reviews, preferences, notifications, tags, recommendationFeedback,
+    episodes, settings, likes, blocks, starterFilms, impressions, reports] = await sql.transaction([
+      sql`
+        select id, email, name, "emailVerified", "createdAt"
+        from neon_auth."user" where id = ${userId}::uuid
+      `,
       sql`
         select id, username, display_name, bio, avatar_url, created_at
         from public.profiles where id = ${userId}::uuid
       `,
       sql`
         select movie_id, media_type, title, poster_path, release_date, status, rating,
-               favorite, watched_at, runtime_minutes, ticket, created_at, updated_at
-        from public.entries where user_id = ${userId}::uuid order by created_at
+               favorite, watched_at, runtime_minutes, ticket, tv_manually_watched, created_at, updated_at
+        from public.entries where user_id = ${userId}::uuid order by created_at, id
       `,
       sql`
-        select movie_id, media_type, title, poster_path, release_date, rating, body,
+        select id, movie_id, media_type, title, poster_path, release_date, rating, body,
                genre_ratings, vibes, verdict, status, created_at, updated_at
         from public.reviews where user_id = ${userId}::uuid order by created_at
       `,
@@ -63,16 +67,47 @@ export async function exportAccount(userId: string) {
         from public.recommendation_feedback
         where user_id = ${userId}::uuid order by created_at
       `,
-    ]);
+      sql`
+        select show_id, season, episode, watched_at, runtime_minutes
+        from public.tv_episodes_watched where user_id = ${userId}::uuid order by show_id, season, episode
+      `,
+      sql`
+        select profile_visibility, allow_tagging, show_watch_time, email_notifications, updated_at
+        from public.user_settings where user_id = ${userId}::uuid
+      `,
+      sql`select review_id, created_at from public.review_likes where user_id = ${userId}::uuid order by created_at`,
+      sql`select blocked_id, created_at from public.blocks where blocker_id = ${userId}::uuid order by created_at`,
+      sql`
+        select metadata as movie_ids, created_at from public.user_events
+        where user_id = ${userId}::uuid and event_type = 'starter_films' order by created_at, id
+      `,
+      sql`
+        select request_id, movie_id, rail_key, position, model_version, shown_at
+        from public.recommendation_impressions where user_id = ${userId}::uuid order by shown_at, id
+      `,
+      sql`
+        select review_id, target_user_id, reason, details, status, created_at, reviewed_at
+        from public.reports where reporter_id = ${userId}::uuid order by created_at, id
+      `,
+    ], { readOnly: true, isolationLevel: 'RepeatableRead' });
 
   return {
+    schemaVersion: 1,
     exportedAt: new Date().toISOString(),
-    profile: profileRows[0] ?? null,
-    entries: entryRows,
-    reviews: reviewRows,
-    preferences: preferenceRows[0] ?? null,
-    notifications: notificationRows,
-    tags: tagRows,
-    recommendationFeedback: feedbackRows,
+    account: identity[0] ?? null,
+    profile: profile[0] ?? null,
+    entries,
+    reviews,
+    preferences: preferences[0] ?? null,
+    notifications,
+    tags,
+    recommendationFeedback,
+    episodes,
+    settings: settings[0] ?? null,
+    likes,
+    blocks,
+    starterFilms,
+    recommendationImpressions: impressions,
+    reports,
   };
 }

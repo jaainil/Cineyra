@@ -1,5 +1,5 @@
 import { getUserId, unauthorized } from '@/server/auth';
-import { toggleReviewLike } from '@/server/community';
+import { setReviewLike } from '@/server/community';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
 
@@ -23,11 +23,15 @@ export async function POST(request: Request) {
   }
 
   const reviewId = Number(body?.reviewId);
-  if (!Number.isInteger(reviewId) || reviewId < 1) {
+  if (!Number.isSafeInteger(reviewId) || reviewId < 1) {
     return Response.json({ error: 'reviewId is required' }, { status: 400 });
   }
 
-  const result = await toggleReviewLike(userId, reviewId);
+  if (body.liked !== undefined && typeof body.liked !== 'boolean') {
+    return Response.json({ error: 'liked must be a boolean' }, { status: 400 });
+  }
+  const result = await setReviewLike(userId, reviewId, body.liked);
+  if (!result) return Response.json({ error: 'Review not found' }, { status: 404 });
   invalidateRecommendations(userId);
   return Response.json(result);
 }

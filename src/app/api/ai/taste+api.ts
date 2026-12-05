@@ -1,18 +1,12 @@
 import { DIRECTOR_SUGGESTIONS } from '@/constants/directors';
 import { GENRES } from '@/constants/genres';
 import { INDUSTRIES, INDUSTRY_BY_KEY } from '@/constants/industries';
-import { getUserId, unauthorized } from '@/server/auth';
-import { chatJson } from '@/server/ai';
-import { openRouterJson } from '@/server/openrouter';
-import { enforceAiQuota, enforceRateLimit } from '@/server/rate-limit';
+import { aiError, aiRoute } from '@/server/ai-request';
+import { aiGatewayConfigured, chatJson } from '@/server/ai';
+import { openRouterConfigured, openRouterJson } from '@/server/openrouter';
 import { searchPeople } from '@/server/tmdb';
 
-type AiTaste = {
-  summary?: string;
-  industries?: string[];
-  genres?: string[];
-  directors?: string[];
-};
+type AiTaste = { summary?: unknown; industries?: unknown; genres?: unknown; directors?: unknown };
 
 type Suggestion = {
   summary: string;
@@ -92,9 +86,9 @@ function heuristicTaste(description: string): Suggestion {
   };
 }
 
-async function resolveDirectors(names: string[]) {
+async function resolveDirectors(names: string[], signal: AbortSignal) {
   const unique = [...new Set(names.map((name) => name.trim()).filter(Boolean))].slice(0, 4);
-  const results = await Promise.allSettled(unique.map((name) => searchPeople(name)));
+  const results = await Promise.allSettled(unique.map((name) => searchPeople(name, signal)));
   const directors: { id: number; name: string; profilePath: string | null }[] = [];
   for (const result of results) {
     if (result.status !== 'fulfilled') continue;
@@ -112,38 +106,22 @@ async function resolveDirectors(names: string[]) {
   return directors;
 }
 
-export async function POST(request: Request) {
-  const userId = await getUserId(request);
-  if (!userId) return unauthorized();
+function stringList(value: unknown, limit: number) {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string')
+    .slice(0, limit).map((item) => item.trim().slice(0, 120)) : [];
+}
 
-  const limited = await enforceRateLimit(request, {
-    name: 'ai-taste',
-    limit: 30,
-    windowSeconds: 60 * 60,
-    userId,
-  });
-  if (limited) return limited;
-  const quota = await enforceAiQuota(userId, 'taste', 20);
-  if (quota) return quota;
-
-  const body = await request.json().catch(() => null);
+export const POST = aiRoute('taste', { hourly: 30, daily: 20 }, async ({ body, signal, charge }) => {
   const description =
     body && typeof body.description === 'string'
       ? body.description.trim().slice(0, 800)
       : '';
   if (description.length < 8) {
-    return Response.json(
-      { error: 'Tell us a little more about what you love.' },
-      { status: 400 }
-    );
+    return aiError(400, 'invalid_input', 'Tell us a little more about what you love.');
   }
 
-  const currentIndustries = Array.isArray(body.industries)
-    ? body.industries.filter((key: unknown): key is string => typeof key === 'string' && INDUSTRY_BY_KEY.has(key))
-    : [];
-  const currentGenres = Array.isArray(body.genres)
-    ? body.genres.filter((name: unknown): name is string => typeof name === 'string')
-    : [];
+  const currentIndustries = stringList(body.industries, 20).filter((key) => INDUSTRY_BY_KEY.has(key));
+  const currentGenres = stringList(body.genres, 20);
 
   const allowedIndustries = INDUSTRIES.map((industry) => `${industry.key} (${industry.label})`).join(', ');
   const allowedGenres = GENRES.map((genre) => genre.name).join(', ');
@@ -173,37 +151,36 @@ export async function POST(request: Request) {
     },
   ];
 
-  const cloud = await openRouterJson<AiTaste>(messages, {
-    temperature: 0.5,
-    maxTokens: 500,
-  });
-  const ai =
-    cloud?.data ??
-    (await chatJson<AiTaste>(messages, {
-      temperature: 0.5,
-      maxTokens: 500,
-    }));
+  let ai: AiTaste | null = null;
+  if (openRouterConfigured() || aiGatewayConfigured()) {
+    const quota = await charge();
+    if (quota) return quota;
+    const options = { temperature: 0.5, maxTokens: 500, signal };
+    const cloud = await openRouterJson<AiTaste>(messages, options);
+    ai = cloud?.data ?? await chatJson<AiTaste>(messages, options);
+    if (!ai || ![ai.industries, ai.genres, ai.directors].some(Array.isArray)) ai = null;
+  }
   const source = ai ? 'ai' : 'heuristic';
 
   const fallback = heuristicTaste(description);
 
   const industries = [
     ...new Set(
-      (Array.isArray(ai?.industries) ? ai!.industries : fallback.industries).filter(
-        (key): key is string => typeof key === 'string' && INDUSTRY_BY_KEY.has(key)
+      (ai ? stringList(ai.industries, 6) : fallback.industries).filter(
+        (key) => INDUSTRY_BY_KEY.has(key)
       )
     ),
   ].slice(0, 6);
 
-  const genreNames = Array.isArray(ai?.genres) ? ai!.genres : fallback.genres.map((genre) => genre.name);
+  const genreNames = ai ? stringList(ai.genres, 12) : fallback.genres.map((genre) => genre.name);
   const genres = GENRES.filter((genre) =>
     genreNames.some((name) => name.toLowerCase() === genre.name.toLowerCase())
   );
 
-  const directorNames = Array.isArray(ai?.directors)
-    ? ai!.directors.filter((name): name is string => typeof name === 'string')
+  const directorNames = ai
+    ? stringList(ai.directors, 4)
     : fallback.directors.map((director) => director.name);
-  const directors = await resolveDirectors(directorNames);
+  const directors = await resolveDirectors(directorNames, signal);
 
   return Response.json({
     suggestion: {
@@ -217,4 +194,4 @@ export async function POST(request: Request) {
     },
     source,
   });
-}
+});

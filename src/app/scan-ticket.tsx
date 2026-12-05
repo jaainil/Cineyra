@@ -52,6 +52,7 @@ export default function ScanTicketScreen() {
       setTicket(parseTicket(''));
 
       // JPEG is the most reliable upload format for AI reading.
+      let cloudError = '';
       if (user) {
         const imageData = await imageToDataUrl(uri, 'jpeg');
         if (imageData) {
@@ -63,14 +64,14 @@ export default function ScanTicketScreen() {
             setTicket(result.ticket);
             setTitle(result.ticket.title);
             return;
-          } catch {
-            // Fall through to native OCR or manual entry.
+          } catch (cause) {
+            if (cause instanceof Error) cloudError = cause.message;
           }
         }
       }
 
       if (!ticketOcrAvailable) {
-        setError('Could not read this ticket. Fill in the details manually below.');
+        setError(cloudError || 'Could not read this ticket. Fill in the details manually below.');
         return;
       }
       const text = await readTicketImage(uri);

@@ -1,4 +1,4 @@
-import { getSql } from '@/server/db';
+import { getSql, lockWrite } from '@/server/db';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,58 +37,74 @@ export async function reportContent(input: ReportInput) {
   }
 
   const sql = getSql();
-  const inserted = await sql`
-    insert into public.reports (reporter_id, review_id, target_user_id, reason, details)
-    values (
-      ${input.reporterId}::uuid,
-      ${input.reviewId ?? null},
-      ${input.targetUserId ?? null},
-      ${input.reason},
-      ${input.details?.slice(0, 1000) ?? null}
+  const query = sql`
+    with target as (
+      select r.id, r.user_id
+      from public.reviews r
+      where r.id = ${input.reviewId ?? null}::bigint
+        and r.user_id <> ${input.reporterId}::uuid
+        and public.can_view_community_review(r.user_id, ${input.reporterId}::uuid, r.status)
+    ), duplicate as (
+      select 1 from public.reports
+      where review_id = ${input.reviewId ?? null}::bigint and reporter_id = ${input.reporterId}::uuid
+    ), inserted as (
+      insert into public.reports (reporter_id, review_id, target_user_id, reason, details)
+      select ${input.reporterId}::uuid, target.id, target.user_id, ${input.reason}, ${input.details ?? null}
+      from target
+      union all
+      select ${input.reporterId}::uuid, null::bigint, p.id, ${input.reason}, ${input.details ?? null}
+      from public.profiles p
+      where ${input.reviewId ?? null}::bigint is null and p.id = ${input.targetUserId ?? null}::uuid
+        and public.can_view_community_profile(p.id, ${input.reporterId}::uuid)
+      on conflict (reporter_id, review_id) where review_id is not null do nothing
+      returning id, review_id
+    ), threshold as (
+      select i.id as report_id, i.review_id,
+        (select count(*) from public.reports p where p.review_id = i.review_id and p.status = 'open') + 1 >= 5 as hide
+      from inserted i where i.review_id is not null
+    ), updated as (
+      update public.reviews r
+      set report_count = r.report_count + 1,
+          status = case when t.hide then 'hidden' else r.status end,
+          moderated_at = case when t.hide then now() else r.moderated_at end
+      from threshold t
+      where r.id = t.review_id
+      returning r.id, t.report_id, t.hide
+    ), audited as (
+      insert into public.review_moderation_actions (review_id, report_id, action)
+      select id, report_id, 'auto_hide' from updated where hide
     )
-    on conflict (reporter_id, review_id) where review_id is not null do nothing
-    returning id
+    select exists(select 1 from inserted) or exists(select 1 from duplicate) as ok
   `;
-
-  // Only a new report counts toward auto-hide; repeat reports are ignored.
-  if (!inserted.length) return { ok: true };
-
-  if (input.reviewId) {
-    await sql`
-      update public.reviews
-      set report_count = report_count + 1
-      where id = ${input.reviewId}
-    `;
-    await sql`
-      update public.reviews
-      set status = 'hidden', moderated_at = now()
-      where id = ${input.reviewId} and status = 'published' and report_count >= 5
-    `;
-  }
-
-  return { ok: true };
+  const rows = input.reviewId
+    ? (await sql.transaction([lockWrite(sql, `review:${input.reviewId}`), query]))[1]
+    : await query;
+  return rows[0]?.ok === true ? { ok: true } : null;
 }
 
-export async function toggleBlock(blockerId: string, blockedId: string) {
+export async function setBlock(blockerId: string, blockedId: string, blocked?: boolean) {
   if (blockerId === blockedId) throw new Error('You cannot block yourself');
   const sql = getSql();
-  await sql`
-    with removed as (
-      delete from public.blocks
-      where blocker_id = ${blockerId}::uuid and blocked_id = ${blockedId}::uuid
-      returning 1
-    )
-    insert into public.blocks (blocker_id, blocked_id)
-    select ${blockerId}::uuid, ${blockedId}::uuid
-    where not exists (select 1 from removed)
-    on conflict do nothing
-  `;
-  const rows = await sql`
-    select 1 from public.blocks
-    where blocker_id = ${blockerId}::uuid and blocked_id = ${blockedId}::uuid
-    limit 1
-  `;
-  return { blocked: rows.length > 0 };
+  const [, rows] = await sql.transaction([
+    lockWrite(sql, `block:${blockerId}:${blockedId}`),
+    sql`
+      with target as (
+        select id from public.profiles where id = ${blockedId}::uuid
+      ), desired as (
+        select id, coalesce(${blocked ?? null}::boolean, not exists (
+          select 1 from public.blocks where blocker_id = ${blockerId}::uuid and blocked_id = target.id
+        )) as blocked from target
+      ), removed as (
+        delete from public.blocks b using desired d
+        where b.blocker_id = ${blockerId}::uuid and b.blocked_id = d.id and not d.blocked
+      ), added as (
+        insert into public.blocks (blocker_id, blocked_id)
+        select ${blockerId}::uuid, id from desired where blocked on conflict do nothing
+      )
+      select blocked from desired
+    `,
+  ]);
+  return rows[0] ? { blocked: rows[0].blocked === true } : null;
 }
 
 export async function listBlockedUsers(blockerId: string) {

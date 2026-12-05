@@ -12,8 +12,8 @@ Built with **Expo SDK 58**, **Expo Router**, **Neon Postgres + Managed Better Au
 - **Search & discover** — Discover defaults to a **For you** grid built from the same Taste DNA feed, with grounded reasons and genre filtering. Search, popular/top-rated/newest browsing, the mixed film-and-series browse, genre filters, shuffle and infinite film results all remain available.
 - **Film pages** — backdrop, poster, runtime, director, cast, streaming providers, similar films, plus box office (budget/revenue), origin and production countries, popularity, and the franchise collection.
 - **Personal library** — films and series together, filtered by All/Films/Series and watchlist, watched or favourites, with ratings and average score.
-- **Public reviews** — one review per film, verdicts (Bakwaas / Time Pass / Go For It / Perfection), vibe tags, liked-by stats and public profiles. Tag people in a review and the title lands in their watched library with a notification inviting their take.
-- **Release discovery** — Talk of the Town ranks movies using community activity and TMDB; Home filters by the viewer's country for theatres, upcoming releases, streaming services and local cinema. The release calendar shows selected films and dated TV season premieres, using region-specific release dates so films that reach a market later are not missed. Discover includes searchable collections.
+- **Public reviews** — one review per film, verdicts (Bakwaas / Time Pass / Go For It / Perfection), vibe tags, liked-by stats and public profiles. Tagging sends an invitation; accepting adds the title to the recipient’s watchlist.
+- **Release discovery** — Talk of the Town ranks movies using public reviews and TMDB; Home filters by country and labels stale or unavailable release information. The release calendar shows regional releases and dated TV season premieres. Discover includes searchable collections.
 - **TV series** — the same detail page as a film (watchlist, watched, rating, favourite, cast, providers, reviews) plus seasons and episodes, first/last air dates, episode counts and length, production status, networks, and last/next episode tracking. Find shows in Discover or search; everything lives in the same Library.
 - **Personal recommendations** — always on for every signed-in account (signed-out browsing falls back to trending). One shared hybrid ranker, seeded by the films you love at onboarding and refined by ratings, favourites, review likes, verdicts, feelings, genre execution and watch history, mixes taste clusters, genre, industry and language affinity, director matches, emotional compatibility, recency and a vote-count prior, then diversifies the rails. Every recommendation carries a grounded reason (“Because you loved X”, “Matches your love of tense films”, “Directed by X”) with More/Less/Already watched/Not interested controls.
 - **Taste DNA** — a visible, confidence-scored profile of genre, emotional, industry and language affinity built from consolidated signals. Correlated actions (favourite + 10/10 + Perfection for one film) count once, ratings are normalised per person, and old signals decay over time.
@@ -62,6 +62,7 @@ Expo Go supports the AI features and manual ticket entry. Development builds add
 | `NEON_AI_GATEWAY_BASE_URL` | Optional fallback AI Gateway branch host (server only) |
 | `NEON_AI_GATEWAY_TOKEN` | Optional fallback AI Gateway credential (server only) |
 | `NEON_AI_GATEWAY_MODEL` | Optional fallback model override |
+| `NEON_AI_GATEWAY_ALLOW_USER_CONTENT` | Set to `true` only after verifying the configured gateway and model meet the app’s privacy policy |
 
 `neon deploy` writes the Neon values into `.env.local`. The TMDB key is only read inside API routes, so it never reaches the client bundle.
 
@@ -126,7 +127,7 @@ src/data/catalog.json  bundled offline TMDB snapshot
 | `GET/POST /api/library` | Read and upsert films and series in watchlist / watched / rating / favourite |
 | `GET/POST /api/reviews` | Public movie reviews and the community feed |
 | `DELETE /api/reviews/:id` | Delete your review |
-| `POST /api/reviews/like` | Toggle a like |
+| `POST /api/reviews/like` | Set a review’s like state |
 | `POST /api/auth/sign-in` | Email or username + password sign-in (username is resolved server-side) |
 | `GET/PATCH /api/profile` | Your profile and settings |
 | `GET /api/users/:username` | Public profile, stats, favourites, reviews |
@@ -134,7 +135,7 @@ src/data/catalog.json  bundled offline TMDB snapshot
 | `GET /api/tv/:id?season=` | Series detail or an episode list |
 | `GET/POST /api/tv/progress` | Saved series and dated episode progress |
 | `POST /api/reports` | Report a review or user; admin queue with `ADMIN_USER_IDS` |
-| `GET/POST /api/blocks` | List blocked people or toggle a block |
+| `GET/POST /api/blocks` | List blocked people or set a block |
 | `POST /api/tags` | Accept or decline a review tag |
 | `GET/PATCH /api/settings` | Privacy and notification settings |
 | `DELETE /api/account` | Delete the signed-in account and app data |
@@ -146,7 +147,7 @@ All write routes verify the Neon Auth JWT against the branch JWKS and resolve th
 
 ### Moderation
 
-- Reports are stored in `reports`; a review is auto-hidden after five distinct reports.
+- Reports are stored in `reports`; a review is auto-hidden after five distinct open reports. Actions are recorded in `review_moderation_actions`.
 - Set `ADMIN_USER_IDS` to a comma-separated list of user ids to read `GET /api/reports` and apply `PATCH /api/reports` (`hide`, `remove`, `dismiss`).
 - Review menus expose report, block and (for your own review) delete.
 - Tagged users receive an actionable notification; accepting adds the title to their watchlist, declining dismisses it.
@@ -164,6 +165,7 @@ npm run cleanup                         # prune rate limits, old AI usage, delet
 - `0001_p0_hardening.sql` adds moderation, blocks, tag consent, settings, AI quota/rate-limit ledgers and hot-path indexes.
 - `0002_p1_integrity.sql` adds `updated_at` triggers, drops the dead embedding/recommender tables and unused AI columns, and installs the retention function.
 - `0004_recommendation_intelligence.sql` adds explicit moods/discovery level, recommendation feedback and impression logging. Emotional fingerprints and genre-execution scores are aggregated from existing reviews, so there is no duplicate movie-intelligence table to keep in sync.
+- `0005_community_and_tv_integrity.sql` adds shared community visibility rules, moderation audit records and manual whole-show watch status. Apply it before deploying the server. Older watched shows with a rating, a review or no episodes are inferred to have been marked manually; other watched shows with episodes are treated as episode-derived.
 - Review writes are a single CTE: review, tag requests, notifications and the matching library row commit together. Review ratings are the source of truth when both a rating and a review exist.
 - Product ratings and likes are atomic; TV progress deletes episodes with the show and promotes a show to `watched` when episodes are marked.
 - RLS is drafted in [`db/rls.example.sql`](db/rls.example.sql). It is intentionally not enabled yet: the HTTP driver opens a fresh transaction per query, so enabling it requires wrapping every authenticated query with `set_config('app.user_id', ...)` and connecting as a non-owner role.
@@ -171,7 +173,7 @@ npm run cleanup                         # prune rate limits, old AI usage, delet
 ### Data integrity
 
 - `saveReview` uses one data-modifying CTE, so partial review/tag/notification/library states cannot commit.
-- `toggleReviewLike` is a single delete-or-insert CTE; two taps cannot double-toggle.
+- Clients send explicit like and block states so retries preserve the requested result. Public title charts and popularity signals use published reviews from public profiles; private library saves and ratings do not contribute.
 - `deleteEntry` and `tv/progress` remove episode progress in the same transaction, and marking episodes promotes the show to `watched`.
 - `ensureProfile` caches existence for five minutes and retries username collisions instead of returning a 500.
 - `posterPath`, `releaseDate`, media type, avatar URLs and titles are validated before storage.
@@ -186,7 +188,8 @@ npm run ios            # iOS (Expo Go)
 npm run android        # Android (Expo Go)
 npm run web            # Web
 npm run lint           # ESLint (expo lint)
-npm test               # Vitest unit tests
+npm test               # Vitest unit tests and disposable PostgreSQL integration tests
+npm run test:web       # Production web export + browser smoke with local fixtures
 npx tsc --noEmit       # Typecheck
 npm run migrate        # Apply db/migrations to DATABASE_URL
 npm run cleanup        # Retention: rate limits, AI usage, deletion audit, impressions
@@ -199,14 +202,19 @@ npm run test:api       # End-to-end API test (needs `npx expo serve --port 8099`
 
 ## Testing and CI
 
-`.github/workflows/ci.yml` runs `npm ci`, `tsc --noEmit`, `expo lint`, Vitest and `expo-doctor` on every push and pull request.
+`.github/workflows/ci.yml` verifies pushes to `master` and pull requests: typecheck, lint, Vitest, Expo Doctor, the production web smoke, and iOS/Android bundle exports.
 
-Unit coverage currently focuses on the pure layers: ticket parsing, verdicts/vibes, embeddings, Taste DNA signal consolidation and request validation. `npm run test:p0` is the API integration suite; it needs a running server and a real Neon Auth branch, and it marks its throwaway users verified directly because the branch's email delivery is not configured yet.
+Vitest creates a disposable in-memory PostgreSQL database, applies the schema and migrations, and checks community writes, settings, TV progress, and account export. The browser smoke uses local auth and API fixtures. To run it locally, install Chromium with `npx playwright install chromium` or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to an installed Chromium executable.
+
+The live API scripts create test users and are opt-in. Put the disposable Neon branch credentials in `.env.test.local`, set `TEST_NEON_AUTH_URL` to that branch’s exact Auth URL, and set `TEST_NEON_DATABASE_HOST` to the database URL’s hostname. Start the local API with those same credentials; the scripts reject a remote API origin. `test:p0` marks its throwaway users verified directly.
 
 ```bash
-npx expo serve --port 8099
+EXPO_NO_DOTENV=1 node --env-file=.env.test.local node_modules/expo/bin/cli export --platform web
+EXPO_NO_DOTENV=1 node --env-file=.env.test.local node_modules/expo/bin/cli serve --port 8099
 npm run test:p0
 ```
+
+Run the [native Maestro smoke](.maestro/p1-native.yaml) against a build pointed at a disposable environment. Start signed out and use a verified fixture account with one pending review tag. Supply `SMOKE_EMAIL`, `SMOKE_PASSWORD`, and `SMOKE_TAGGED_TITLE`, then run `maestro test .maestro/p1-native.yaml` on iOS and Android. The file export also needs a native share-sheet check on each platform.
 
 ## Deployment
 

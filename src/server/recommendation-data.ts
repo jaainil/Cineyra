@@ -58,6 +58,7 @@ export async function getRecommendationInputs(userId: string) {
       from public.review_likes l
       join public.reviews r on r.id = l.review_id
       where l.user_id = ${userId}::uuid and r.media_type = 'movie'
+        and public.can_view_community_review(r.user_id, l.user_id, r.status)
       order by l.created_at desc, l.review_id
       limit 20
     ), feedback as (
@@ -116,6 +117,7 @@ export async function getCommunityVibes(movieIds: number[]) {
     from public.reviews
     cross join lateral unnest(vibes) as labels(label)
     where status = 'published' and media_type = 'movie'
+      and public.can_view_community_review(user_id, null::uuid, status)
       and movie_id = any(${movieIds}::int[])
     group by movie_id, labels.label
   `;
@@ -140,6 +142,7 @@ export async function getCommunityGenreCraft(movieIds: number[]) {
     from public.reviews r
     cross join lateral jsonb_each_text(r.genre_ratings) as entry(key, value)
     where r.status = 'published' and r.media_type = 'movie'
+      and public.can_view_community_review(r.user_id, null::uuid, r.status)
       and r.movie_id = any(${movieIds}::int[])
     group by r.movie_id, entry.key
   `;

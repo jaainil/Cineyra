@@ -1,0 +1,165 @@
+/// <reference types="node" />
+import { readFile, readdir } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { exportAccount } from '@/server/account';
+import {
+  deleteEntry, getLibrary, getMovieReviews, getMovieStats, getNotifications,
+  respondToTag, saveEntry, saveReview, setReviewLike,
+} from '@/server/community';
+import { reportContent, setBlock } from '@/server/moderation';
+import { saveSettings } from '@/server/settings';
+import { removeTvEpisodes, saveTvProgress } from '@/server/tv-progress';
+
+const db = new PGlite({ extensions: { pg_trgm } });
+
+// Keep route SQL and transaction grouping real; only replace the network transport.
+vi.mock('@/server/db', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/server/db')>();
+  function sql(parts: TemplateStringsArray, ...params: unknown[]) {
+    const text = parts.reduce((query, part, i) => query + (i ? `$${i}` : '') + part, '');
+    const run = async (client: Pick<PGlite, 'query'>) => (await client.query(text, params)).rows;
+    return { run, then: (resolve: (rows: unknown[]) => void, reject: (error: unknown) => void) => run(db).then(resolve, reject) };
+  }
+  return {
+    ...original,
+    getSql: () => Object.assign(sql, {
+      transaction: (queries: ReturnType<typeof sql>[]) => db.transaction(async (tx) => {
+        const results = [];
+        for (const query of queries) results.push(await query.run(tx));
+        return results;
+      }),
+    }),
+  };
+});
+
+const users = Array.from({ length: 6 }, (_, i) => `00000000-0000-4000-8000-00000000000${i + 1}`);
+const [author, viewer] = users as [string, string, ...string[]];
+
+beforeAll(async () => {
+  // The managed auth schema is represented by just the columns the app reads.
+  await db.exec(`
+    create schema neon_auth;
+    create table neon_auth."user" (
+      id uuid primary key, name text not null, email text not null,
+      "emailVerified" boolean not null default true, "createdAt" timestamptz not null default now()
+    );
+  `);
+  for (const [i, id] of users.entries()) {
+    await db.query('insert into neon_auth."user" (id, name, email) values ($1, $2, $3)',
+      [id, `Viewer${i}`, `viewer${i}@example.test`]);
+  }
+  await db.exec(await readFile('db/schema.sql', 'utf8'));
+  for (const file of (await readdir('db/migrations')).sort()) {
+    if (file.startsWith('0005_')) {
+      await db.query(`
+        insert into public.entries (user_id, movie_id, media_type, title, status)
+        values ($1, 30, 'tv', 'Legacy manual watch', 'watched'),
+               ($1, 31, 'tv', 'Legacy episode watch', 'watchlist')
+      `, [viewer]);
+      await db.query(`
+        insert into public.tv_episodes_watched (user_id, show_id, season, episode) values ($1, 31, 1, 1)
+      `, [viewer]);
+    }
+    await db.exec(await readFile(`db/migrations/${file}`, 'utf8'));
+  }
+}, 30_000);
+
+afterAll(() => db.close());
+
+describe('P1 database integrity', () => {
+  it('migrates existing whole-show decisions and repairs entries with episode history', async () => {
+    expect(await getLibrary(viewer)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ movieId: 30, status: 'watched', tvManuallyWatched: true }),
+      expect.objectContaining({ movieId: 31, status: 'watched', tvManuallyWatched: false }),
+    ]));
+  });
+
+  it('applies partial settings without losing changes from another writer', async () => {
+    await Promise.all([
+      saveSettings(viewer, { profileVisibility: 'private' }),
+      saveSettings(viewer, { showWatchTime: false }),
+    ]);
+    expect(await saveSettings(viewer, { emailNotifications: false })).toMatchObject({
+      profileVisibility: 'private', showWatchTime: false, emailNotifications: false,
+    });
+  });
+
+  it('applies review visibility to likes, notifications, tags and public aggregates', async () => {
+    const review = await saveReview(author, {
+      movieId: 20, title: 'Test film', rating: 9, body: 'Test review', taggedUserIds: [viewer],
+    });
+    expect(await getNotifications(viewer)).toEqual([expect.objectContaining({ tagStatus: 'pending' })]);
+    expect(await setReviewLike(viewer, review.id, true)).toEqual({ liked: true, likeCount: 1 });
+    expect(await setReviewLike(viewer, review.id, true)).toEqual({ liked: true, likeCount: 1 });
+    expect(await setReviewLike(viewer, review.id, false)).toEqual({ liked: false, likeCount: 0 });
+    expect(await setBlock(viewer, author, true)).toEqual({ blocked: true });
+    expect(await setBlock(viewer, author, true)).toEqual({ blocked: true });
+    expect(await getNotifications(viewer)).toEqual([]);
+    expect(await respondToTag(viewer, review.id, 'accept')).toBeNull();
+    expect(await setReviewLike(viewer, review.id, true)).toBeNull();
+    expect(await setBlock(viewer, author, false)).toEqual({ blocked: false });
+    await saveSettings(author, { profileVisibility: 'private' });
+    expect(await getMovieReviews(20, viewer)).toEqual([]);
+    expect(await getMovieStats(20)).toMatchObject({ reviewCount: 0, ratingCount: 0 });
+    expect(await respondToTag(viewer, review.id, 'accept')).toBeNull();
+    await saveSettings(author, { profileVisibility: 'public' });
+    const responses = await Promise.all([
+      respondToTag(viewer, review.id, 'accept'),
+      respondToTag(viewer, review.id, 'decline'),
+    ]);
+    expect(responses.filter(Boolean)).toHaveLength(1);
+    expect(await respondToTag(viewer, review.id, 'accept')).toEqual(responses[0]);
+    expect((await getLibrary(viewer)).filter(({ movieId }) => movieId === 20)).toHaveLength(responses[0] ? 1 : 0);
+    expect((await getMovieReviews(20, null))[0].tagged).toEqual([]);
+    expect(await getMovieStats(20)).toMatchObject({ reviewCount: 1, ratingCount: 1, averageRating: 9 });
+  });
+
+  it('deduplicates reports and records the auto-hide with the state change', async () => {
+    const review = await saveReview(author, { movieId: 21, title: 'Another film', rating: 5, body: 'Review' });
+    const inputs = users.slice(1).map((reporterId) => ({ reporterId, reviewId: review.id, reason: 'other' as const }));
+    await Promise.all([...inputs, inputs[0]].map(reportContent));
+    expect((await db.query('select report_count, status from public.reviews where id = $1', [review.id])).rows)
+      .toEqual([{ report_count: 5, status: 'hidden' }]);
+    expect((await db.query('select action from public.review_moderation_actions where review_id = $1', [review.id])).rows)
+      .toEqual([{ action: 'auto_hide' }]);
+    expect(await setReviewLike(viewer, review.id, true)).toBeNull();
+  });
+
+  it('keeps manual TV status and episode history independent and exports both', async () => {
+    await saveSettings(author, { profileVisibility: 'public' });
+    const show = { id: 41, title: 'Test series', posterPath: null, releaseDate: null };
+    const episodes = [{ number: 1, title: 'Pilot', runtime: 45, airDate: '2025-01-01' }];
+    await saveTvProgress(author, show, null, 1, episodes);
+    await saveEntry(author, { movieId: show.id, mediaType: 'tv', title: show.title, status: 'watched', favorite: true });
+    expect(await getLibrary(author)).toContainEqual(expect.objectContaining({
+      movieId: show.id, status: 'watched', tvManuallyWatched: false, favorite: true,
+    }));
+    await saveEntry(author, { movieId: show.id, mediaType: 'tv', title: show.title, status: 'watched' });
+    await removeTvEpisodes(author, show.id, 1);
+    expect(await getLibrary(author)).toContainEqual(expect.objectContaining({
+      movieId: show.id, status: 'watched', tvManuallyWatched: true,
+    }));
+    await saveTvProgress(author, show, null, 1, episodes);
+    await saveEntry(author, { movieId: show.id, mediaType: 'tv', title: show.title, status: 'watchlist' });
+    expect(await exportAccount(author)).toMatchObject({
+      schemaVersion: 1,
+      account: { email: 'viewer0@example.test' },
+      settings: { profile_visibility: 'public' },
+      episodes: [{ show_id: show.id, season: 1, episode: 1 }],
+      entries: expect.arrayContaining([expect.objectContaining({
+        movie_id: show.id, status: 'watched', tv_manually_watched: false,
+      })]),
+      likes: [], blocks: [], starterFilms: [],
+    });
+    await removeTvEpisodes(author, show.id, 1);
+    expect(await getLibrary(author)).toContainEqual(expect.objectContaining({
+      movieId: show.id, status: 'watchlist', watchedAt: null,
+    }));
+    await saveTvProgress(author, show, null, 1, episodes);
+    await deleteEntry(author, show.id, 'tv');
+    expect((await exportAccount(author)).episodes).toEqual([]);
+  });
+});

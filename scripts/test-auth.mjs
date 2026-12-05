@@ -5,18 +5,20 @@
  * Creates a real email/password account against the linked Neon Auth branch,
  * then reads the current user back through a session.
  *
- * Usage: node --env-file=.env.local scripts/test-auth.mjs
+ * Usage: npm run test:auth (against a disposable branch).
  */
 import { randomUUID } from 'node:crypto';
 
 import { createAuthClient } from '@neon/auth';
 import { BetterAuthVanillaAdapter } from '@neon/auth/vanilla/adapters';
+import { assertTestTarget } from './test-target.mjs';
 
 const baseURL = process.env.NEON_AUTH_BASE_URL;
 if (!baseURL) {
   console.error('NEON_AUTH_BASE_URL is missing. Run `neon deploy` first.');
   process.exit(1);
 }
+assertTestTarget({ authUrl: baseURL });
 
 let sessionCookie = '';
 

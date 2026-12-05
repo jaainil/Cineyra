@@ -1,40 +1,14 @@
-import { getUserId, unauthorized } from '@/server/auth';
-import { openRouterJson } from '@/server/openrouter';
-import { enforceAiQuota, enforceRateLimit } from '@/server/rate-limit';
+import { aiError, aiRoute, readAiMedia } from '@/server/ai-request';
+import { openRouterConfigured, openRouterJson } from '@/server/openrouter';
 import { searchMovies } from '@/server/tmdb';
 import type { MovieSummary } from '@/types/movie';
-
-type ReelResult = {
-  titles?: { title?: string; year?: number | string }[];
-};
 
 type Media =
   | { kind: 'image'; url: string }
   | { kind: 'video'; url: string };
 
-export async function POST(request: Request) {
-  const userId = await getUserId(request);
-  if (!userId) return unauthorized();
-
-  const limited = await enforceRateLimit(request, {
-    name: 'ai-reel',
-    limit: 20,
-    windowSeconds: 60 * 60,
-    userId,
-  });
-  if (limited) return limited;
-  const quota = await enforceAiQuota(userId, 'reel', 10);
-  if (quota) return quota;
-
-  const declared = Number(request.headers.get('content-length') ?? 0);
-  if (Number.isFinite(declared) && declared > 13_000_000) {
-    return Response.json({ error: 'Choose a screenshot or recording under 8 MB.' }, { status: 413 });
-  }
-
-  const body = await request.json().catch(() => null);
-  const image = body && typeof body.image === 'string' ? body.image : '';
-  const video = body && typeof body.video === 'string' ? body.video : '';
-  const legacyUrl = body && typeof body.url === 'string' ? body.url.trim() : '';
+export const POST = aiRoute('reel', { hourly: 20, daily: 10, media: true }, async ({ body, signal, charge }) => {
+  const legacyUrl = typeof body.url === 'string' ? body.url.trim() : '';
   if (legacyUrl) {
     return Response.json(
       {
@@ -45,26 +19,28 @@ export async function POST(request: Request) {
     );
   }
 
+  const image = readAiMedia(body.image, 'image');
+  const video = readAiMedia(body.video, 'video');
   let media: Media | null = null;
-  if (image.startsWith('data:image/') && image.length <= 12_000_000) {
+  if (image) {
     media = { kind: 'image', url: image };
   } else if (video) {
-    if (!/^data:video\/(?:mp4|mov|webm);base64,/.test(video) || video.length > 11_200_000) {
-      return Response.json({ error: 'Choose an MP4, MOV or WebM recording under 8 MB.' }, { status: 400 });
-    }
     media = { kind: 'video', url: video };
   }
 
   if (!media) {
-    return Response.json({ error: 'Upload a screenshot or screen recording of the list.' }, { status: 400 });
+    return aiError(400, 'invalid_input', 'Upload a supported screenshot or MP4, MOV or WebM recording.');
   }
+  if (!openRouterConfigured()) return aiError(503, 'ai_unavailable', 'Import is temporarily unavailable.');
+  const quota = await charge();
+  if (quota) return quota;
 
   const mediaPart =
     media.kind === 'video'
       ? ({ type: 'video_url', video_url: { url: media.url } } as const)
       : ({ type: 'image_url', image_url: { url: media.url } } as const);
 
-  const result = await openRouterJson<ReelResult>(
+  const result = await openRouterJson<{ titles?: unknown }>(
     [
       {
         role: 'system',
@@ -87,26 +63,26 @@ export async function POST(request: Request) {
         ],
       },
     ],
-    { temperature: 0.2, maxTokens: 800, retries: 2 }
+    { temperature: 0.2, maxTokens: 800, signal, retryTransient: true }
   );
 
-  const titles = (result?.data.titles ?? [])
-    .map((item) => ({
-      title: typeof item.title === 'string' ? item.title.trim().slice(0, 180) : '',
-      year: Number(item.year),
-    }))
-    .filter((item) => item.title.length > 1)
-    .slice(0, 15);
+  if (!Array.isArray(result?.data.titles)) {
+    return aiError(503, 'ai_unavailable', 'Import is temporarily unavailable. Try again in a moment.');
+  }
+  const titles = result.data.titles.slice(0, 20).flatMap((item: unknown) => {
+    if (!item || typeof item !== 'object' || !('title' in item) || typeof item.title !== 'string') return [];
+    const title = item.title.trim().slice(0, 180);
+    const rawYear = 'year' in item ? item.year : null;
+    const year = typeof rawYear === 'string' || typeof rawYear === 'number' ? Number(rawYear) : NaN;
+    return title.length > 1 ? [{ title, year }] : [];
+  }).slice(0, 15);
 
   if (!titles.length) {
-    return Response.json(
-      { error: 'No movie titles were found in that post. Try a clearer screenshot.' },
-      { status: 422 }
-    );
+    return aiError(422, 'no_match', 'No movie titles were found in that post. Try a clearer screenshot.');
   }
 
   const matches = await Promise.allSettled(
-    titles.map((item) => searchMovies(item.title, 1))
+    titles.map((item) => searchMovies(item.title, 1, signal))
   );
   const movies: MovieSummary[] = [];
   for (const [index, match] of matches.entries()) {
@@ -116,6 +92,12 @@ export async function POST(request: Request) {
     const movie = exact.find((item) => Number(item.releaseDate?.slice(0, 4)) === year) ?? exact[0];
     if (movie && !movies.some((item) => item.id === movie.id)) movies.push(movie);
   }
+  if (!movies.length) {
+    const live = matches.some((match) => match.status === 'fulfilled' && match.value.source === 'tmdb');
+    return live
+      ? aiError(422, 'no_match', 'We found titles but couldn’t match them to TMDB.')
+      : aiError(503, 'catalog_unavailable', 'The movie catalog is temporarily unavailable.');
+  }
 
   return Response.json({
     movies,
@@ -123,7 +105,7 @@ export async function POST(request: Request) {
     source: 'ai',
     mediaKind: media.kind,
   });
-}
+});
 
 function normalizeTitle(value: string) {
   return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]/gu, '');

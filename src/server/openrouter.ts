@@ -19,11 +19,8 @@ export function resolveCloudModel() {
   return CLOUD_CHAT_MODEL;
 }
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function parseJson<T>(text: string): T | null {  try {
+function parseJson<T>(text: string): T | null {
+  try {
     return JSON.parse(text) as T;
   } catch {
     const start = text.indexOf('{');
@@ -48,8 +45,9 @@ export async function openRouterJson<T>(
   options: {
     temperature?: number;
     maxTokens?: number;
-    retries?: number;
-  } = {}
+    signal: AbortSignal;
+    retryTransient?: boolean;
+  }
 ): Promise<{ data: T; model: string } | null> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) return null;
@@ -59,17 +57,16 @@ export async function openRouterJson<T>(
   const maxTokens = reasoningModel
     ? Math.max(options.maxTokens ?? 0, 2500)
     : options.maxTokens ?? 600;
-  const timeout = reasoningModel ? 45000 : 25000;
   const body = {
     model,
     messages,
     temperature: options.temperature ?? 0.4,
     max_tokens: maxTokens,
     response_format: { type: 'json_object' as const },
-    provider: { require_parameters: true },
+    provider: { require_parameters: true, data_collection: 'deny' },
   };
 
-  async function request(withFormat: boolean) {
+  async function request(signal: AbortSignal) {
     return fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -78,50 +75,36 @@ export async function openRouterJson<T>(
         'HTTP-Referer': process.env.OPENROUTER_SITE_URL ?? 'https://cineyar.altctrlai.com',
         'X-Title': 'Cineyra',
       },
-      body: JSON.stringify(
-        withFormat
-          ? body
-          : {
-              model: body.model,
-              messages: body.messages,
-              temperature: body.temperature,
-              max_tokens: body.max_tokens,
-              provider: body.provider,
-            }
-      ),
-      signal: AbortSignal.timeout(timeout),
+      body: JSON.stringify(body),
+      signal,
     });
   }
 
   const started = Date.now();
   try {
-    const attempts = Math.max(1, (options.retries ?? 0) + 1);
+    const attempts = options.retryTransient ? 2 : 1;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
+      options.signal.throwIfAborted();
       let response: Response;
       try {
-        response = await request(true);
-        if (response.status === 400) response = await request(false);
+        response = await request(AbortSignal.any([options.signal, AbortSignal.timeout(5500)]));
       } catch (error) {
+        options.signal.throwIfAborted();
         logError('ai.openrouter.request', error, { model, attempt: attempt + 1 });
-        if (attempt < attempts - 1) await sleep(300 * 2 ** attempt);
-        continue;
+        // A timed-out upload may already be processing. Don't submit it again.
+        return null;
       }
 
       if (!response.ok) {
-        const retryAfter = Number(response.headers.get('retry-after'));
+        const retryAfter = response.headers.get('retry-after');
         logWarn('ai.openrouter.http', {
           model,
           status: response.status,
           attempt: attempt + 1,
           latencyMs: Date.now() - started,
         });
-        if (attempt < attempts - 1) {
-          await sleep(
-            Number.isFinite(retryAfter) && retryAfter > 0
-              ? retryAfter * 1000
-              : 300 * 2 ** attempt
-          );
-        }
+        void response.body?.cancel().catch(() => {});
+        if (retryAfter || ![502, 503, 504].includes(response.status)) return null;
         continue;
       }
 
@@ -132,7 +115,7 @@ export async function openRouterJson<T>(
       const text = data.choices?.[0]?.message?.content;
       if (typeof text !== 'string') {
         logWarn('ai.openrouter.empty', { model, attempt: attempt + 1 });
-        continue;
+        return null;
       }
       const parsed = parseJson<T>(text);
       if (parsed) {
@@ -147,10 +130,12 @@ export async function openRouterJson<T>(
         return { data: parsed, model };
       }
       logWarn('ai.openrouter.parse', { model, attempt: attempt + 1 });
+      return null;
     }
     logWarn('ai.openrouter.failed', { model, latencyMs: Date.now() - started });
     return null;
   } catch (error) {
+    options.signal.throwIfAborted();
     logError('ai.openrouter.unexpected', error, { model, latencyMs: Date.now() - started });
     return null;
   }

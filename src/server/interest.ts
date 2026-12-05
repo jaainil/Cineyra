@@ -19,26 +19,19 @@ async function getCommunityCounts(window: InterestWindow) {
 
   const rows = days
     ? await sql`
-        select movie_id, count(distinct user_id)::int as count
-        from (
-          select movie_id, user_id
-          from public.entries
-          where media_type = 'movie' and updated_at >= now() - (${days} * interval '1 day')
-          union all
-          select movie_id, user_id
-          from public.reviews
-          where media_type = 'movie' and created_at >= now() - (${days} * interval '1 day')
-        ) activity
+        select movie_id, count(*)::int as count
+        from public.reviews
+        where media_type = 'movie' and status = 'published'
+          and created_at >= now() - (${days} * interval '1 day')
+          and public.can_view_community_review(user_id, null::uuid, status)
         group by movie_id
         order by count desc limit 100
       `
     : await sql`
-        select movie_id, count(distinct user_id)::int as count
-        from (
-          select movie_id, user_id from public.entries where media_type = 'movie'
-          union all
-          select movie_id, user_id from public.reviews where media_type = 'movie'
-        ) activity
+        select movie_id, count(*)::int as count
+        from public.reviews
+        where media_type = 'movie' and status = 'published'
+          and public.can_view_community_review(user_id, null::uuid, status)
         group by movie_id
         order by count desc limit 100
       `;
@@ -52,7 +45,7 @@ async function getCommunityCounts(window: InterestWindow) {
 
 /**
  * Blends real community activity in the selected window with TMDB popularity.
- * Community signals get a meaningful boost without letting one save distort
+ * Public reviews get a meaningful boost without letting one review distort
  * the list too much.
  */
 export async function getMostInterested(

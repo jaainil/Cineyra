@@ -135,7 +135,7 @@ export async function POST(request: Request) {
       verdict: body.verdict === undefined ? undefined : readVerdict(body.verdict),
       taggedUserIds: Array.isArray(body.taggedUserIds)
         ? body.taggedUserIds.filter((id: unknown): id is string => typeof id === 'string').slice(0, 10)
-        : [],
+        : undefined,
       posterPath: readPosterPath(body.posterPath),
       releaseDate: readReleaseDate(body.releaseDate),
     });

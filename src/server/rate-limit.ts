@@ -12,9 +12,9 @@ function retryAfter(startsAt: number, windowSeconds: number) {
   return Math.max(1, Math.ceil((startsAt + windowSeconds * 1000 - Date.now()) / 1000));
 }
 
-export function rateLimited(retry: number, message = 'Too many requests. Try again in a moment.') {
+export function rateLimited(retry: number, message = 'Too many requests. Try again in a moment.', code = 'rate_limited') {
   return Response.json(
-    { error: message },
+    { error: message, code },
     {
       status: 429,
       headers: {
@@ -72,8 +72,8 @@ export async function enforceRateLimit(
 
 /** Per-user daily AI budget. Returns a 429 once the route quota is exhausted. */
 export async function enforceAiQuota(userId: string, route: string, limit: number) {
-  const sql = getSql();
   try {
+    const sql = getSql();
     const rows = await sql`
       insert into public.ai_usage (user_id, day, route, count)
       values (${userId}::uuid, current_date, ${route}, 1)
@@ -83,12 +83,16 @@ export async function enforceAiQuota(userId: string, route: string, limit: numbe
     const count = Number((rows[0] as { count?: number } | undefined)?.count ?? 1);
     if (count > limit) {
       const tomorrow = new Date();
-      tomorrow.setHours(24, 0, 0, 0);
+      tomorrow.setUTCHours(24, 0, 0, 0);
       const seconds = Math.max(60, Math.ceil((tomorrow.getTime() - Date.now()) / 1000));
-      return rateLimited(seconds, 'You have reached today’s AI limit. Try again tomorrow.');
+      return rateLimited(seconds, 'You have reached today’s AI limit. Try again tomorrow.', 'ai_quota_exceeded');
     }
   } catch (error) {
     console.error('[ai-quota]', route, error);
+    return Response.json(
+      { error: 'AI is temporarily unavailable. Try again later.', code: 'ai_unavailable' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
   }
   return null;
 }

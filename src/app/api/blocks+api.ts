@@ -1,5 +1,5 @@
 import { getUserId, unauthorized } from '@/server/auth';
-import { isUuid, listBlockedUsers, toggleBlock } from '@/server/moderation';
+import { isUuid, listBlockedUsers, setBlock } from '@/server/moderation';
 import { enforceRateLimit } from '@/server/rate-limit';
 
 export async function GET(request: Request) {
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (limited) return limited;
 
   const body = await request.json().catch(() => null);
-  const target = (body as Record<string, unknown> | null)?.userId;
+  const target = typeof body?.userId === 'string' ? body.userId.toLowerCase() : null;
   if (!isUuid(target)) {
     return Response.json({ error: 'Invalid userId' }, { status: 400 });
   }
@@ -30,6 +30,10 @@ export async function POST(request: Request) {
     return Response.json({ error: 'You cannot block yourself' }, { status: 400 });
   }
 
-  const result = await toggleBlock(userId, target);
+  if (body.blocked !== undefined && typeof body.blocked !== 'boolean') {
+    return Response.json({ error: 'blocked must be a boolean' }, { status: 400 });
+  }
+  const result = await setBlock(userId, target, body.blocked);
+  if (!result) return Response.json({ error: 'User not found' }, { status: 404 });
   return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
 }

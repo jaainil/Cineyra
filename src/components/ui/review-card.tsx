@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/ui/avatar';
 import { StarRating } from '@/components/ui/rating';
@@ -26,7 +26,9 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
   const [liked, setLiked] = useState(review.likedByMe);
   const [likeCount, setLikeCount] = useState(review.likeCount);
   const [busy, setBusy] = useState(false);
-  const [menuBusy, setMenuBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [message, setMessage] = useState('');
+  const [hidden, setHidden] = useState(false);
 
   async function report() {
     try {
@@ -34,9 +36,9 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
         method: 'POST',
         body: { reviewId: review.id, targetUserId: review.author.id, reason: 'other' },
       });
-      Alert.alert('Thanks for the report', 'Our moderators will take a look.');
+      setMessage('Thanks for the report. Our moderators will take a look.');
     } catch (error) {
-      Alert.alert('Could not send report', error instanceof Error ? error.message : 'Try again.');
+      setMessage(error instanceof Error ? error.message : 'Could not send the report. Try again.');
     }
   }
 
@@ -44,22 +46,23 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
     try {
       await api('/api/blocks', {
         method: 'POST',
-        body: { userId: review.author.id },
+        body: { userId: review.author.id, blocked: true },
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setHidden(true);
       onHidden?.(review.id);
-      Alert.alert('Blocked', `You will no longer see content from @${review.author.username}.`);
     } catch (error) {
-      Alert.alert('Could not block', error instanceof Error ? error.message : 'Try again.');
+      setMessage(error instanceof Error ? error.message : 'Could not block this account. Try again.');
     }
   }
 
   async function remove() {
     try {
       await api(`/api/reviews/${review.id}`, { method: 'DELETE' });
+      setHidden(true);
       onHidden?.(review.id);
     } catch (error) {
-      Alert.alert('Could not delete', error instanceof Error ? error.message : 'Try again.');
+      setMessage(error instanceof Error ? error.message : 'Could not delete the review. Try again.');
     }
   }
 
@@ -68,43 +71,13 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
       router.push('/sign-in');
       return;
     }
-    if (menuBusy) return;
-    setMenuBusy(true);
-    const done = () => setMenuBusy(false);
+    setMenuOpen(true);
+  }
 
-    if (review.isMine) {
-      Alert.alert('Your review', 'Delete this review permanently?', [
-        { text: 'Cancel', style: 'cancel', onPress: done },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            done();
-            void remove();
-          },
-        },
-      ]);
-      return;
-    }
-
-    Alert.alert('Review options', undefined, [
-      {
-        text: 'Report review',
-        onPress: () => {
-          done();
-          void report();
-        },
-      },
-      {
-        text: `Block @${review.author.username}`,
-        style: 'destructive',
-        onPress: () => {
-          done();
-          void block();
-        },
-      },
-      { text: 'Cancel', style: 'cancel', onPress: done },
-    ]);
+  function runMenuAction(action: () => Promise<void>) {
+    setMenuOpen(false);
+    setMessage('');
+    void action();
   }
 
   async function toggleLike() {
@@ -123,14 +96,15 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
     try {
       const result = await api<{ liked: boolean; likeCount: number }>('/api/reviews/like', {
         method: 'POST',
-        body: { reviewId: review.id },
+        body: { reviewId: review.id, liked: nextLiked },
       });
       setLiked(result.liked);
       setLikeCount(result.likeCount);
       onLikeChange?.(review.id, result.liked, result.likeCount);
-    } catch {
+    } catch (error) {
       setLiked(!nextLiked);
       setLikeCount((count) => Math.max(0, count + (nextLiked ? -1 : 1)));
+      setMessage(error instanceof Error ? error.message : 'Could not update your like.');
     } finally {
       setBusy(false);
     }
@@ -144,8 +118,36 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
     else router.push(`/movie/${review.movieId}`);
   };
 
+  if (hidden) return null;
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <View style={styles.menuBackdrop}>
+          <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <View accessibilityViewIsModal style={styles.menuPanel}>
+            <Text accessibilityRole="header" style={styles.name}>
+              {review.isMine ? 'Delete this review permanently?' : 'Review options'}
+            </Text>
+            {review.isMine ? (
+              <Pressable accessibilityRole="button" style={styles.menuAction} onPress={() => runMenuAction(remove)}>
+                <Text style={styles.menuDanger}>Delete review</Text>
+              </Pressable>
+            ) : (
+              <>
+                <Pressable accessibilityRole="button" style={styles.menuAction} onPress={() => runMenuAction(report)}>
+                  <Text style={styles.name}>Report review</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" style={styles.menuAction} onPress={() => runMenuAction(block)}>
+                  <Text style={styles.menuDanger}>Block @{review.author.username}</Text>
+                </Pressable>
+              </>
+            )}
+            <Pressable accessibilityRole="button" style={styles.menuAction} onPress={() => setMenuOpen(false)}>
+              <Text style={styles.name}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       <View style={styles.header}>
         <Pressable
           style={styles.author}
@@ -238,6 +240,10 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
 
       <View style={styles.footer}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={liked ? 'Unlike review' : 'Like review'}
+          accessibilityState={{ selected: liked, disabled: busy }}
+          disabled={busy}
           onPress={() => void toggleLike()}
           style={({ pressed }) => [styles.likeButton, pressed && styles.pressed]}>
           <Ionicons
@@ -256,6 +262,7 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
           <Text style={styles.filmButtonText}>{review.mediaType === 'tv' ? 'View series' : 'View film'}</Text>
         </Pressable>
       </View>
+      {message ? <Text accessibilityLiveRegion="polite" style={styles.handle}>{message}</Text> : null}
     </View>
   );
 }
@@ -272,6 +279,10 @@ const styles = StyleSheet.create({
   cardCompact: {
     backgroundColor: 'rgba(18,18,23,0.86)',
   },
+  menuBackdrop: { flex: 1, padding: 24, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.62)' },
+  menuPanel: { alignSelf: 'center', width: '100%', maxWidth: 420, backgroundColor: colors.panel, borderRadius: radius.lg, padding: 20 },
+  menuAction: { minHeight: 48, justifyContent: 'center' },
+  menuDanger: { color: colors.danger, fontFamily: fonts.semibold },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

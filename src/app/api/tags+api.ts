@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const reviewId = Number((body as Record<string, unknown> | null)?.reviewId);
   const action = (body as Record<string, unknown> | null)?.action;
-  if (!Number.isInteger(reviewId) || reviewId < 1 ||
+  if (!Number.isSafeInteger(reviewId) || reviewId < 1 ||
       (action !== 'accept' && action !== 'decline')) {
     return Response.json({ error: 'Invalid tag action' }, { status: 400 });
   }

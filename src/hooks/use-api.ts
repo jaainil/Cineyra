@@ -10,13 +10,13 @@ type State<T> = {
 
 export function useApi<T>(
   path: string | null,
-  options: { enabled?: boolean } = {}
+  options: { enabled?: boolean; scope?: string } = {}
 ) {
   const enabled = options.enabled ?? true;
   const [version, setVersion] = useState(0);
   const [state, setState] = useState<State<T>>({ key: '', data: null, error: null });
 
-  const key = path ? `${path}::${version}` : '';
+  const key = path && enabled ? JSON.stringify([path, options.scope, version]) : '';
   const isLoading = !!path && enabled && state.key !== key;
 
   const refresh = useCallback(() => setVersion((value) => value + 1), []);
@@ -42,8 +42,8 @@ export function useApi<T>(
   }, [path, key, enabled]);
 
   return {
-    data: state.key === key ? state.data : null,
-    error: state.key === key ? state.error : null,
+    data: key && state.key === key ? state.data : null,
+    error: key && state.key === key ? state.error : null,
     isLoading,
     refresh,
     setData: (data: T | null) => setState({ key, data, error: null }),

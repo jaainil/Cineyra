@@ -164,6 +164,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
   const shownRating =
     optimisticRating !== undefined ? optimisticRating : (entry?.rating ?? null);
+  const manuallyWatched = entry?.tvManuallyWatched ?? (entry?.status === 'watched');
 
   useFocusEffect(
     useCallback(() => {
@@ -224,7 +225,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
   async function onWatched() {
     if (!detail || !requireAuth()) return;
-    const wasWatched = entry?.status === 'watched';
+    const wasWatched = manuallyWatched;
     const result = await toggleWatched(detail);
     if (!result.ok) return;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -528,9 +529,9 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               onPress={() => void onWatchlist()}
             />
             <ActionButton
-              icon={entry?.status === 'watched' ? 'checkmark-circle' : 'checkmark-circle-outline'}
-              label="Watched"
-              active={entry?.status === 'watched'}
+              icon={manuallyWatched ? 'checkmark-circle' : 'checkmark-circle-outline'}
+              label={isMovie ? 'Watched' : 'Whole show'}
+              active={manuallyWatched}
               onPress={() => void onWatched()}
             />
             <ActionButton icon="create-outline" label="Review" onPress={openReview} />

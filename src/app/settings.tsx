@@ -1,13 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
@@ -21,6 +19,7 @@ import { LEGAL } from '@/constants/legal';
 import { useApi } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { saveAccountExport } from '@/lib/save-account-export';
 import type { BlockedUser, UserSettings } from '@/types/movie';
 
 const DEFAULT_SETTINGS: UserSettings = {
@@ -37,9 +36,17 @@ export default function SettingsScreen() {
   const blocksQuery = useApi<{ users: BlockedUser[] }>(user ? '/api/blocks' : null);
   const settings = settingsQuery.data?.settings ?? DEFAULT_SETTINGS;
   const [saving, setSaving] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const [settingsError, setSettingsError] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+  const settingsWrite = useRef(false);
   const [deleting, setDeleting] = useState(false);
 
   async function update(patch: Partial<UserSettings>) {
+    if (settingsWrite.current || !settingsQuery.data) return;
+    settingsWrite.current = true;
+    setSavingSettings(true);
+    setSettingsError('');
     const previous = settings;
     settingsQuery.setData({ settings: { ...previous, ...patch } });
     try {
@@ -50,35 +57,21 @@ export default function SettingsScreen() {
       settingsQuery.setData({ settings: result.settings });
     } catch (error) {
       settingsQuery.setData({ settings: previous });
-      Alert.alert(
-        'Could not save',
-        error instanceof Error ? error.message : 'Try again in a moment.'
-      );
+      setSettingsError(error instanceof Error ? error.message : 'Could not save. Try again in a moment.');
+    } finally {
+      settingsWrite.current = false;
+      setSavingSettings(false);
     }
   }
 
   async function exportData() {
     setSaving(true);
+    setExportError('');
     try {
       const data = await api<Record<string, unknown>>('/api/account/export');
-      const json = JSON.stringify(data, null, 2);
-      if (Platform.OS === 'web') {
-        const clipboard = (globalThis as { navigator?: { clipboard?: { writeText?: (text: string) => Promise<void> } } })
-          .navigator?.clipboard;
-        if (clipboard?.writeText) {
-          await clipboard.writeText(json);
-          Alert.alert('Copied', 'Your data export was copied to the clipboard.');
-        } else {
-          Alert.alert('Export ready', 'Your data export could not be copied on this browser.');
-        }
-      } else {
-        await Share.share({ message: json, title: 'Cineyra data export' });
-      }
+      await saveAccountExport(JSON.stringify(data, null, 2));
     } catch (error) {
-      Alert.alert(
-        'Could not export',
-        error instanceof Error ? error.message : 'Try again in a moment.'
-      );
+      setExportError(error instanceof Error ? error.message : 'Could not export. Try again in a moment.');
     } finally {
       setSaving(false);
     }
@@ -118,7 +111,7 @@ export default function SettingsScreen() {
 
   async function unblock(person: BlockedUser) {
     try {
-      await api('/api/blocks', { method: 'POST', body: { userId: person.id } });
+      await api('/api/blocks', { method: 'POST', body: { userId: person.id, blocked: false } });
       blocksQuery.setData({
         users: (blocksQuery.data?.users ?? []).filter((item) => item.id !== person.id),
       });
@@ -161,11 +154,20 @@ export default function SettingsScreen() {
         <Text style={styles.title}>Your account,{'\n'}your rules.</Text>
 
         <Section title="Privacy">
+          {settingsQuery.error || settingsError ? (
+            <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>{settingsQuery.error ?? settingsError}</Text>
+          ) : null}
+          {settingsQuery.error ? (
+            <Pressable accessibilityRole="button" onPress={settingsQuery.refresh} style={styles.ghostButton}>
+              <Text style={styles.ghostButtonText}>Retry loading privacy settings</Text>
+            </Pressable>
+          ) : null}
           <ToggleRow
             icon="globe-outline"
             label="Public profile"
             hint="Anyone can see your profile and reviews"
             value={settings.profileVisibility === 'public'}
+            disabled={savingSettings || !settingsQuery.data}
             onValueChange={(value) =>
               void update({ profileVisibility: value ? 'public' : 'private' })
             }
@@ -176,6 +178,7 @@ export default function SettingsScreen() {
             label="Allow tagging"
             hint="People can invite you to review a film"
             value={settings.allowTagging}
+            disabled={savingSettings || !settingsQuery.data}
             onValueChange={(value) => void update({ allowTagging: value })}
           />
           <Divider />
@@ -184,6 +187,7 @@ export default function SettingsScreen() {
             label="Show watch time"
             hint="Display your total watch time on your profile"
             value={settings.showWatchTime}
+            disabled={savingSettings || !settingsQuery.data}
             onValueChange={(value) => void update({ showWatchTime: value })}
           />
           <Divider />
@@ -192,6 +196,7 @@ export default function SettingsScreen() {
             label="Email notifications"
             hint="Account and security emails only"
             value={settings.emailNotifications}
+            disabled={savingSettings || !settingsQuery.data}
             onValueChange={(value) => void update({ emailNotifications: value })}
           />
         </Section>
@@ -238,10 +243,11 @@ export default function SettingsScreen() {
           <ActionRow
             icon="download-outline"
             label="Download my data"
-            hint="Profile, library, reviews and preferences as JSON"
+            hint="Download your account and activity as a JSON file"
             onPress={() => void exportData()}
             busy={saving}
           />
+          {exportError ? <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>{exportError}</Text> : null}
           <Divider />
           <ActionRow
             icon="trash-outline"
@@ -304,12 +310,14 @@ function ToggleRow({
   label,
   hint,
   value,
+  disabled,
   onValueChange,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   hint?: string;
   value: boolean;
+  disabled: boolean;
   onValueChange: (value: boolean) => void;
 }) {
   return (
@@ -320,6 +328,8 @@ function ToggleRow({
         {hint ? <Text style={styles.rowHint}>{hint}</Text> : null}
       </View>
       <Switch
+        accessibilityLabel={label}
+        disabled={disabled}
         value={value}
         onValueChange={onValueChange}
         trackColor={{ false: colors.panelRaised, true: 'rgba(233,182,76,0.55)' }}

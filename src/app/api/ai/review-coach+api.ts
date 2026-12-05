@@ -1,35 +1,26 @@
-import { getUserId, unauthorized } from '@/server/auth';
-import { chatJson } from '@/server/ai';
-import { openRouterJson } from '@/server/openrouter';
-import { enforceAiQuota, enforceRateLimit } from '@/server/rate-limit';
+import { aiError, aiRoute } from '@/server/ai-request';
+import { aiGatewayConfigured, chatJson } from '@/server/ai';
+import { openRouterConfigured, openRouterJson } from '@/server/openrouter';
 
 type CoachResult = { questions?: string[] };
 
-export async function POST(request: Request) {
-  const userId = await getUserId(request);
-  if (!userId) return unauthorized();
-
-  const limited = await enforceRateLimit(request, {
-    name: 'ai-review-coach',
-    limit: 60,
-    windowSeconds: 60 * 60,
-    userId,
-  });
-  if (limited) return limited;
-  const quota = await enforceAiQuota(userId, 'review-coach', 30);
-  if (quota) return quota;
-
-  const body = await request.json().catch(() => null);
+export const POST = aiRoute('review-coach', { hourly: 60, daily: 30 }, async ({ body, signal, charge }) => {
   const title =
     body && typeof body.title === 'string' ? body.title.trim().slice(0, 180) : '';
   const genres = Array.isArray(body?.genres)
-    ? body.genres.filter((genre: unknown): genre is string => typeof genre === 'string').slice(0, 8)
+    ? body.genres.filter((genre: unknown): genre is string => typeof genre === 'string')
+      .slice(0, 8).map((genre) => genre.slice(0, 80))
     : [];
   const rating = Number(body?.rating);
 
   if (!title) {
-    return Response.json({ error: 'A film title is required.' }, { status: 400 });
+    return aiError(400, 'invalid_input', 'A film title is required.');
   }
+  if (!openRouterConfigured() && !aiGatewayConfigured()) {
+    return aiError(503, 'ai_unavailable', 'Review Coach is temporarily unavailable.');
+  }
+  const quota = await charge();
+  if (quota) return quota;
 
   const messages = [
     {
@@ -52,16 +43,9 @@ export async function POST(request: Request) {
     },
   ];
 
-  const cloud = await openRouterJson<CoachResult>(messages, {
-    temperature: 0.7,
-    maxTokens: 350,
-  });
-  const result =
-    cloud?.data ??
-    (await chatJson<CoachResult>(messages, {
-      temperature: 0.7,
-      maxTokens: 350,
-    }));
+  const options = { temperature: 0.7, maxTokens: 350, signal };
+  const cloud = await openRouterJson<CoachResult>(messages, options);
+  const result = Array.isArray(cloud?.data.questions) ? cloud.data : await chatJson<CoachResult>(messages, options);
 
   const questions = Array.isArray(result?.questions)
     ? result.questions
@@ -71,8 +55,7 @@ export async function POST(request: Request) {
         .slice(0, 3)
     : [];
 
-  return Response.json({
-    questions,
-    source: questions.length ? 'ai' : 'unavailable',
-  });
-}
+  return questions.length
+    ? Response.json({ questions, source: 'ai' })
+    : aiError(503, 'ai_unavailable', 'Review Coach is temporarily unavailable. Use the built-in prompts below.');
+});

@@ -8,12 +8,13 @@
  *
  * Usage:
  *   npx expo serve --port 8099
- *   node --env-file=.env.local scripts/test-api.mjs
+ *   npm run test:api
  */
 import { randomUUID } from 'node:crypto';
 
 import { createAuthClient } from '@neon/auth';
 import { BetterAuthVanillaAdapter } from '@neon/auth/vanilla/adapters';
+import { assertTestTarget } from './test-target.mjs';
 
 const API = process.env.TEST_API_ORIGIN ?? 'http://localhost:8099';
 const authURL = process.env.NEON_AUTH_BASE_URL;
@@ -21,6 +22,7 @@ if (!authURL) {
   console.error('NEON_AUTH_BASE_URL is missing. Run `neon deploy` first.');
   process.exit(1);
 }
+assertTestTarget({ authUrl: authURL, apiUrl: API });
 
 let cookie = '';
 const auth = createAuthClient(authURL, {

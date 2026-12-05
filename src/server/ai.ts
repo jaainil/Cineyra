@@ -5,7 +5,8 @@ type ChatMessage = {
 
 /** True when the branch has Neon AI Gateway credentials. */
 export function aiGatewayConfigured() {
-  return !!process.env.NEON_AI_GATEWAY_BASE_URL && !!process.env.NEON_AI_GATEWAY_TOKEN;
+  return process.env.NEON_AI_GATEWAY_ALLOW_USER_CONTENT === 'true'
+    && !!process.env.NEON_AI_GATEWAY_BASE_URL && !!process.env.NEON_AI_GATEWAY_TOKEN;
 }
 
 /**
@@ -14,7 +15,7 @@ export function aiGatewayConfigured() {
  */
 export async function chatJson<T>(
   messages: ChatMessage[],
-  options: { model?: string; temperature?: number; maxTokens?: number } = {}
+  options: { model?: string; temperature?: number; maxTokens?: number; signal: AbortSignal }
 ): Promise<T | null> {
   if (!aiGatewayConfigured()) return null;
 
@@ -35,7 +36,7 @@ export async function chatJson<T>(
         max_tokens: options.maxTokens ?? 600,
         response_format: { type: 'json_object' },
       }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.any([options.signal, AbortSignal.timeout(5000)]),
     });
 
     if (!response.ok) return null;
@@ -46,6 +47,7 @@ export async function chatJson<T>(
     if (typeof text !== 'string') return null;
     return JSON.parse(text) as T;
   } catch {
+    options.signal.throwIfAborted();
     return null;
   }
 }

@@ -6,7 +6,7 @@ import {
   type ReportReason,
 } from '@/server/moderation';
 import { enforceRateLimit } from '@/server/rate-limit';
-import { getSql } from '@/server/db';
+import { getSql, lockWrite } from '@/server/db';
 
 function isAdmin(userId: string) {
   return (process.env.ADMIN_USER_IDS ?? '')
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   const reviewId = raw.reviewId === undefined || raw.reviewId === null ? null : Number(raw.reviewId);
   const targetUserId = typeof raw.targetUserId === 'string' ? raw.targetUserId : null;
 
-  if (reviewId !== null && (!Number.isInteger(reviewId) || reviewId < 1)) {
+  if (reviewId !== null && (!Number.isSafeInteger(reviewId) || reviewId < 1)) {
     return Response.json({ error: 'Invalid reviewId' }, { status: 400 });
   }
   if (targetUserId && !isUuid(targetUserId)) {
@@ -55,8 +55,10 @@ export async function POST(request: Request) {
     : 'other';
   const details = typeof raw.details === 'string' ? raw.details.trim().slice(0, 1000) : null;
 
-  await reportContent({ reporterId: userId, reviewId, targetUserId, reason, details });
-  return Response.json({ ok: true }, { status: 201 });
+  const result = await reportContent({ reporterId: userId, reviewId, targetUserId, reason, details });
+  return result
+    ? Response.json(result, { status: 201 })
+    : Response.json({ error: 'Report target not found' }, { status: 404 });
 }
 
 /** Minimal admin queue; set ADMIN_USER_IDS to a comma-separated list of user ids. */
@@ -73,7 +75,7 @@ export async function GET(request: Request) {
            p.username as reporter_username,
            rev.title as review_title, rev.status as review_status, rev.body as review_body
     from public.reports r
-    join public.profiles p on p.id = r.reporter_id
+    left join public.profiles p on p.id = r.reporter_id
     left join public.reviews rev on rev.id = r.review_id
     where r.status = 'open'
     order by r.created_at desc
@@ -91,7 +93,7 @@ export async function PATCH(request: Request) {
   const body = await request.json().catch(() => null);
   const reportId = Number((body as Record<string, unknown> | null)?.reportId);
   const action = (body as Record<string, unknown> | null)?.action;
-  if (!Number.isInteger(reportId) || reportId < 1 ||
+  if (!Number.isSafeInteger(reportId) || reportId < 1 ||
       (action !== 'hide' && action !== 'remove' && action !== 'dismiss')) {
     return Response.json({ error: 'Invalid moderation action' }, { status: 400 });
   }
@@ -100,25 +102,33 @@ export async function PATCH(request: Request) {
   const rows = await sql`
     select review_id from public.reports where id = ${reportId} limit 1
   `;
-  const reviewId = rows[0]?.review_id ? Number(rows[0].review_id) : null;
+  if (!rows[0]) return Response.json({ error: 'Report not found' }, { status: 404 });
+  const reviewId = rows[0].review_id;
+  if (!reviewId && action !== 'dismiss') {
+    return Response.json({ error: 'This report does not target a review' }, { status: 400 });
+  }
 
-  await sql.transaction([
-    sql`
+  const query = sql`
+    with resolved as (
       update public.reports
       set status = ${action === 'dismiss' ? 'dismissed' : 'reviewed'}, reviewed_at = now()
-      where id = ${reportId}
-    `,
-    ...(reviewId && action !== 'dismiss'
-      ? [
-          sql`
-            update public.reviews
-            set status = ${action === 'remove' ? 'removed' : 'hidden'},
-                moderated_at = now(), moderated_by = ${userId}::uuid
-            where id = ${reviewId}
-          `,
-        ]
-      : []),
-  ]);
-
-  return Response.json({ ok: true });
+      where id = ${reportId} and status = 'open'
+      returning id, review_id
+    ), moderated as (
+      update public.reviews r
+      set status = ${action === 'remove' ? 'removed' : 'hidden'},
+          moderated_at = now(), moderated_by = ${userId}::uuid
+      from resolved p
+      where r.id = p.review_id and ${action} <> 'dismiss' and r.status <> 'removed'
+    )
+    insert into public.review_moderation_actions (review_id, report_id, moderator_id, action)
+    select review_id, id, ${userId}::uuid, ${action} from resolved
+    returning id
+  `;
+  const result = reviewId
+    ? (await sql.transaction([lockWrite(sql, `review:${reviewId}`), query]))[1]
+    : await query;
+  return result.length
+    ? Response.json({ ok: true })
+    : Response.json({ error: 'Report has already been resolved' }, { status: 409 });
 }

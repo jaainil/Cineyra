@@ -1,0 +1,26 @@
+appId: com.juhenza.cineyra
+---
+- launchApp
+- openLink: "cineyra://sign-in?mode=signin"
+- tapOn: "you@example.com or @username"
+- inputText: ${SMOKE_EMAIL}
+- tapOn: "Your password"
+- inputText: ${SMOKE_PASSWORD}
+- hideKeyboard
+- tapOn: "Welcome back"
+- openLink: "cineyra://notifications"
+- extendedWaitUntil:
+    visible: "Save to watchlist"
+    timeout: 15000
+- tapOn: "Save to watchlist"
+- openLink: "cineyra://library"
+- assertVisible: ${SMOKE_TAGGED_TITLE}
+- openLink: "cineyra://settings"
+- assertVisible: "Public profile"
+- assertVisible: "Download my data"
+- openLink: "cineyra://profile"
+- scrollUntilVisible:
+    element: "Sign out"
+- tapOn: "Sign out"
+- openLink: "cineyra://library"
+- assertVisible: "A home for every film you keep."

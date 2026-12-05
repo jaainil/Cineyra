@@ -3,7 +3,6 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -16,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { timeAgo } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
@@ -30,6 +29,7 @@ export default function NotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [tagError, setTagError] = useState('');
 
   const load = useCallback(async () => {
     if (!user) {
@@ -70,6 +70,7 @@ export default function NotificationsScreen() {
   async function respond(item: AppNotification, action: 'accept' | 'decline') {
     if (!item.reviewId || busyId !== null) return;
     setBusyId(item.id);
+    setTagError('');
     try {
       await api('/api/tags', {
         method: 'POST',
@@ -84,10 +85,12 @@ export default function NotificationsScreen() {
       );
       if (action === 'accept') void refreshLibrary();
     } catch (error) {
-      Alert.alert(
-        'Could not update this request',
-        error instanceof Error ? error.message : 'Try again in a moment.'
-      );
+      if (error instanceof ApiError && error.status === 404) {
+        setTagError('This tag request is no longer available.');
+        await load();
+      } else {
+        setTagError(error instanceof Error ? error.message : 'Could not update this request. Try again.');
+      }
     } finally {
       setBusyId(null);
     }
@@ -113,13 +116,18 @@ export default function NotificationsScreen() {
           />
         }
         ListHeaderComponent={
-          <View style={styles.header}>
-            <Pressable
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-              <Ionicons name="arrow-back" size={20} color={colors.text} />
-            </Pressable>
-            <Text style={styles.title}>Notifications</Text>
+          <View>
+            <View style={styles.header}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                onPress={() => router.back()}
+                style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+                <Ionicons name="arrow-back" size={20} color={colors.text} />
+              </Pressable>
+              <Text style={styles.title}>Notifications</Text>
+            </View>
+            {tagError ? <Text accessibilityLiveRegion="polite" style={styles.tagError}>{tagError}</Text> : null}
           </View>
         }
         renderItem={({ item }) => {
@@ -206,6 +214,11 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
+  tagError: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingHorizontal: spacing.xl },
   header: {

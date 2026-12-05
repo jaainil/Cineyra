@@ -36,6 +36,7 @@ import { COUNTDOWN_GRADIENTS, countdownTone, getReleaseStatus } from '@/lib/rele
 import { tvReleaseBadge, tvReleaseNote } from '@/lib/tv-release';
 import type {
   HomeFeed,
+  HomeSectionSource,
   InterestFeed,
   InterestWindow,
   MovieSummary,
@@ -65,22 +66,28 @@ export default function HomeScreen() {
   const { user, isLoading: authLoading } = useAuth();
   const { entries, getEntry, toggleWatchlist, refresh: refreshLibrary } = useLibrary();
 
-  const feed = useApi<HomeFeed>('/api/movies/home');
-  const reviews = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=4');
   const { profile, recommendations, refreshRecommendations } = useAccountData();
+  const selectedCountry = profile?.taste?.country ?? recommendations?.taste?.country;
+  const countryParam = selectedCountry ? `country=${encodeURIComponent(selectedCountry)}` : '';
+  const regionalScope = { scope: user?.id, enabled: !authLoading };
+  const feed = useApi<HomeFeed>(`/api/movies/home?${countryParam}`, regionalScope);
+  const reviews = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=4', regionalScope);
   const [interestWindow, setInterestWindow] = useState<InterestWindow>('week');
-  const interest = useApi<InterestFeed>(`/api/movies/interest?window=${interestWindow}`);
-  const providersQuery = useApi<ProvidersPayload>('/api/movies/providers');
-  const providers = providersQuery.data ? providersQuery.data.providers : OTT_PROVIDERS;
+  const interest = useApi<InterestFeed>(`/api/movies/interest?window=${interestWindow}&${countryParam}`, regionalScope);
+  const providersQuery = useApi<ProvidersPayload>(`/api/movies/providers?${countryParam}`, regionalScope);
+  const providers = providersQuery.data?.providers ?? (
+    (selectedCountry ?? feed.data?.country ?? DEFAULT_COUNTRY_CODE) === DEFAULT_COUNTRY_CODE ? OTT_PROVIDERS : []
+  );
   const [provider, setProvider] = useState<number | null>(null);
   const selectedProvider =
     providers.find((item) => item.id === provider) ?? providers[0] ?? null;
   const streaming = useApi<SearchResults>(
     selectedProvider
-      ? `/api/movies/discover?provider=${selectedProvider.id}&sort=popular`
-      : null
+      ? `/api/movies/discover?provider=${selectedProvider.id}&sort=popular&${countryParam}`
+      : null,
+    regionalScope
   );
-  const newReleases = useApi<NewTvReleasesPayload>('/api/tv/new-releases');
+  const newReleases = useApi<NewTvReleasesPayload>(`/api/tv/new-releases?${countryParam}`, regionalScope);
 
   const [refreshing, setRefreshing] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
@@ -119,7 +126,7 @@ export default function HomeScreen() {
   const streamingLoading = streaming.isLoading && !streamingMovies.length;
 
   const countryCode =
-    feed.data?.country ?? providersQuery.data?.country ?? DEFAULT_COUNTRY_CODE;
+    feed.data?.country ?? providersQuery.data?.country ?? selectedCountry ?? DEFAULT_COUNTRY_CODE;
   const countryName = providersQuery.data?.countryName ?? countryLabel(countryCode);
   const tvReleases = newReleases.data?.releases ?? [];
   const tvReleaseMovies: MovieSummary[] = [];
@@ -159,27 +166,6 @@ export default function HomeScreen() {
     loggedRecommendation.current = recommendationRequestId;
     void logRecommendationImpressions(recommendations).catch(() => undefined);
   }, [recommendationRequestId, recommendations]);
-
-  // After the country is changed in onboarding, regional shelves must reload.
-  const tasteCountry = taste?.country;
-  const lastCountry = useRef<string | null>(null);
-  const refreshFeed = feed.refresh;
-  const refreshInterest = interest.refresh;
-  const refreshProviders = providersQuery.refresh;
-  const refreshNewReleases = newReleases.refresh;
-  useEffect(() => {
-    if (!tasteCountry) return;
-    if (lastCountry.current === null) {
-      lastCountry.current = tasteCountry;
-      return;
-    }
-    if (lastCountry.current === tasteCountry) return;
-    lastCountry.current = tasteCountry;
-    refreshFeed();
-    refreshInterest();
-    refreshProviders();
-    refreshNewReleases();
-  }, [tasteCountry, refreshFeed, refreshInterest, refreshProviders, refreshNewReleases]);
 
   async function onRefresh() {
     setRefreshing(true);
@@ -369,7 +355,7 @@ export default function HomeScreen() {
             </Text>
             <View style={styles.liveRow}>
               <Text style={styles.heroLabel}>
-                {personalized?.hero ? 'Picked for you' : heroIsTrendingLead ? '#1 trending' : 'Featured film'}
+                {personalized?.hero ? 'Picked for you' : heroIsTrendingLead && data.sections?.trending.status !== 'offline' ? '#1 trending' : 'Featured film'}
               </Text>
               {heroRelease.kind === 'upcoming' || heroRelease.kind === 'new' ? (
                 <LinearGradient
@@ -463,7 +449,7 @@ export default function HomeScreen() {
           ) : null}
 
           <MovieRail
-            title="Trending now"
+            title={data.sections?.trending.status === 'offline' ? 'Trending in the saved catalog' : 'Trending now'}
             movies={heroIsTrendingLead ? data.trending.slice(1) : data.trending}
             ranked
             rankOffset={heroIsTrendingLead ? 1 : 0}
@@ -489,12 +475,12 @@ export default function HomeScreen() {
             </View>
           ) : null}
 
-          <MovieRail
+          <RegionalMovieRail
             title={`In theatres in ${countryName}`}
             eyebrow="Now showing near you"
             movies={data.nowPlaying ?? []}
-            cardWidth={136}
-            loading={feed.isLoading}
+            source={data.sections?.nowPlaying}
+            loading={authLoading || feed.isLoading}
           />
 
           <MovieRail
@@ -508,12 +494,12 @@ export default function HomeScreen() {
             loading={newReleases.isLoading}
           />
 
-          <MovieRail
+          <RegionalMovieRail
             title={countryCode === 'IN' ? 'Indian cinema spotlight' : `Local cinema in ${countryName}`}
             eyebrow={`Fresh releases from ${countryName}`}
             movies={data.regional ?? []}
-            cardWidth={136}
-            loading={feed.isLoading}
+            source={data.sections?.regional}
+            loading={authLoading || feed.isLoading}
           />
 
           {selectedProvider ? (
@@ -629,7 +615,7 @@ export default function HomeScreen() {
             <Text style={styles.interestNote}>
               {talkLoading
                 ? `Loading ${selectedWindow.label.toLowerCase()}…`
-                : `Ranked by community saves and TMDB buzz · ${selectedWindow.label}`}
+                : `Ranked by public reviews and TMDB buzz · ${selectedWindow.label}`}
             </Text>
             <MovieRail
               hideHeader
@@ -642,7 +628,7 @@ export default function HomeScreen() {
             />
           </View>
 
-          <MovieRail title="Popular right now" movies={data.popular} />
+          <MovieRail title={data.sections?.popular.status === 'offline' ? 'Popular in the saved catalog' : 'Popular right now'} movies={data.popular} />
 
           <MovieRail
             title="Top rated of all time"
@@ -650,10 +636,12 @@ export default function HomeScreen() {
             movies={data.topRated}
           />
 
-          <MovieRail
+          <RegionalMovieRail
             title={`Coming soon in ${countryName}`}
             eyebrow="Mark your calendar"
             movies={data.upcoming}
+            source={data.sections?.upcoming}
+            loading={authLoading || feed.isLoading}
           />
 
           <View style={styles.footer}>
@@ -673,6 +661,30 @@ export default function HomeScreen() {
         onClose={() => setFeedbackMovie(null)}
         onSelect={(action) => void sendFeedback(action)}
       />
+    </View>
+  );
+}
+
+function RegionalMovieRail({ title, eyebrow, movies, source, loading }: {
+  title: string;
+  eyebrow: string;
+  movies: MovieSummary[];
+  source?: HomeSectionSource;
+  loading: boolean;
+}) {
+  const staleLabel = source?.status === 'stale'
+    ? `Last checked ${new Date(source.fetchedAt).toLocaleString()}`
+    : null;
+  const verified = !source || source.status === 'live' || source.status === 'stale';
+  if (loading || (verified && movies.length > 0)) {
+    return <MovieRail title={title} eyebrow={staleLabel ?? eyebrow} movies={movies} loading={loading} />;
+  }
+  return (
+    <View style={styles.talkSection}>
+      <SectionHeader title={title} eyebrow={staleLabel ?? undefined} />
+      <Text style={styles.interestNote}>
+        {verified ? 'No releases found for this country.' : 'Release information is temporarily unavailable.'}
+      </Text>
     </View>
   );
 }

@@ -32,6 +32,7 @@
     "expo-ocr-kit": "^0.1.4",
     "expo-router": "~58.0.34",
     "expo-secure-store": "~58.0.3",
+    "expo-sharing": "~58.0.24",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "expo-symbols": "~58.0.5",
@@ -52,9 +53,12 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@types/node": "^22",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "playwright": "^1.65.2",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   },
@@ -68,12 +72,13 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "vitest run",
+    "test:web": "node scripts/test-web.mjs",
     "migrate": "node --env-file=.env.local scripts/migrate.mjs",
     "cleanup": "node --env-file=.env.local scripts/cleanup.mjs",
     "metrics": "node --env-file=.env.local scripts/recommendation-metrics.mjs",
-    "test:auth": "node --env-file=.env.local scripts/test-auth.mjs",
-    "test:p0": "node --env-file=.env.local scripts/test-p0.mjs",
-    "test:api": "node --env-file=.env.local scripts/test-api.mjs",
+    "test:auth": "node --env-file-if-exists=.env.test.local scripts/test-auth.mjs",
+    "test:p0": "node --env-file-if-exists=.env.test.local scripts/test-p0.mjs",
+    "test:api": "node --env-file-if-exists=.env.test.local scripts/test-api.mjs",
     "catalog": "node --env-file=.env.local scripts/build-catalog.mjs"
   },
   "private": true

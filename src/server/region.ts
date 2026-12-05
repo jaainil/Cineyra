@@ -6,10 +6,12 @@ const TTL = 60_000;
 const cache = new Map<string, { at: number; country: string }>();
 
 /**
- * Resolves the signed-in user's country for regional TMDB data.
- * Anonymous requests keep the India default.
+ * Resolves regional TMDB data for the requested country, then the saved country,
+ * then the India default.
  */
 export async function getRequestCountry(request: Request): Promise<string> {
+  const selected = normalizeCountryCode(new URL(request.url).searchParams.get('country'));
+  if (selected) return selected;
   if (!request.headers.get('authorization')) return DEFAULT_COUNTRY_CODE;
   const userId = await getUserId(request).catch(() => null);
   if (!userId) return DEFAULT_COUNTRY_CODE;

@@ -138,6 +138,12 @@ export type MovieDetail = MovieSummary & {
   community?: CommunityStats;
 };
 
+export type HomeSection = 'trending' | 'popular' | 'topRated' | 'upcoming' | 'nowPlaying' | 'regional' | 'genres';
+
+export type HomeSectionSource =
+  | { status: 'live' | 'offline' | 'unavailable' }
+  | { status: 'stale'; fetchedAt: string };
+
 export type HomeFeed = {
   trending: MovieSummary[];
   popular: MovieSummary[];
@@ -150,6 +156,8 @@ export type HomeFeed = {
   country: string;
   genres: Genre[];
   source: 'tmdb' | 'offline';
+  /** Optional for compatibility with older deployed API versions. */
+  sections?: Record<HomeSection, HomeSectionSource>;
 };
 
 export type SearchResults = {
@@ -182,6 +190,8 @@ export type LibraryEntry = {
   posterPath: string | null;
   releaseDate: string | null;
   status: 'watchlist' | 'watched';
+  /** A whole-show decision, independent of logged TV episodes. */
+  tvManuallyWatched?: boolean;
   rating: number | null;
   favorite: boolean;
   watchedAt: string | null;

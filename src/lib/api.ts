@@ -13,6 +13,7 @@ if (!API_ORIGIN && Platform.OS !== 'web' && !__DEV__) {
 
 export type ApiErrorBody = {
   error?: string;
+  code?: string;
   needsVerification?: boolean;
   email?: string;
 };
