@@ -777,6 +777,7 @@ function mapNotification(row: Row): AppNotification {
     mediaType: row.media_type === 'tv' ? 'tv' : 'movie',
     title: row.title ?? null,
     body: row.body ?? null,
+    releaseDate: row.release_date ? String(row.release_date).slice(0, 10) : null,
     read: row.read_at !== null && row.read_at !== undefined,
     tagStatus: row.tag_status === 'pending' || row.tag_status === 'accepted' || row.tag_status === 'declined'
       ? row.tag_status
@@ -799,10 +800,12 @@ export async function getNotifications(userId: string, limit = 40): Promise<AppN
     select n.id, n.type, n.movie_id, n.review_id, n.media_type, n.title, n.body, n.read_at, n.created_at,
            p.id as actor_id, p.username as actor_username,
            p.display_name as actor_display_name, p.avatar_url as actor_avatar_url,
-           rt.status as tag_status
+           rt.status as tag_status, rr.release_date
     from public.notifications n
     left join public.profiles p on p.id = n.actor_id
     left join public.review_tags rt on rt.review_id = n.review_id and rt.user_id = n.user_id
+    left join public.release_reminders rr
+      on rr.user_id = n.user_id and rr.movie_id = n.movie_id and rr.media_type = n.media_type
     where n.user_id = ${userId}::uuid
       and (
         n.actor_id is null
@@ -822,6 +825,12 @@ export async function getNotifications(userId: string, limit = 40): Promise<AppN
       and (n.type <> 'review_tag' or rt.review_id is not null)
       and (rt.status is distinct from 'pending' or coalesce((
         select allow_tagging from public.user_settings where user_id = n.user_id
+      ), true))
+      and (n.type <> 'review_tag' or coalesce((
+        select tagging_notifications from public.user_settings where user_id = n.user_id
+      ), true))
+      and (n.type <> 'release_reminder' or coalesce((
+        select release_reminders from public.user_settings where user_id = n.user_id
       ), true))
     order by n.created_at desc
     limit ${Math.min(Math.max(limit, 1), 100)}
@@ -857,6 +866,12 @@ export async function getUnreadNotificationCount(userId: string): Promise<number
             select allow_tagging from public.user_settings where user_id = n.user_id
           ), true))
       ))
+      and (n.type <> 'review_tag' or coalesce((
+        select tagging_notifications from public.user_settings where user_id = n.user_id
+      ), true))
+      and (n.type <> 'release_reminder' or coalesce((
+        select release_reminders from public.user_settings where user_id = n.user_id
+      ), true))
   `;
   return Number((rows[0] as Row | undefined)?.count ?? 0);
 }

@@ -10,6 +10,7 @@ import {
   respondToTag, saveEntry, saveReview, setReviewLike,
 } from '@/server/community';
 import { reportContent, setBlock } from '@/server/moderation';
+import { materializeReleaseReminders } from '@/server/release-reminders';
 import { saveSettings } from '@/server/settings';
 import { removeTvEpisodes, saveTvProgress } from '@/server/tv-progress';
 
@@ -145,7 +146,7 @@ describe('P1 database integrity', () => {
     await saveTvProgress(author, show, null, 1, episodes);
     await saveEntry(author, { movieId: show.id, mediaType: 'tv', title: show.title, status: 'watchlist' });
     expect(await exportAccount(author)).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       account: { email: 'viewer0@example.test' },
       settings: { profile_visibility: 'public' },
       episodes: [{ show_id: show.id, season: 1, episode: 1 }],
@@ -161,5 +162,23 @@ describe('P1 database integrity', () => {
     await saveTvProgress(author, show, null, 1, episodes);
     await deleteEntry(author, show.id, 'tv');
     expect((await exportAccount(author)).episodes).toEqual([]);
+  });
+
+  it('materializes due release reminders once and respects notification settings', async () => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    await db.query(`
+      insert into public.release_reminders (user_id, movie_id, media_type, title, release_date, lead_days)
+      values ($1, 90, 'movie', 'Due film', $2::date, 3)
+    `, [author, tomorrow]);
+    await materializeReleaseReminders(author);
+    await materializeReleaseReminders(author);
+    expect(await getNotifications(author)).toEqual([expect.objectContaining({
+      type: 'release_reminder', title: 'Due film',
+    })]);
+    await saveSettings(author, { releaseReminders: false });
+    expect(await getNotifications(author)).toEqual([]);
+    expect((await exportAccount(author)).reminders).toEqual([expect.objectContaining({
+      movie_id: 90, lead_days: 3,
+    })]);
   });
 });

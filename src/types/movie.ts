@@ -272,12 +272,13 @@ export type CommunityStats = {
 
 export type AppNotification = {
   id: number;
-  type: 'review_tag' | string;
+  type: 'review_tag' | 'release_reminder' | string;
   movieId: number | null;
   reviewId: number | null;
   mediaType: 'movie' | 'tv';
   title: string | null;
   body: string | null;
+  releaseDate?: string | null;
   read: boolean;
   tagStatus?: 'pending' | 'accepted' | 'declined' | null;
   createdAt: string;
@@ -382,6 +383,8 @@ export type UserSettings = {
   allowTagging: boolean;
   showWatchTime: boolean;
   emailNotifications: boolean;
+  taggingNotifications: boolean;
+  releaseReminders: boolean;
 };
 
 export type BlockedUser = {

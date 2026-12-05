@@ -27,6 +27,8 @@ const DEFAULT_SETTINGS: UserSettings = {
   allowTagging: true,
   showWatchTime: true,
   emailNotifications: true,
+  taggingNotifications: true,
+  releaseReminders: true,
 };
 
 export default function SettingsScreen() {
@@ -189,6 +191,24 @@ export default function SettingsScreen() {
             value={settings.showWatchTime}
             disabled={savingSettings || !settingsQuery.data}
             onValueChange={(value) => void update({ showWatchTime: value })}
+          />
+          <Divider />
+          <ToggleRow
+            icon="chatbubble-ellipses-outline"
+            label="Tag notifications"
+            hint="In-app alerts when someone tags you in a review"
+            value={settings.taggingNotifications}
+            disabled={savingSettings || !settingsQuery.data}
+            onValueChange={(value) => void update({ taggingNotifications: value })}
+          />
+          <Divider />
+          <ToggleRow
+            icon="notifications-outline"
+            label="Release reminders"
+            hint="In-app alerts before titles you follow are released"
+            value={settings.releaseReminders}
+            disabled={savingSettings || !settingsQuery.data}
+            onValueChange={(value) => void update({ releaseReminders: value })}
           />
           <Divider />
           <ToggleRow

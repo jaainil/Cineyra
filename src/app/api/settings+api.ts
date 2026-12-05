@@ -36,6 +36,12 @@ export async function PATCH(request: Request) {
   if (typeof raw.emailNotifications === 'boolean') {
     input.emailNotifications = raw.emailNotifications;
   }
+  if (typeof raw.taggingNotifications === 'boolean') {
+    input.taggingNotifications = raw.taggingNotifications;
+  }
+  if (typeof raw.releaseReminders === 'boolean') {
+    input.releaseReminders = raw.releaseReminders;
+  }
 
   const settings = await saveSettings(userId, input);
   return Response.json({ settings });

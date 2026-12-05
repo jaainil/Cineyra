@@ -119,7 +119,15 @@
           "disableAutoUpload": true
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "color": "#E9B64C",
+          "defaultChannel": "release-reminders",
+          "enableRemoteNotifications": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

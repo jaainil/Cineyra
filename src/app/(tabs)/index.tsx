@@ -323,6 +323,15 @@ export default function HomeScreen() {
             </View>
 
             <View style={styles.headerActions}>
+              {user ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Notifications"
+                  onPress={() => router.push('/notifications')}
+                  style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}>
+                  <Ionicons name="notifications-outline" size={18} color={colors.text} />
+                </Pressable>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Release calendar"

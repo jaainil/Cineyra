@@ -5,6 +5,7 @@ import {
   markNotificationsRead,
 } from '@/server/community';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { materializeReleaseReminders } from '@/server/release-reminders';
 
 export async function GET(request: Request) {
   const userId = await getUserId(request);
@@ -24,6 +25,9 @@ export async function GET(request: Request) {
     return Response.json({ count }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
 
+  await materializeReleaseReminders(userId).catch((error) => {
+    console.error('[notifications] release reminder materialization failed', error);
+  });
   const notifications = await getNotifications(userId);
   return Response.json(
     { notifications },

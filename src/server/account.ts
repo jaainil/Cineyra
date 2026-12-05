@@ -30,7 +30,7 @@ export async function deleteAccount(userId: string) {
 export async function exportAccount(userId: string) {
   const sql = getSql();
   const [identity, profile, entries, reviews, preferences, notifications, tags, recommendationFeedback,
-    episodes, settings, likes, blocks, starterFilms, impressions, reports] = await sql.transaction([
+    episodes, settings, likes, blocks, starterFilms, impressions, reports, reminders] = await sql.transaction([
       sql`
         select id, email, name, "emailVerified", "createdAt"
         from neon_auth."user" where id = ${userId}::uuid
@@ -89,10 +89,14 @@ export async function exportAccount(userId: string) {
         select review_id, target_user_id, reason, details, status, created_at, reviewed_at
         from public.reports where reporter_id = ${userId}::uuid order by created_at, id
       `,
+      sql`
+        select movie_id, media_type, title, poster_path, release_date, lead_days, created_at, updated_at
+        from public.release_reminders where user_id = ${userId}::uuid order by release_date, movie_id
+      `,
     ], { readOnly: true, isolationLevel: 'RepeatableRead' });
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: new Date().toISOString(),
     account: identity[0] ?? null,
     profile: profile[0] ?? null,
@@ -109,5 +113,6 @@ export async function exportAccount(userId: string) {
     starterFilms,
     recommendationImpressions: impressions,
     reports,
+    reminders,
   };
 }

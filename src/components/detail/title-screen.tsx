@@ -31,6 +31,7 @@ import { VerdictChart } from '@/components/ui/verdict-chart';
 import { colors, fonts, backdropUrl, posterUrl, radius, spacing } from '@/constants/tokens';
 import { api } from '@/lib/api';
 import { useApi } from '@/hooks/use-api';
+import { REMINDER_OPTIONS, useReleaseReminder } from '@/lib/release-reminder';
 import { useAuth } from '@/lib/auth-context';
 import { compactNumber, countryName, formatDate, formatRuntime, formatUsd, releaseYear } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
@@ -142,6 +143,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const entry = getEntryFor(mediaType, movieId);
   const reviews = reviewsQuery.data?.reviews ?? [];
   const myReview = reviews.find((review) => review.isMine);
+  const releaseReminder = useReleaseReminder(mediaType, movieId, !!user);
   const selectedSeason =
     detail?.seasons?.find((item) => item.number === season) ??
     detail?.seasons?.find((item) => item.number > 0) ??
@@ -516,6 +518,35 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 {[entry.ticket.cinema, entry.ticket.location, entry.ticket.date, entry.ticket.time,
                   entry.ticket.screen && `Screen ${entry.ticket.screen}`, entry.ticket.seats && `Seats ${entry.ticket.seats}`
                 ].filter(Boolean).join(' · ') || 'Logged from your ticket.'}
+              </Text>
+            </View>
+          ) : null}
+
+          {user && release.kind === 'upcoming' ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionEyebrow}>RELEASE REMINDER</Text>
+              <View style={styles.reminderRow}>
+                {REMINDER_OPTIONS.map((option) => {
+                  const active = releaseReminder.reminder?.leadDays === option.days;
+                  return (
+                    <Pressable
+                      key={option.days}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active, disabled: releaseReminder.busy }}
+                      disabled={releaseReminder.busy}
+                      onPress={() => void releaseReminder.setLeadDays(option.days)}
+                      style={[styles.reminderChip, active && styles.reminderChipActive]}>
+                      <Text style={[styles.reminderText, active && styles.reminderTextActive]}>
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.reminderHint}>
+                {releaseReminder.error || (releaseReminder.reminder
+                  ? 'Tap the selected option again to remove this reminder.'
+                  : 'Get an in-app alert, and a device alert in the native app.')}
               </Text>
             </View>
           ) : null}
@@ -1491,6 +1522,39 @@ const styles = StyleSheet.create({
     color: colors.gold,
     fontFamily: fonts.medium,
     fontSize: 11.5,
+  },
+  reminderRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  reminderChip: {
+    minHeight: 38,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  reminderChipActive: {
+    backgroundColor: colors.gold,
+    borderColor: colors.gold,
+  },
+  reminderText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+  },
+  reminderTextActive: {
+    color: colors.ink,
+    fontFamily: fonts.semibold,
+  },
+  reminderHint: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   communityCard: {
     flexDirection: 'row',

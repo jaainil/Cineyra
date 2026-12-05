@@ -1,5 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { deleteEntry, ensureProfile, getLibrary, saveEntry } from '@/server/community';
+import { deleteReleaseReminder } from '@/server/release-reminders';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
@@ -50,6 +51,7 @@ export async function POST(request: Request) {
   const mediaType = readMediaType(body?.mediaType);
   if (body?.status === 'none') {
     await deleteEntry(userId, movieId, mediaType);
+    await deleteReleaseReminder(userId, movieId, mediaType);
     invalidateRecommendations(userId);
     return Response.json({ entry: null, removed: true });
   }

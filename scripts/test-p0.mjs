@@ -192,8 +192,9 @@ try {
   check('visible review can be reported', visibleReport.status === 201);
 
   const exported = await must(userA.token, '/api/account/export');
-  check('versioned data export', exported.schemaVersion === 1 && exported.settings?.profile_visibility === 'private' &&
-    Array.isArray(exported.episodes) && Array.isArray(exported.likes) && Array.isArray(exported.blocks));
+  check('versioned data export', exported.schemaVersion === 2 && exported.settings?.profile_visibility === 'private' &&
+    Array.isArray(exported.episodes) && Array.isArray(exported.likes) && Array.isArray(exported.blocks) &&
+    Array.isArray(exported.reminders));
 
   // TV progress must promote the show to watched and delete episode progress
   // together with the show.

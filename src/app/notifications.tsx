@@ -132,27 +132,45 @@ export default function NotificationsScreen() {
         }
         renderItem={({ item }) => {
           const actor = item.actor?.displayName ?? 'Someone';
-          return (
+          const release = item.type === 'release_reminder';
+          const copy = release
+            ? { title: item.title ?? 'Release reminder', body: item.body ?? '' }
+            : { title: `${actor} tagged you in a review`, body: item.body ?? 'Share your take on it too.' };          return (
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={copy.title}
               onPress={() => open(item)}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-              <Avatar
-                name={actor}
-                uri={item.actor?.avatarUrl ?? null}
-                seed={item.actor?.id ?? String(item.id)}
-                size={40}
-              />
+              {release ? (
+                <View style={styles.releaseIcon}>
+                  <Ionicons name="notifications" size={18} color={colors.ink} />
+                </View>
+              ) : (
+                <Avatar
+                  name={actor}
+                  uri={item.actor?.avatarUrl ?? null}
+                  seed={item.actor?.id ?? String(item.id)}
+                  size={40}
+                />
+              )}
               <View style={styles.rowText}>
                 <Text style={styles.rowTitle}>
-                  <Text style={styles.strong}>{actor}</Text> tagged you in a review
+                  {release ? (
+                    <Text style={styles.strong}>{copy.title}</Text>
+                  ) : (
+                    <Text style={styles.strong}>{actor}</Text>
+                  )}
+                  {release ? '' : ' tagged you in a review'}
                 </Text>
-                {item.title ? (
+                {item.title && !release ? (
                   <Text style={styles.movie} numberOfLines={1}>
                     {item.title}
                   </Text>
                 ) : null}
                 <Text style={styles.meta} numberOfLines={2}>
-                  {item.body ?? 'Share your take on it too.'}
+                  {release && item.releaseDate
+                    ? `${copy.body} Release date: ${new Date(`${item.releaseDate}T12:00:00`).toLocaleDateString()}.`
+                    : copy.body}
                 </Text>
                 <Text style={styles.time}>{timeAgo(item.createdAt)}</Text>
               </View>
@@ -247,6 +265,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingVertical: 14,
+  },
+  releaseIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
   },
   rowText: { flex: 1, gap: 3 },
   rowTitle: {

@@ -62,7 +62,7 @@ try {
     stats: { watched: 0, watchlist: 0, reviews: 0, favorites: 0, watchMinutes: 0 },
     taste: { country: 'CA', genres: [], directors: [], moods: [], languages: [], industries: [], onboardingCompleted: true },
   };
-  const settings = { profileVisibility: 'public', allowTagging: true, showWatchTime: true, emailNotifications: true };
+  const settings = { profileVisibility: 'public', allowTagging: true, showWatchTime: true, emailNotifications: true, taggingNotifications: true, releaseReminders: true };
   let signedIn = false;
   let accepted = false;
   let reports = 0;
@@ -89,6 +89,10 @@ try {
     const notifications = [{
       id: 1, type: 'review_tag', reviewId: 1, movieId: 122, mediaType: 'movie',
       title: 'Fixture invitation', actor: other, tagStatus: accepted ? 'accepted' : 'pending', createdAt: time,
+    }, {
+      id: 2, type: 'release_reminder', reviewId: null, movieId: 123, mediaType: 'movie',
+      title: 'Fixture release', body: 'Fixture release releases on 20 Dec 2026.',
+      releaseDate: '2026-12-20', actor: null, tagStatus: null, createdAt: time,
     }];
     if (path === '/api/tags') {
       assert.equal(route.request().postDataJSON().action, 'accept');
@@ -124,6 +128,7 @@ try {
   assert.equal(signedIn, true);
 
   await page.goto(`${origin}/notifications`);
+  await page.getByText('Fixture release', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Save to watchlist' }).click();
   await page.getByRole('button', { name: 'Save to watchlist' }).waitFor({ state: 'hidden' });
   assert.equal(accepted, true);
@@ -137,18 +142,18 @@ try {
   assert.equal(reports, 1);
 
   await page.goto(`${origin}/settings`);
+  await page.getByText('Release reminders', { exact: true }).waitFor();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Download my data/ }).click();
   const file = await download;
   assert.equal(file.suggestedFilename(), 'cineyra-export.json');
   const exported = JSON.parse(await readFile(await file.path(), 'utf8'));
   assert.equal(exported.entries[0].title, entry.title);
-
-  await page.goto(`${origin}/profile`);
+  assert.equal(exported.schemaVersion, 1);  await page.goto(`${origin}/profile`);
   await page.getByText('Sign out', { exact: true }).click();
   await page.goto(`${origin}/library`);
   await page.getByText('A home for every film you keep.', { exact: true }).waitFor();
-  console.log('Production web smoke passed: catalog, sign-in, tags, library, reports, export, sign-out.');
+  console.log('Production web smoke passed: catalog, sign-in, tags, reminders, library, reports, export, sign-out.');
 } finally {
   if (browser) await browser.close();
   if (server && server.exitCode === null) {
