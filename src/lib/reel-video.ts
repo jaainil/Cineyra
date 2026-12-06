@@ -2,6 +2,8 @@ import type { ImagePickerAsset } from 'expo-image-picker';
 
 import { MAX_AI_MEDIA_BYTES, REEL_TOO_LARGE, reelVideoBitrate, reelVideoMimeType } from '@/constants/uploads';
 
+export const canCompressReelVideo = true;
+
 async function compressRecording(file: Blob): Promise<Blob> {
   const { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output, WebMOutputFormat } =
     await import('mediabunny');

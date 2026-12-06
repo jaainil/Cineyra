@@ -14,7 +14,7 @@ import { useAuth } from '@/lib/auth-context';
 import { releaseYear } from '@/lib/format';
 import { imageToDataUrl } from '@/lib/image-data';
 import { useLibrary } from '@/lib/library-context';
-import { readReelVideo } from '@/lib/reel-video';
+import { canCompressReelVideo, readReelVideo } from '@/lib/reel-video';
 import type { MovieSummary, ReelImportResult } from '@/types/movie';
 
 type Added = 'watchlist' | 'watched';
@@ -148,6 +148,12 @@ export default function ImportReelScreen() {
         <Chip label="Upload screenshot" disabled={busy || addingId !== null} onPress={() => void chooseScreenshot()} />
         <Chip label="Upload recording" disabled={busy || addingId !== null} onPress={() => void chooseRecording()} />
       </View>
+      {!canCompressReelVideo && (
+        <Text style={s.body}>
+          This preview can import clips under 3 MB. Open the installed Cineyra app to compress longer
+          videos on your device.
+        </Text>
+      )}
 
       {!!preview && <Image source={preview} style={{ height: 160 }} contentFit="contain" />}
       {operation && operation !== 'pick' && (

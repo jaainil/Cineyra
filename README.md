@@ -21,7 +21,7 @@ Built with **Expo SDK 58**, **Expo Router**, **Neon Postgres + Managed Better Au
 - **Mood Match** — pick up to three feelings, a runtime, who you are watching with and a discovery level. The same ranker returns a context-aware lineup without a generative AI call.
 - **AI taste profile** — describe your taste in one line and AI turns it into industries, genres and directors during onboarding. Onboarding now keeps industry, original language, genre and emotional mood as separate signals, and adds films you already love. Edit everything later or skip any step.
 - **Ticket scanning** — AI reads ticket photos and screenshots, with native OCR and manual entry as fallbacks. Confirm the film, cinema, date/time, screen and seats before saving.
-- **Import from screenshots** — upload a screenshot or short screen recording of a film list, post or reel. Add matched films to your watchlist or mark them watched. No link scraping.
+- **Import from screenshots or recordings** — upload a screenshot or a short recording of a film list, post or reel. Large recordings are compressed on-device with their audio intact, then matched to TMDB. Add matched films to your watchlist or mark them watched. No link scraping; use the app, not the web, for video import.
 - **Community safety** — report reviews, block people, hide removed content, and accept or decline being tagged. Removal is reflected in the feed, film pages, profiles, notifications and search.
 - **Accounts** — email/password sign-up and sign-in by email or profile username through Neon Auth, with JWT-protected APIs, privacy settings, data export and in-app account deletion.
 - **Privacy and legal** — in-app privacy policy, terms, about/support and a public account-deletion page (`/legal/*`, also the store URLs), TMDB attribution, plus consent-first tagging.
@@ -34,20 +34,28 @@ Built with **Expo SDK 58**, **Expo Router**, **Neon Postgres + Managed Better Au
 ```bash
 npm install
 cp .env.example .env.local   # fill in the values below
-npm start                    # Expo Go
+npm start                    # development build (recommended)
 ```
 
-The app runs on iOS, Android and web. `npm start` targets Expo Go because the project also has a development client installed; press `s` in the Expo CLI to switch runtimes.
+The app runs on iOS, Android and web. `npm start` targets a development build so native
+features such as ticket OCR and on-device video compression are available.
 
-For native OCR, build a development client with the native modules:
+For Expo Go (limited preview):
 
 ```bash
-npm run start:dev            # or: npx expo start --dev-client
+npm run start:go             # Expo Go; videos over 3 MB cannot be compressed
+```
+
+Build the native app once, then use `npm start`:
+
+```bash
 npx expo run:android         # local Android development build
 npx expo run:ios             # local iOS development build
 ```
 
-Expo Go supports the AI features and manual ticket entry. Development builds add native OCR for ticket photos.
+Expo Go supports AI ticket scanning and manual entry, but it cannot run the native video
+compressor. Use a development or production build to import large reels. The app is the
+primary import path; the web importer is only an optional fallback.
 
 ### Environment
 
@@ -184,8 +192,9 @@ npm run cleanup                         # prune rate limits, old AI usage, delet
 ## Scripts
 
 ```bash
-npm start              # Expo dev server for Expo Go
-npm run start:dev      # Expo dev server for a development build
+npm start              # Expo dev server for a development build
+npm run start:go       # Expo Go (limited; no large-video compression)
+npm run start:dev      # same as npm start
 npm run ios            # iOS (Expo Go)
 npm run android        # Android (Expo Go)
 npm run web            # Web

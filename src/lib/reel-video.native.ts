@@ -4,6 +4,8 @@ import { TurboModuleRegistry } from 'react-native';
 
 import { MAX_AI_MEDIA_BYTES, REEL_TOO_LARGE, reelVideoBitrate, reelVideoMimeType } from '@/constants/uploads';
 
+export const canCompressReelVideo = !!TurboModuleRegistry.get('Compressor');
+
 export async function readReelVideo(asset: ImagePickerAsset, onCompress: () => void) {
   const file = new File(asset.uri);
   const size = file.size || asset.fileSize;
@@ -13,8 +15,8 @@ export async function readReelVideo(asset: ImagePickerAsset, onCompress: () => v
   if (!size) throw new Error('Could not open that recording.');
   if (size <= MAX_AI_MEDIA_BYTES) return `data:${mime};base64,${await file.base64()}`;
 
-  if (!TurboModuleRegistry.get('Compressor')) {
-    throw new Error('This build can’t compress large recordings. Trim the clip or import it on the web.');
+  if (!canCompressReelVideo) {
+    throw new Error('This preview can’t compress large videos. Open the installed Cineyra app and try again.');
   }
   onCompress();
   const { Video, getVideoMetaData } = await import('react-native-compressor');
