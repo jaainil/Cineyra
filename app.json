@@ -20,7 +20,10 @@
         "applinks:cineyar.altctrlai.com"
       ],
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": false
+        }
       },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
@@ -58,6 +61,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "allowBackup": false,
       "package": "com.juhenza.cineyra",
       "versionCode": 1,
       "intentFilters": [
@@ -152,6 +156,7 @@
     "updates": {
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0,
+      "excludeFromBackup": true,
       "url": "https://u.expo.dev/e34ce035-4c3d-4971-81c4-c556cd7cf329"
     },
     "extra": {

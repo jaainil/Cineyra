@@ -87,8 +87,16 @@ function createAccountStore(userId?: string) {
     const key = `cineyra.lineup.v3.${userId}`;
     try {
       if (Platform.OS === 'web') {
-        if (snapshot) localStorage.setItem(key, JSON.stringify(snapshot));
-        else return JSON.parse(localStorage.getItem(key) ?? 'null') as LineupSnapshot | null;
+        // sessionStorage, not localStorage: the snapshot is taste-derived
+        // personal data and must not outlive the browser session on a shared
+        // device (a killed tab never runs the sign-out cleanup). It still
+        // survives reloads within the tab, which is the UX we need.
+        if (snapshot) sessionStorage.setItem(key, JSON.stringify(snapshot));
+        else {
+          // Purge any legacy localStorage copy from before this change.
+          localStorage.removeItem(key);
+          return JSON.parse(sessionStorage.getItem(key) ?? 'null') as LineupSnapshot | null;
+        }
       } else {
         const file = new File(Paths.cache, key);
         if (snapshot) void Promise.resolve(file.write(JSON.stringify(snapshot))).catch(() => undefined);
@@ -175,6 +183,7 @@ function createAccountStore(userId?: string) {
     const key = `cineyra.lineup.v3.${userId}`;
     try {
       if (Platform.OS === 'web') {
+        sessionStorage.removeItem(key);
         localStorage.removeItem(key);
       } else {
         const file = new File(Paths.cache, key);

@@ -50,6 +50,10 @@ export async function POST(request: Request) {
     userId,
   });
   if (limited) return limited;
-  await markNotificationsRead(userId);
+  try {
+    await markNotificationsRead(userId);
+  } catch (error) {
+    return apiError(request, 'notifications.markRead', error);
+  }
   return Response.json({ ok: true }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

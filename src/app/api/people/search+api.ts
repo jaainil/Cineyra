@@ -26,6 +26,6 @@ export async function GET(request: Request) {
       }
     );
   } catch {
-    return Response.json({ people: [] }, { status: 200 });
+    return Response.json({ people: [] }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
   }
 }

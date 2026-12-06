@@ -301,7 +301,9 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   function openTrailer() {
     if (!detail?.trailerKey) return;
     void Haptics.selectionAsync();
-    void WebBrowser.openBrowserAsync(`https://www.youtube.com/watch?v=${detail.trailerKey}`);
+    void WebBrowser.openBrowserAsync(
+      `https://www.youtube.com/watch?v=${encodeURIComponent(detail.trailerKey)}`
+    );
   }
 
   async function share() {

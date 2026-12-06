@@ -14,7 +14,30 @@ export async function deleteAccount(userId: string) {
   }
 
   if (!authDeleted) {
-    await sql`delete from public.profiles where id = ${userId}::uuid`;
+    // The profile row is not the parent of the app tables (they reference the
+    // auth user), so deleting only the profile would leave the library,
+    // reviews, preferences and notifications behind after a "successful"
+    // deletion. Remove every user-scoped row explicitly, in one transaction.
+    await sql.transaction([
+      sql`delete from public.release_reminders where user_id = ${userId}::uuid`,
+      sql`delete from public.recommendation_impressions where user_id = ${userId}::uuid`,
+      sql`delete from public.recommendation_feedback where user_id = ${userId}::uuid`,
+      sql`delete from public.user_events where user_id = ${userId}::uuid`,
+      sql`delete from public.tv_episodes_watched where user_id = ${userId}::uuid`,
+      sql`delete from public.entries where user_id = ${userId}::uuid`,
+      sql`delete from public.review_likes where user_id = ${userId}::uuid`,
+      sql`delete from public.review_tags where user_id = ${userId}::uuid`,
+      sql`delete from public.notifications where user_id = ${userId}::uuid`,
+      sql`delete from public.reviews where user_id = ${userId}::uuid`,
+      sql`delete from public.blocks where blocker_id = ${userId}::uuid or blocked_id = ${userId}::uuid`,
+      sql`delete from public.reports where reporter_id = ${userId}::uuid or target_user_id = ${userId}::uuid`,
+      sql`update public.review_moderation_actions set moderator_id = null where moderator_id = ${userId}::uuid`,
+      sql`delete from public.user_preferences where user_id = ${userId}::uuid`,
+      sql`delete from public.user_settings where user_id = ${userId}::uuid`,
+      sql`delete from public.ai_usage where user_id = ${userId}::uuid`,
+      sql`delete from public.rate_limits where bucket like ${`%:${userId}%`}`,
+      sql`delete from public.profiles where id = ${userId}::uuid`,
+    ]);
   }
 
   await sql`
@@ -72,7 +95,8 @@ export async function exportAccount(userId: string) {
         from public.tv_episodes_watched where user_id = ${userId}::uuid order by show_id, season, episode
       `,
       sql`
-        select profile_visibility, allow_tagging, show_watch_time, email_notifications, updated_at
+        select profile_visibility, allow_tagging, show_watch_time, email_notifications,
+               tagging_notifications, release_reminders, updated_at
         from public.user_settings where user_id = ${userId}::uuid
       `,
       sql`select review_id, created_at from public.review_likes where user_id = ${userId}::uuid order by created_at`,

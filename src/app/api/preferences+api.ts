@@ -4,6 +4,7 @@ import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { VIBES } from '@/lib/vibes';
 import { getUserId, unauthorized } from '@/server/auth';
 import { parseJsonBody } from '@/server/body';
+import { apiError } from '@/server/log';
 import { getPreferences, savePreferences, type SavePreferencesInput } from '@/server/preferences';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { invalidateUserCountry } from '@/server/region';
@@ -19,8 +20,12 @@ export async function GET(request: Request) {
     userId,
   });
   if (limited) return limited;
-  const preferences = await getPreferences(userId);
-  return Response.json({ preferences }, { headers: { 'Cache-Control': 'no-store' } });
+  try {
+    const preferences = await getPreferences(userId);
+    return Response.json({ preferences }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    return apiError(request, 'preferences.read', error);
+  }
 }
 
 export async function POST(request: Request) {
@@ -109,12 +114,17 @@ export async function POST(request: Request) {
     starterMovieIds,
   };
 
-  const saved = await savePreferences(userId, input);
+  let saved: Awaited<ReturnType<typeof savePreferences>>;
+  try {
+    saved = await savePreferences(userId, input);
+  } catch (error) {
+    return apiError(request, 'preferences.write', error);
+  }
   if (industries !== undefined || languages !== undefined || genres !== undefined ||
       directors !== undefined || moods !== undefined || discoveryLevel !== undefined ||
       country !== undefined || saved.starterFilmsSaved) {
     invalidateRecommendations(userId);
   }
   if (country !== undefined) invalidateUserCountry(userId);
-  return Response.json(saved);
+  return Response.json(saved, { headers: { 'Cache-Control': 'private, no-store' } });
 }

@@ -25,7 +25,10 @@ export async function GET(request: Request, { id }: Record<string, string>) {
         { status: 503, headers: { 'Cache-Control': 'no-store' } },
       );
     }
-    return Response.json({ episodes });
+    return Response.json(
+      { episodes },
+      { headers: { 'Cache-Control': 'private, no-store', Vary: 'Authorization' } }
+    );
   }
   const country = await getRequestCountry(request);
   const [show, community] = await Promise.all([

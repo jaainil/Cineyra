@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   if (limited) return limited;
 
   const url = new URL(request.url);
-  const query = (url.searchParams.get('query') ?? '').trim();
+  const query = (url.searchParams.get('query') ?? '').trim().slice(0, 120);
   const page = parseBoundedInt(url.searchParams.get('page'), 1, 10) ?? 1;
 
   // Empty queries keep the old discovery behaviour.

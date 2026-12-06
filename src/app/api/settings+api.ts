@@ -1,5 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { parseJsonBody } from '@/server/body';
+import { apiError } from '@/server/log';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { getSettings, saveSettings, type UserSettings } from '@/server/settings';
 
@@ -10,8 +11,12 @@ export async function GET(request: Request) {
     name: 'settings-read', limit: 120, windowSeconds: 60, userId,
   });
   if (limited) return limited;
-  const settings = await getSettings(userId);
-  return Response.json({ settings }, { headers: { 'Cache-Control': 'private, no-store' } });
+  try {
+    const settings = await getSettings(userId);
+    return Response.json({ settings }, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch (error) {
+    return apiError(request, 'settings.read', error);
+  }
 }
 
 export async function PATCH(request: Request) {
@@ -50,6 +55,10 @@ export async function PATCH(request: Request) {
     input.releaseReminders = raw.releaseReminders;
   }
 
-  const settings = await saveSettings(userId, input);
-  return Response.json({ settings });
+  try {
+    const settings = await saveSettings(userId, input);
+    return Response.json({ settings }, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch (error) {
+    return apiError(request, 'settings.write', error);
+  }
 }

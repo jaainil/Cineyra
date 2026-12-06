@@ -15,6 +15,9 @@ describe('request validation', () => {
     );
     expect(readPosterPath('https://evil.example/x.jpg')).toBeNull();
     expect(readPosterPath('/x/../../etc/passwd')).toBeNull();
+    expect(readPosterPath('//evil.example/x.jpg')).toBeNull();
+    expect(readPosterPath('/x/../y.jpg')).toBeNull();
+    expect(readPosterPath('/x\\y.jpg')).toBeNull();
     expect(readPosterPath('x'.repeat(300))).toBeNull();
   });
 
@@ -30,6 +33,12 @@ describe('request validation', () => {
     );
     expect(readAvatarUrl('javascript:alert(1)')).toBeNull();
     expect(readAvatarUrl('data:image/png;base64,abc')).toBeNull();
+    expect(readAvatarUrl('https://user:pass@cdn.example/avatar.png')).toBeNull();
+    expect(readAvatarUrl('https://127.0.0.1/avatar.png')).toBeNull();
+    expect(readAvatarUrl('https://[::1]/avatar.png')).toBeNull();
+    expect(readAvatarUrl('https://localhost/avatar.png')).toBeNull();
+    expect(readAvatarUrl('https://router.local/avatar.png')).toBeNull();
+    expect(readAvatarUrl('http://cdn.example/avatar.png')).toBeNull();
   });
 
   it('normalises media types and titles', () => {

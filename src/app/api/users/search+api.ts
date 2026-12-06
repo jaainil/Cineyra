@@ -1,4 +1,5 @@
 import { getUserId } from '@/server/auth';
+import { apiError } from '@/server/log';
 import { searchProfiles } from '@/server/community';
 import { enforceRateLimit } from '@/server/rate-limit';
 
@@ -15,6 +16,10 @@ export async function GET(request: Request) {
   if (query.length < 2) {
     return Response.json({ users: [] }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
-  const users = await searchProfiles(query, userId, 8);
-  return Response.json({ users }, { headers: { 'Cache-Control': 'private, no-store' } });
+  try {
+    const users = await searchProfiles(query, userId, 8);
+    return Response.json({ users }, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch (error) {
+    return apiError(request, 'users.search', error);
+  }
 }

@@ -1,7 +1,7 @@
 import { getSql } from '@/server/db';
 import { enforceRateLimit } from '@/server/rate-limit';
 
-type HealthResult = { ok: boolean; database: boolean; missing: string[]; timestamp: string };
+type HealthResult = { ok: boolean; database: boolean; timestamp: string };
 
 // Cache the probe briefly: /api/health is unauthenticated, and an uncached
 // `select 1` per hit wakes/scales the database for every anonymous request.
@@ -32,9 +32,11 @@ export async function GET(request: Request) {
     }
 
     const ok = database && missing.length === 0;
+    // The missing-env inventory stays server-side (logged above via the DB
+    // probe failure paths); the public probe only reports up/down.
     cached = {
       at: Date.now(),
-      result: { ok, database, missing, timestamp: new Date().toISOString() },
+      result: { ok, database, timestamp: new Date().toISOString() },
     };
   }
 

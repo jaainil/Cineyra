@@ -26,9 +26,19 @@ async function isDeletedAccount(userId: string): Promise<boolean> {
     if (rows.length) {
       confirmedDeleted.add(userId);
       lastCheckedLive.delete(userId);
+      // Bound the process-lifetime caches so a long-lived instance cannot
+      // grow them without limit as distinct accounts authenticate.
+      if (confirmedDeleted.size > 5000) {
+        const oldest = confirmedDeleted.values().next().value;
+        if (oldest) confirmedDeleted.delete(oldest);
+      }
       return true;
     }
     lastCheckedLive.set(userId, Date.now());
+    if (lastCheckedLive.size > 5000) {
+      const oldest = lastCheckedLive.keys().next().value;
+      if (oldest) lastCheckedLive.delete(oldest);
+    }
   } catch {
     // If the DB is unreachable the route handler will fail anyway; don't
     // turn a transient outage into a forced sign-out for everyone.
@@ -65,6 +75,11 @@ export async function getUserId(request: Request): Promise<string | null> {
     const { payload } = await jwtVerify(token, getJwks(), {
       issuer,
       audience: issuer,
+      // Neon Auth (Managed Better Auth) signs with asymmetric keys only
+      // (EdDSA on current branches). Pinning the accepted algorithms stops
+      // algorithm-confusion tokens (e.g. alg=none or an HMAC reusing the
+      // public key bytes) from ever reaching key selection.
+      algorithms: ['EdDSA', 'RS256', 'PS256', 'ES256', 'ES384', 'ES512'],
     });
     if (typeof payload.sub !== 'string') return null;
     if (await isDeletedAccount(payload.sub)) return null;
@@ -75,5 +90,8 @@ export async function getUserId(request: Request): Promise<string | null> {
 }
 
 export function unauthorized() {
-  return Response.json({ error: 'Sign in to continue' }, { status: 401 });
+  return Response.json(
+    { error: 'Sign in to continue' },
+    { status: 401, headers: { 'Cache-Control': 'no-store' } }
+  );
 }

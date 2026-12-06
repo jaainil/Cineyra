@@ -23,8 +23,11 @@ export function readPosterPath(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > 200) return null;
-  if (trimmed.includes('..')) return null;
-  if (!/^\/[A-Za-z0-9._~\-/]+$/.test(trimmed)) return null;
+  // One leading slash, single-segment-per-directory paths only: rejects
+  // "//host/…" protocol-relative forms, backslashes and dot segments that a
+  // downstream URL join could reinterpret.
+  if (!/^\/[A-Za-z0-9._~\-]+(?:\/[A-Za-z0-9._~\-]+)*$/.test(trimmed)) return null;
+  if (trimmed.split('/').some((segment) => segment === '.' || segment === '..')) return null;
   return trimmed;
 }
 
@@ -38,7 +41,12 @@ export function readReleaseDate(value: unknown): string | null {
   return trimmed;
 }
 
-/** Avatars must be remote HTTPS images; never store javascript: or data: URLs. */
+/**
+ * Avatars must be remote HTTPS images; never store javascript: or data: URLs.
+ * Embedded credentials and IP-literal/localhost hosts are also rejected: the
+ * URL is loaded by every viewer's client, so it must not be able to point at
+ * a LAN service or smuggle credentials that change the effective host.
+ */
 export function readAvatarUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -46,6 +54,11 @@ export function readAvatarUrl(value: unknown): string | null {
   try {
     const url = new URL(trimmed);
     if (url.protocol !== 'https:') return null;
+    if (url.username || url.password) return null;
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return null;
+    // IP-literal hosts (v4, or v6 in brackets): avatar CDNs are DNS names.
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('[') || host.includes(':')) return null;
     return url.toString();
   } catch {
     return null;

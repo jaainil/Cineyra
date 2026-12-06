@@ -117,7 +117,17 @@ export default function CompanyScreen() {
                 {meta ? <Text style={styles.meta}>{meta}</Text> : null}
                 {company.homepage ? (
                   <Pressable
-                    onPress={() => void WebBrowser.openBrowserAsync(company.homepage!)}
+                    onPress={() => {
+                      // Defense in depth: the API already filters to HTTPS,
+                      // but never hand a non-HTTPS scheme to the browser.
+                      try {
+                        if (new URL(company.homepage!).protocol === 'https:') {
+                          void WebBrowser.openBrowserAsync(company.homepage!);
+                        }
+                      } catch {
+                        // Ignore malformed homepage URLs.
+                      }
+                    }}
                     style={({ pressed }) => [styles.website, pressed && styles.pressed]}>
                     <Ionicons name="open-outline" size={13} color={colors.gold} />
                     <Text style={styles.websiteText}>Official website</Text>

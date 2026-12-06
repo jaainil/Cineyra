@@ -1,5 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { parseJsonBody } from '@/server/body';
+import { apiError } from '@/server/log';
 import { respondToTag } from '@/server/community';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { invalidateRecommendations } from '@/server/recommendations';
@@ -26,10 +27,14 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Invalid tag action' }, { status: 400 });
   }
 
-  const result = await respondToTag(userId, reviewId, action);
-  if (!result) {
-    return Response.json({ error: 'Tag request not found' }, { status: 404 });
+  try {
+    const result = await respondToTag(userId, reviewId, action);
+    if (!result) {
+      return Response.json({ error: 'Tag request not found' }, { status: 404 });
+    }
+    if (result.accepted) invalidateRecommendations(userId);
+    return Response.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch (error) {
+    return apiError(request, 'tags.respond', error);
   }
-  if (result.accepted) invalidateRecommendations(userId);
-  return Response.json(result);
 }

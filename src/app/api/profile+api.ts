@@ -18,7 +18,12 @@ export async function GET(request: Request) {
   });
   if (limited) return limited;
 
-  const profile = await getMyProfile(userId, userId);
+  let profile: Awaited<ReturnType<typeof getMyProfile>>;
+  try {
+    profile = await getMyProfile(userId, userId);
+  } catch (error) {
+    return apiError(request, 'profile.read', error);
+  }
   if (!profile) return Response.json({ error: 'Profile not found' }, { status: 404 });
   return Response.json({ profile }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
@@ -85,5 +90,5 @@ export async function PATCH(request: Request) {
   }
 
   const profile = await getMyProfile(userId, userId);
-  return Response.json({ profile });
+  return Response.json({ profile }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

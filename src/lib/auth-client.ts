@@ -53,14 +53,25 @@ function readValue(key: string) {
   return SecureStore.getItemAsync(key);
 }
 
+/**
+ * iOS keychain items must stay on this device: with the default
+ * WHEN_UNLOCKED accessibility a backup/restore to another device can migrate
+ * the session token. THIS_DEVICE_ONLY prevents that migration (existing
+ * entries are tightened the next time they are rewritten). The option is
+ * iOS-only; Android ignores it.
+ */
+const SECURE_STORE_OPTIONS = {
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
+
 function writeValue(key: string, value: string | null) {
   if (isWeb) {
     if (value === null) webTokenMemory.delete(key);
     else webTokenMemory.set(key, value);
     return;
   }
-  if (value === null) return SecureStore.deleteItemAsync(key);
-  return SecureStore.setItemAsync(key, value);
+  if (value === null) return SecureStore.deleteItemAsync(key, SECURE_STORE_OPTIONS);
+  return SecureStore.setItemAsync(key, value, SECURE_STORE_OPTIONS);
 }
 
 export function hydrateAuthStorage() {
@@ -273,6 +284,17 @@ export async function requestPasswordResetCode(email: string): Promise<OtpResult
     const data = (await response.json().catch(() => null)) as
       | { message?: string; code?: string }
       | null;
+    // Anti-enumeration: if the upstream distinguishes "no such account", the
+    // answer must be indistinguishable from a dispatched code — otherwise
+    // this endpoint becomes an account-existence oracle.
+    const code = (data?.code ?? '').toUpperCase();
+    const message = data?.message ?? '';
+    if (
+      code.includes('USER_NOT_FOUND') ||
+      /user not found|no such user|account (does not|doesn't) exist/i.test(message)
+    ) {
+      return { ok: true };
+    }
     return { ok: false, error: friendlyAuthError(data) };
   } catch {
     return { ok: false, error: 'Could not send a reset code right now.' };

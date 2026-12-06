@@ -1,5 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { parseJsonBody } from '@/server/body';
+import { apiError } from '@/server/log';
 import {
   isUuid,
   reportContent,
@@ -60,10 +61,14 @@ export async function POST(request: Request) {
     : 'other';
   const details = typeof raw.details === 'string' ? raw.details.trim().slice(0, 1000) : null;
 
-  const result = await reportContent({ reporterId: userId, reviewId, targetUserId, reason, details });
-  return result
-    ? Response.json(result, { status: 201 })
-    : Response.json({ error: 'Report target not found' }, { status: 404 });
+  try {
+    const result = await reportContent({ reporterId: userId, reviewId, targetUserId, reason, details });
+    return result
+      ? Response.json(result, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
+      : Response.json({ error: 'Report target not found' }, { status: 404 });
+  } catch (error) {
+    return apiError(request, 'reports.create', error);
+  }
 }
 
 /** Minimal admin queue; set ADMIN_USER_IDS to a comma-separated list of user ids. */
@@ -78,19 +83,23 @@ export async function GET(request: Request) {
   if (limited) return limited;
 
   const sql = getSql();
-  const rows = await sql`
-    select r.id, r.reason, r.details, r.status, r.created_at,
-           r.review_id, r.target_user_id,
-           p.username as reporter_username,
-           rev.title as review_title, rev.status as review_status, rev.body as review_body
-    from public.reports r
-    left join public.profiles p on p.id = r.reporter_id
-    left join public.reviews rev on rev.id = r.review_id
-    where r.status = 'open'
-    order by r.created_at desc
-    limit 100
-  `;
-  return Response.json({ reports: rows }, { headers: { 'Cache-Control': 'no-store' } });
+  try {
+    const rows = await sql`
+      select r.id, r.reason, r.details, r.status, r.created_at,
+             r.review_id, r.target_user_id,
+             p.username as reporter_username,
+             rev.title as review_title, rev.status as review_status, rev.body as review_body
+      from public.reports r
+      left join public.profiles p on p.id = r.reporter_id
+      left join public.reviews rev on rev.id = r.review_id
+      where r.status = 'open'
+      order by r.created_at desc
+      limit 100
+    `;
+    return Response.json({ reports: rows }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    return apiError(request, 'reports.adminRead', error);
+  }
 }
 
 export async function PATCH(request: Request) {

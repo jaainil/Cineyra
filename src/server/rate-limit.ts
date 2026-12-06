@@ -5,16 +5,17 @@ import { getSql } from '@/server/db';
  *
  * The first X-Forwarded-For entry is client-controlled (anyone can send a
  * rotating fake value and get a fresh rate-limit bucket per request), so it
- * must never be trusted. Prefer single-value platform headers set by the
- * hosting edge, otherwise use the LAST XFF entry — the one appended by the
- * nearest trusted proxy.
+ * must never be trusted. This app deploys on Vercel, whose edge sets
+ * `x-real-ip` itself and overwrites any client-sent value — that header is
+ * the trusted source. Otherwise use the LAST XFF entry, the one appended by
+ * the nearest trusted proxy. (`cf-connecting-ip` is deliberately not read:
+ * this origin is not behind Cloudflare, so the header would simply be an
+ * attacker-controlled passthrough that mints a fresh bucket per request.)
  */
 export function clientIp(request: Request) {
-  const platform =
-    request.headers.get('cf-connecting-ip') ?? request.headers.get('x-real-ip');
   const forwarded = request.headers.get('x-forwarded-for');
   const lastHop = forwarded?.split(',').at(-1);
-  const value = (platform ?? lastHop ?? '').trim();
+  const value = (request.headers.get('x-real-ip') ?? lastHop ?? '').trim();
   return value.slice(0, 80) || 'unknown';
 }
 

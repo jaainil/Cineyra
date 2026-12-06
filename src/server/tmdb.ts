@@ -28,6 +28,27 @@ import type { EpisodeInfo, Network, NewTvRelease } from '@/types/tv';
 
 type RawRecord = Record<string, any>;
 
+/**
+ * Third-party URLs are handed to the client to open in a browser, so only
+ * absolute HTTPS URLs survive — never javascript:/data:/intent: schemes or
+ * schemeless strings smuggled into upstream metadata.
+ */
+function readHttpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** YouTube video ids are `[A-Za-z0-9_-]`; anything else is not a trailer key. */
+function readTrailerKey(value: unknown): string | null {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{6,24}$/.test(value) ? value : null;
+}
+
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const CACHE_TTL = 5 * 60 * 1000;
 const MOVIE_POOL_TTL = 60 * 60 * 1000;
@@ -182,7 +203,7 @@ function normalizeProviders(
     }
   }
 
-  return { providers: providers.slice(0, 8), streamingLink: region.link ?? null };
+  return { providers: providers.slice(0, 8), streamingLink: readHttpsUrl(region.link) };
 }
 
 function normalizeCountries(raw: RawRecord): ProductionCountry[] {
@@ -266,9 +287,9 @@ function normalizeDetail(raw: RawRecord, country: string = DEFAULT_COUNTRY_CODE)
     providers,
     streamingLink,
     trailerKey: Array.isArray(raw.videos?.results)
-      ? (raw.videos.results.find(
+      ? readTrailerKey(raw.videos.results.find(
           (video: RawRecord) => video.site === 'YouTube' && video.type === 'Trailer'
-        )?.key ?? null)
+        )?.key)
       : null,
   };
 }
@@ -991,7 +1012,7 @@ export async function getPerson(id: number): Promise<PersonDetail | null> {
       placeOfBirth: raw.place_of_birth || null,
       profilePath: raw.profile_path ?? null,
       knownForDepartment: raw.known_for_department || null,
-      homepage: raw.homepage || null,
+      homepage: readHttpsUrl(raw.homepage),
       alsoKnownAs: Array.isArray(raw.also_known_as) ? raw.also_known_as.slice(0, 6) : [],
       credits,
     };
@@ -1017,7 +1038,7 @@ export async function getCompany(id: number): Promise<CompanyDetail | null> {
       name: company.name ?? 'Production company',
       description: company.description ?? '',
       headquarters: company.headquarters || null,
-      homepage: company.homepage || null,
+      homepage: readHttpsUrl(company.homepage),
       originCountry: company.origin_country || null,
       logoPath: company.logo_path ?? null,
       movies: (films.results ?? []).map(normalizeSummary).slice(0, 24),
@@ -1139,9 +1160,9 @@ export async function getShow(id: number, country: string = DEFAULT_COUNTRY_CODE
     providers,
     streamingLink,
     trailerKey: Array.isArray(raw.videos?.results)
-      ? (raw.videos.results.find(
+      ? readTrailerKey(raw.videos.results.find(
           (video: RawRecord) => video.site === 'YouTube' && video.type === 'Trailer'
-        )?.key ?? null)
+        )?.key)
       : null,
     similar: Array.isArray(raw.recommendations?.results)
       ? raw.recommendations.results.slice(0, 12).map(normalizeShow)

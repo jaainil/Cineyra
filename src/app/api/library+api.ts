@@ -32,7 +32,7 @@ export async function GET(request: Request) {
       return Response.json({ error: 'Invalid limit' }, { status: 400 });
     }
     const entries = await getLibrary(userId, limit ?? 10_000, offset);
-    return Response.json({ entries });
+    return Response.json({ entries }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return apiError(request, 'library.read', error);
   }
@@ -64,10 +64,17 @@ export async function POST(request: Request) {
     return Response.json({ error: 'mediaType must be movie or tv' }, { status: 400 });
   }
   if (body?.status === 'none') {
-    await deleteEntry(userId, movieId, mediaType);
-    await deleteReleaseReminder(userId, movieId, mediaType);
+    try {
+      await deleteEntry(userId, movieId, mediaType);
+      await deleteReleaseReminder(userId, movieId, mediaType);
+    } catch (error) {
+      return apiError(request, 'library.delete', error);
+    }
     invalidateRecommendations(userId);
-    return Response.json({ entry: null, removed: true });
+    return Response.json(
+      { entry: null, removed: true },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   }
 
   if (body?.status !== 'watchlist' && body?.status !== 'watched') {
@@ -138,7 +145,7 @@ export async function POST(request: Request) {
   }
 
   invalidateRecommendations(userId);
-  return Response.json({ entry });
+  return Response.json({ entry }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 function readTicket(value: unknown) {

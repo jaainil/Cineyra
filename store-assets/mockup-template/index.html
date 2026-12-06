@@ -472,8 +472,9 @@
       '08-sign-in':    ['WELCOME TO CINEYRA', 'Stay for <em>the credits.</em>', 'Create your free account and start your film diary in seconds.'],
     };
     const params = new URLSearchParams(location.search);
-    const screen = params.get('screen') || '01-home';
-    const slide = SLIDES[screen] || SLIDES['01-home'];
+    const requestedScreen = params.get('screen') || '01-home';
+    const screen = SLIDES[requestedScreen] ? requestedScreen : '01-home';
+    const slide = SLIDES[screen];
     document.title = 'Cineyra · ' + screen;
     document.getElementById('poster-eyebrow').textContent = slide[0];
     document.getElementById('poster-headline').innerHTML = slide[1];

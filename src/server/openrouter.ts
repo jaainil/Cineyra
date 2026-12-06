@@ -1,4 +1,4 @@
-import { CLOUD_CHAT_MODEL, CLOUD_EMBED_MODEL, CLOUD_RERANK_MODEL } from '@/constants/ai';
+import { CLOUD_CHAT_MODEL } from '@/constants/ai';
 import { logError, logInfo, logWarn } from '@/server/log';
 
 type ContentPart =
@@ -150,63 +150,3 @@ export async function openRouterJson<T>(
   }
 }
 
-export async function openRouterEmbed(texts: string[]): Promise<number[][] | null> {
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key || !texts.length) return null;
-  try {
-    const response = await fetch('https://openrouter.ai/api/v1/embeddings', {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${key}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({ model: CLOUD_EMBED_MODEL, input: texts }),
-      signal: AbortSignal.timeout(25000),
-    });
-    if (!response.ok) return null;
-    const data = (await response.json()) as {
-      data?: { embedding?: number[] }[];
-    };
-    const vectors = (data.data ?? [])
-      .map((item) => item.embedding)
-      .filter((embedding): embedding is number[] => Array.isArray(embedding));
-    return vectors.length === texts.length ? vectors : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function openRouterRerank(
-  query: string,
-  documents: string[]
-): Promise<number[] | null> {
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key || !query || !documents.length) return null;
-  const model = CLOUD_RERANK_MODEL;
-
-  try {
-    const response = await fetch('https://openrouter.ai/api/v1/rerank', {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${key}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({ model, query, documents }),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) return null;
-    const data = (await response.json()) as {
-      results?: { index?: number; relevance_score?: number }[];
-    };
-    const scores = new Array<number>(documents.length).fill(0);
-    for (const result of data.results ?? []) {
-      const index = Number(result.index);
-      if (Number.isInteger(index) && index >= 0 && index < scores.length) {
-        scores[index] = Number(result.relevance_score ?? 0);
-      }
-    }
-    return scores;
-  } catch {
-    return null;
-  }
-}

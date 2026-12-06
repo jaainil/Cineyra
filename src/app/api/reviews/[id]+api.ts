@@ -1,4 +1,5 @@
 import { getUserId, unauthorized } from '@/server/auth';
+import { apiError } from '@/server/log';
 import { deleteReview } from '@/server/community';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
@@ -16,10 +17,14 @@ export async function DELETE(_request: Request, { id }: Record<string, string>) 
     return Response.json({ error: 'Invalid review id' }, { status: 400 });
   }
 
-  const deleted = await deleteReview(userId, reviewId);
-  if (!deleted) {
-    return Response.json({ error: 'Review not found' }, { status: 404 });
+  try {
+    const deleted = await deleteReview(userId, reviewId);
+    if (!deleted) {
+      return Response.json({ error: 'Review not found' }, { status: 404 });
+    }
+  } catch (error) {
+    return apiError(_request, 'reviews.delete', error);
   }
   invalidateRecommendations(userId);
-  return Response.json({ ok: true });
+  return Response.json({ ok: true }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
