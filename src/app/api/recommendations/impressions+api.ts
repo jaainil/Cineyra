@@ -32,10 +32,10 @@ export async function POST(request: Request) {
   const movieIds: number[] = [];
   const railKeys: string[] = [];
   const positions: number[] = [];
-  for (const rail of (body.rails as RailPayload[]).slice(0, 6)) {
+  for (const rail of (body.rails as RailPayload[]).slice(0, 7)) {
     if (!rail || typeof rail.key !== 'string' || !Array.isArray(rail.movieIds)) continue;
     const key = rail.key.slice(0, 60);
-    rail.movieIds.slice(0, 25).forEach((id, index) => {
+    rail.movieIds.slice(0, 80 - movieIds.length).forEach((id, index) => {
       const movieId = Number(id);
       if (!Number.isInteger(movieId) || movieId < 1 || movieId > 2147483647) return;
       movieIds.push(movieId);

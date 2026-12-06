@@ -56,3 +56,6 @@ store-assets/apple/iphone/mockups-flat/
 
 # Vercel
 .vercel
+
+# Local-only store review credentials (never commit)
+store-assets/play-review-account.local.txt

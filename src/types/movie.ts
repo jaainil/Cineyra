@@ -46,6 +46,7 @@ export type MovieSummary = {
   voteCount: number;
   genreIds: number[];
   originalLanguage: string;
+  originCountry?: string[];
   popularity: number;
 };
 

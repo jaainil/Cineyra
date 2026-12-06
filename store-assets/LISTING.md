@@ -121,11 +121,21 @@ mockup set (`mockup-template/index.html`):
 
 **App access:** No login required to browse. Reviewers can use Home,
 Discover, film/series pages and search signed out. Sign-up is optional and
-available in-app.
+available in-app. For the Play Console declaration, a dedicated
+email-verified demo account (`play-review@altctrlai.com`, name "Play
+Reviewer") has been created on the production Neon Auth branch and its
+sign-in tested against both Neon Auth and the deployed API. Paste its
+credentials from the gitignored local file
+`store-assets/play-review-account.local.txt` (never commit that file);
+the "any other information" field there covers skipping onboarding and
+the absence of 2-step verification or paid gates.
 
 **Ads:** No ads. **In-app purchases / subscriptions:** None.
 
-**Content rating (IARC) draft:** Violence — mild (film posters/backdrops
+**Content rating (IARC):** Category = **All Other App Types** (Cineyra is an
+entertainment/movie-diary app — not a game, and not primarily social or
+communication despite secondary community reviews); rating contact email
+`support@altctrlai.com`. Draft answers: Violence — mild (film posters/backdrops
 may depict violence); Horror themes — mild/infrequent; Sexual content —
 none beyond mild poster imagery; Strong language — possible in
 user-generated reviews (unfiltered user content, moderate swearing may

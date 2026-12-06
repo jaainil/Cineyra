@@ -1,7 +1,9 @@
 import { VIBES } from '@/lib/vibes';
 import type { RecommendationCompany, RecommendationContext } from '@/types/movie';
 
-export const MODEL_VERSION = 'taste-engine-v2.0';
+export const MODEL_VERSION = 'taste-engine-v2.1';
+
+export type CommunityMood = { counts: Map<string, number>; reviewerCount: number };
 
 export type { FeedbackAction } from '@/lib/recommendation-feedback';
 
@@ -17,7 +19,7 @@ export function readRecommendationContext(raw: Record<string, unknown>): Recomme
   const rawMoods = Array.isArray(raw.moods) ? raw.moods : [];
   const moods = VIBES.filter((vibe) => rawMoods.includes(vibe)).slice(0, 4);
   const runtime = Number(raw.maxRuntime);
-  const exploration = Number(raw.exploration);
+  const exploration = raw.exploration == null || raw.exploration === '' ? NaN : Number(raw.exploration);
   return {
     moods,
     maxRuntime: Number.isFinite(runtime) && runtime >= 45 && runtime <= 300

@@ -2,7 +2,7 @@ import { GENRE_BY_ID } from '@/constants/genres';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { languageLabel } from '@/constants/taste';
 import { VIBES, readVibes, type Vibe } from '@/lib/vibes';
-import type { FeedbackAction } from '@/server/recommendation-types';
+import type { CommunityMood, FeedbackAction } from '@/server/recommendation-types';
 import type {
   MovieSummary,
   TasteDna,
@@ -13,6 +13,7 @@ import type {
 const DAY_MS = 86_400_000;
 const DECAY_DAYS = 180;
 const K = 1.5;
+export const POSITIVE_SEED_THRESHOLD = 0.15;
 
 const VERDICT_SCORE: Record<string, number> = {
   bakwaas: -0.9,
@@ -69,6 +70,7 @@ export type TasteDnaProfile = {
   languages: Map<string, Affinity>;
   negativeGenres: Map<number, Affinity>;
   sampleSize: number;
+  behaviorCount: number;
   confidence: number;
   seeds: { movie: MovieSummary; signal: ConsolidatedSignal }[];
 };
@@ -115,18 +117,24 @@ export function consolidateSignals(
   rawSignals: RawSignal[],
   options: {
     starterMovieIds?: number[];
-    feedback?: { movieId: number; action: FeedbackAction }[];
+    starterAt?: string;
+    feedback?: { movieId: number; action: FeedbackAction; createdAt?: string }[];
     now?: number;
   } = {}
 ): ConsolidatedSignal[] {
   const now = options.now ?? Date.now();
   // Normalise against one rating per movie so a library rating and the matching
   // review do not count the same opinion twice.
-  const ratingByMovie = new Map<number, number>();
+  const ratingByMovie = new Map<number, RawSignal>();
   for (const signal of rawSignals) {
-    if (signal.rating !== null) ratingByMovie.set(signal.movie_id, signal.rating);
+    if (signal.rating === null) continue;
+    const previous = ratingByMovie.get(signal.movie_id);
+    if (!previous || signal.at > previous.at ||
+      (signal.at === previous.at && signal.source === 'review')) {
+      ratingByMovie.set(signal.movie_id, signal);
+    }
   }
-  const ratings = [...ratingByMovie.values()];
+  const ratings = [...ratingByMovie.values()].map((signal) => signal.rating!);
 
   const mean = ratings.length
     ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length
@@ -139,64 +147,55 @@ export function consolidateSignals(
     : 1.5;
 
   const merged = new Map<number, ConsolidatedSignal>();
+  const priorities = new Map<number, number>();
 
   for (const source of rawSignals) {
     const parsedAt = source.at ? new Date(source.at) : new Date(now);
     const at = Number.isFinite(parsedAt.getTime()) ? parsedAt : new Date(now);
     const ageDays = Math.max(0, (now - at.getTime()) / DAY_MS);
     let score = 0;
-    let confidence = 0.2;
-    let positive = false;
-    let negative = false;
+    let confidence = 0;
+    let priority = 0;
 
-    if (source.source === 'review' || source.rating !== null) {
-      const rating = source.rating;
-      if (rating !== null && rating !== undefined) {
-        const absolute = clamp((rating - 5.5) / 4.5, -1, 1);
-        const normalized = clamp((rating - mean) / Math.max(1.5, spread * 1.5), -1, 1);
-        score = absolute * 0.6 + normalized * 0.4;
-        confidence = 0.65;
-        positive ||= score > 0.05;
-        negative ||= score < -0.05;
-      }
-    }
-
-    if (source.verdict && VERDICT_SCORE[source.verdict] !== undefined) {
-      const verdictScore = VERDICT_SCORE[source.verdict];
-      if (source.rating === null || Math.abs(verdictScore) >= Math.abs(score)) {
-        score = verdictScore;
-      }
-      confidence = Math.max(confidence, VERDICT_CONFIDENCE[source.verdict] ?? 0.75);
-      positive ||= verdictScore > 0.05;
-      negative ||= verdictScore < -0.05;
-    }
-
-    if (source.favorite) {
-      score = Math.max(score, 0.9);
-      confidence = Math.max(confidence, 0.9);
-      positive = true;
+    if (source.verdict === 'bakwaas') {
+      score = VERDICT_SCORE.bakwaas;
+      confidence = VERDICT_CONFIDENCE.bakwaas;
+      priority = 5;
+    } else if (source.favorite) {
+      score = 1;
+      confidence = 0.95;
+      priority = 4;
+    } else if (source.verdict && Object.hasOwn(VERDICT_SCORE, source.verdict)) {
+      score = VERDICT_SCORE[source.verdict];
+      confidence = VERDICT_CONFIDENCE[source.verdict];
+      priority = 3;
+    } else if (source.rating !== null && ratingByMovie.get(source.movie_id) === source) {
+      const absolute = ratingScore(source.rating);
+      // Personal rating habits can soften an opinion, never flip its sign.
+      const relative = clamp((source.rating - mean) / Math.max(1.5, spread * 1.5), -1, 1);
+      const direction = Math.sign(absolute);
+      score = ratings.length >= 5
+        ? direction * Math.max(Math.abs(absolute) * 0.5, Math.abs(absolute) * 0.75 + relative * direction * 0.25)
+        : absolute;
+      confidence = 0.65;
+      priority = 2;
     } else if (source.source === 'like') {
-      score = Math.max(score, 0.45);
-      confidence = Math.max(confidence, 0.4);
-      positive = true;
-    } else if (source.status === 'watched' && source.rating === null && !source.verdict) {
-      score = Math.max(score, 0.1);
-      confidence = Math.max(confidence, 0.3);
-    } else if (source.status === 'watchlist' && source.rating === null && !source.favorite) {
-      // Intent, not taste: kept for the watchlist rail, deliberately weak here.
-      score = Math.max(score, 0.12);
-      confidence = Math.max(confidence, 0.15);
+      // Liking a review is a weak signal about its movie.
+      score = 0.12;
+      confidence = 0.3;
+      priority = 1;
     }
 
     const current = merged.get(source.movie_id);
     if (!current) {
+      priorities.set(source.movie_id, priority);
       merged.set(source.movie_id, {
         movieId: source.movie_id,
         score,
         confidence,
         ageDays,
         at: at.toISOString(),
-        rating: source.rating,
+        rating: ratingByMovie.get(source.movie_id)?.rating ?? null,
         favorite: source.favorite,
         status: source.status,
         verdict: source.verdict,
@@ -207,9 +206,6 @@ export function consolidateSignals(
       continue;
     }
 
-    // Correlated actions must not double count. Keep the strongest opinion and
-    // the highest confidence, while preserving supporting metadata.
-    if (source.rating !== null && current.rating === null) current.rating = source.rating;
     current.favorite ||= source.favorite;
     current.status ||= source.status;
     current.verdict ||= source.verdict;
@@ -218,27 +214,37 @@ export function consolidateSignals(
       current.genreRatings = readGenreRatings(source.genre_ratings);
     }
     if (!current.sources.includes(source.source)) current.sources.push(source.source);
-    current.confidence = Math.max(current.confidence, confidence);
-    current.ageDays = Math.min(current.ageDays, ageDays);
-    if (negative) current.score = Math.min(current.score, score);
-    else if (positive || Math.abs(score) > Math.abs(current.score)) {
-      current.score = Math.abs(score) > Math.abs(current.score) ? score : current.score;
+    const currentPriority = priorities.get(source.movie_id) ?? 0;
+    if (priority > currentPriority || (priority === currentPriority && at.toISOString() > current.at)) {
+      current.score = score;
+      current.confidence = confidence;
+      current.ageDays = ageDays;
+      current.at = at.toISOString();
+      priorities.set(source.movie_id, priority);
     }
   }
 
-  for (const movieId of options.starterMovieIds ?? []) {
+  const parsedStarterAt = Date.parse(options.starterAt ?? '');
+  const starterTime = Number.isFinite(parsedStarterAt) ? parsedStarterAt : now - 90 * DAY_MS;
+  const starterAt = new Date(starterTime).toISOString();
+  const starterAge = Math.max(0, (now - starterTime) / DAY_MS);
+  for (const movieId of new Set(options.starterMovieIds)) {
     const current = merged.get(movieId);
     if (current) {
-      current.score = Math.max(current.score, 0.9);
-      current.confidence = Math.max(current.confidence, 0.35);
+      if ((priorities.get(movieId) ?? 0) < 2) {
+        current.score = 0.9;
+        current.confidence = 0.5;
+        current.ageDays = starterAge;
+        current.at = starterAt;
+      }
       if (!current.sources.includes('starter')) current.sources.push('starter');
     } else {
       merged.set(movieId, {
         movieId,
         score: 0.9,
-        confidence: 0.35,
-        ageDays: 90,
-        at: new Date(now - 90 * DAY_MS).toISOString(),
+        confidence: 0.5,
+        ageDays: starterAge,
+        at: starterAt,
         rating: null,
         favorite: false,
         status: null,
@@ -250,14 +256,22 @@ export function consolidateSignals(
     }
   }
 
-  for (const item of options.feedback ?? []) {
+  const feedbackMovies = new Set<number>();
+  const latestFirst = [...(options.feedback ?? [])].sort((a, b) =>
+    (b.createdAt ?? '').localeCompare(a.createdAt ?? '')
+  );
+  for (const item of latestFirst) {
     if (item.action === 'already_watched') continue;
+    if (feedbackMovies.has(item.movieId)) continue;
+    feedbackMovies.add(item.movieId);
+    const parsedAt = Date.parse(item.createdAt ?? '');
+    const feedbackTime = Number.isFinite(parsedAt) ? parsedAt : now;
     const current = merged.get(item.movieId) ?? {
       movieId: item.movieId,
       score: 0,
       confidence: 0,
-      ageDays: 30,
-      at: new Date(now).toISOString(),
+      ageDays: 0,
+      at: new Date(feedbackTime).toISOString(),
       rating: null,
       favorite: false,
       status: null,
@@ -266,26 +280,26 @@ export function consolidateSignals(
       genreRatings: {},
       sources: [],
     };
-    if (item.action === 'more_like_this') {
-      current.score = Math.max(current.score, 0.8);
-      current.confidence = Math.max(current.confidence, 0.7);
-    } else {
-      current.score = Math.min(current.score, -0.9);
-      current.confidence = Math.max(current.confidence, 0.8);
+    // A newer explicit review or favorite is the better satisfaction signal.
+    if ((priorities.get(item.movieId) ?? 0) < 2 || feedbackTime >= Date.parse(current.at)) {
+      current.score = item.action === 'more_like_this' ? 0.8 : item.action === 'not_interested' ? -1 : -0.65;
+      current.confidence = item.action === 'not_interested' ? 0.95 : 0.7;
+      current.ageDays = Math.max(0, (now - feedbackTime) / DAY_MS);
+      current.at = new Date(feedbackTime).toISOString();
     }
     if (!current.sources.includes('feedback')) current.sources.push('feedback');
     merged.set(item.movieId, current);
   }
 
   return [...merged.values()]
-    .filter((signal) => signal.score !== 0 || signal.favorite)
+    .filter((signal) => signal.score !== 0 || Object.keys(signal.genreRatings).length > 0)
     .sort((a, b) =>
       Math.abs(b.score) * b.confidence * decay(b.ageDays) -
-      Math.abs(a.score) * a.confidence * decay(a.ageDays)
+      Math.abs(a.score) * a.confidence * decay(a.ageDays) || a.movieId - b.movieId
     );
 }
 
-function add(map: Map<string, Affinity>, key: string, value: number, weight: number) {
+function add<Key extends string>(map: Map<Key, Affinity>, key: Key, value: number, weight: number) {
   if (!key || !Number.isFinite(value) || !Number.isFinite(weight) || weight <= 0) return;
   const current = map.get(key) ?? { sum: 0, total: 0, count: 0 };
   current.sum += clamp(value, -1, 1) * weight;
@@ -307,7 +321,7 @@ function addGenre(map: Map<number, Affinity>, id: number, value: number, weight:
 
 function affinityOf(entry: Affinity | undefined) {
   if (!entry || entry.total <= 0) return 0.5;
-  return clamp(0.5 + (entry.sum / entry.total) / 2, 0, 1);
+  return clamp(0.5 + (entry.sum / (entry.total + K)) / 2, 0, 1);
 }
 
 function confidenceOf(entry: Affinity | undefined) {
@@ -315,15 +329,15 @@ function confidenceOf(entry: Affinity | undefined) {
   return clamp(entry.total / (entry.total + K), 0, 0.95);
 }
 
-function bars(
-  map: Map<string, Affinity>,
-  label: (key: string) => string,
+function bars<Key extends string | number>(
+  map: Map<Key, Affinity>,
+  label: (key: Key) => string,
   options: { positive?: boolean; limit?: number } = {}
 ) {
   const { positive = true, limit = 6 } = options;
   return [...map.entries()]
     .map(([key, entry]): TasteDnaBar => ({
-      key,
+      key: String(key),
       label: label(key),
       affinity: affinityOf(entry),
       confidence: confidenceOf(entry),
@@ -336,15 +350,25 @@ function bars(
     .slice(0, limit);
 }
 
-function industryForLanguage(language: string) {
-  return [...INDUSTRY_BY_KEY.values()].filter((industry) => industry.language === language);
+export const INDUSTRY_COUNTRIES: Record<string, string> = {
+  bollywood: 'IN', hollywood: 'US', tollywood: 'IN', kollywood: 'IN',
+  mollywood: 'IN', sandalwood: 'IN', bengali: 'IN|BD', marathi: 'IN',
+  punjabi: 'IN|PK', korean: 'KR', japanese: 'JP',
+};
+
+export function matchingIndustries(movie: MovieSummary) {
+  if (!movie.originCountry?.length) return [];
+  return [...INDUSTRY_BY_KEY.values()].filter((industry) =>
+    industry.language === movie.originalLanguage &&
+    INDUSTRY_COUNTRIES[industry.key]?.split('|').some((country) => movie.originCountry?.includes(country))
+  );
 }
 
 export function buildTasteProfile(input: {
   taste: TasteProfile | null;
   signals: ConsolidatedSignal[];
   seeds: { movie: MovieSummary; signal: ConsolidatedSignal }[];
-  communityVibes?: Map<number, Map<string, number>>;
+  communityVibes?: Map<number, CommunityMood>;
   updatedAt?: string | null;
 }): TasteDnaProfile {
   const genreMap = new Map<number, Affinity>();
@@ -358,82 +382,84 @@ export function buildTasteProfile(input: {
     addGenre(genreMap, genre.id, 0.55, 0.3);
   }
   for (const key of taste?.industries ?? []) {
-    add(industryMap as unknown as Map<string, Affinity>, key, 0.55, 0.3);
+    add(industryMap, key, 0.55, 0.3);
   }
   for (const code of taste?.languages ?? []) {
-    add(languageMap as unknown as Map<string, Affinity>, code, 0.55, 0.3);
+    add(languageMap, code, 0.55, 0.3);
   }
   for (const mood of taste?.moods ?? []) {
-    add(emotionMap as unknown as Map<string, Affinity>, mood, 0.55, 0.3);
+    add(emotionMap, mood, 0.55, 0.3);
   }
 
+  const seedMovies = new Map(input.seeds.map(({ movie }) => [movie.id, movie]));
+  let behaviorCount = 0;
   for (const signal of input.signals) {
+    if (signal.rating !== null || signal.verdict || signal.favorite || signal.sources.includes('feedback')) {
+      behaviorCount += 1;
+    }
     const weight = signal.confidence * decay(signal.ageDays);
+    const ratedGenres = new Set<number>();
     for (const [name, value] of Object.entries(signal.genreRatings)) {
       const genre = GENRE_ID_BY_NAME.get(name.trim().toLowerCase());
-      if (!genre) continue;
+      if (!genre || ratedGenres.has(genre.id)) continue;
+      ratedGenres.add(genre.id);
       const genreValue = clamp((value - 5.5) / 4.5, -1, 1);
       const combined = signal.score * 0.35 + genreValue * 0.65;
       if (combined >= 0) addGenre(genreMap, genre.id, combined, weight * 0.6);
       else addGenre(negativeGenreMap, genre.id, combined, weight * 0.6);
     }
-    for (const vibe of signal.vibes) {
-      if (signal.score >= 0) add(emotionMap as unknown as Map<string, Affinity>, vibe, signal.score, weight * 0.8);
-      else add(emotionMap as unknown as Map<string, Affinity>, vibe, signal.score, weight * 0.3);
+    const liked = signal.score > POSITIVE_SEED_THRESHOLD;
+    // A description of a disliked film is not evidence against its moods.
+    if (liked) {
+      for (const vibe of new Set(signal.vibes)) {
+        add(emotionMap, vibe, signal.score, weight * 0.8);
+      }
     }
-  }
-
-  for (const { movie, signal } of input.seeds) {
-    const weight = signal.confidence * decay(signal.ageDays);
+    const movie = seedMovies.get(signal.movieId);
+    if (!movie) continue;
     for (const genre of movie.genreIds) {
+      if (ratedGenres.has(genre)) continue;
       if (signal.score >= 0) {
         addGenre(genreMap, genre, signal.score, weight * 0.7);
       } else {
         addGenre(negativeGenreMap, genre, signal.score, weight * 0.7);
       }
     }
-    const industries = industryForLanguage(movie.originalLanguage);
+    const industries = matchingIndustries(movie);
     for (const industry of industries) {
-      add(industryMap as unknown as Map<string, Affinity>, industry.key, signal.score, weight * 0.6);
+      add(industryMap, industry.key, signal.score, weight * 0.6);
     }
-    add(languageMap as unknown as Map<string, Affinity>, movie.originalLanguage, signal.score, weight * 0.6);
+    add(languageMap, movie.originalLanguage, signal.score, weight * 0.6);
 
     // Community mood of a loved film is a useful proxy when the viewer did
     // not tag vibes themselves. We never infer aversion from a disliked film.
-    if (signal.score > 0.15) {
+    if (liked && !signal.vibes.length) {
       const community = input.communityVibes?.get(movie.id);
       if (community) {
-        const total = [...community.values()].reduce((sum, count) => sum + count, 0);
-        // One review should not define a film's emotional fingerprint.
-        const evidence = Math.min(1, total / 8);
-        if (total > 0) {
-          for (const vibe of VIBES) {
-            const count = community.get(vibe) ?? 0;
-            if (!count) continue;
-            add(emotionMap as unknown as Map<string, Affinity>, vibe,
-              signal.score, weight * (count / total) * 0.65 * evidence);
-          }
+        for (const vibe of VIBES) {
+          const count = community.counts.get(vibe) ?? 0;
+          add(emotionMap, vibe, signal.score, weight * count / (community.reviewerCount + 8) * 0.65);
         }
       }
     }
   }
 
   const dna: TasteDna = {
-    genres: bars(genreMap as unknown as Map<string, Affinity>, (key) =>
-      GENRE_BY_ID.get(Number(key))?.name ?? key
+    genres: bars(genreMap, (key) =>
+      GENRE_BY_ID.get(key)?.name ?? String(key)
     ),
-    emotions: bars(emotionMap as unknown as Map<string, Affinity>, (key) => key),
-    industries: bars(industryMap as unknown as Map<string, Affinity>, (key) =>
-      INDUSTRY_BY_KEY.get(key)?.label ?? key
-    ),
-    languages: bars(languageMap as unknown as Map<string, Affinity>, languageLabel),
-    negativeGenres: bars(negativeGenreMap as unknown as Map<string, Affinity>, (key) =>
-      GENRE_BY_ID.get(Number(key))?.name ?? key,
+    emotions: bars(emotionMap, (key) => key),
+    industries: bars(industryMap, (key) => INDUSTRY_BY_KEY.get(key)?.label ?? key),
+    languages: bars(languageMap, languageLabel),
+    negativeGenres: bars(negativeGenreMap, (key) =>
+      GENRE_BY_ID.get(key)?.name ?? String(key),
       { positive: false, limit: 4 }
     ),
     sampleSize: input.signals.length,
-    confidence: clamp(input.signals.length / (input.signals.length + 8), 0.05, 0.95),
-    updatedAt: input.updatedAt ?? new Date().toISOString(),
+    confidence: clamp(input.signals.length / (input.signals.length + 8), 0, 0.95),
+    updatedAt: input.signals.reduce((latest, signal) =>
+      signal.at > latest ? signal.at : latest, input.updatedAt ?? ''
+    ) || new Date().toISOString(),
   };
 
   return {
@@ -444,14 +470,15 @@ export function buildTasteProfile(input: {
     languages: languageMap,
     negativeGenres: negativeGenreMap,
     sampleSize: input.signals.length,
+    behaviorCount,
     confidence: dna.confidence,
     seeds: input.seeds,
   };
 }
 
 /** 0..1 affinity. Neutral is 0.5; absent keys are neutral. */
-export function affinity(map: Map<string, Affinity> | Map<number, Affinity> | Map<Vibe, Affinity>, key: string | number) {
-  return affinityOf((map as Map<string | number, Affinity>).get(key));
+export function affinity<Key extends string | number>(map: Map<Key, Affinity>, key: NoInfer<Key>) {
+  return affinityOf(map.get(key));
 }
 
 export { affinityOf, confidenceOf, decay, ratingScore };

@@ -10,6 +10,7 @@ import {
   respondToTag, saveEntry, saveReview, setReviewLike,
 } from '@/server/community';
 import { reportContent, setBlock } from '@/server/moderation';
+import { getCommunityFeatures, getRecommendationExclusions, getRecommendationInputs } from '@/server/recommendation-data';
 import { materializeReleaseReminders } from '@/server/release-reminders';
 import { saveSettings } from '@/server/settings';
 import { removeTvEpisodes, saveTvProgress } from '@/server/tv-progress';
@@ -116,6 +117,44 @@ describe('P1 database integrity', () => {
     expect((await getLibrary(viewer)).filter(({ movieId }) => movieId === 20)).toHaveLength(responses[0] ? 1 : 0);
     expect((await getMovieReviews(20, null))[0].tagged).toEqual([]);
     expect(await getMovieStats(20)).toMatchObject({ reviewCount: 1, ratingCount: 1, averageRating: 9 });
+  });
+
+  it('counts each public reviewer once per mood and leaves private reviews out of movie features', async () => {
+    const privateReviewer = users[2];
+    await saveSettings(privateReviewer, { profileVisibility: 'private' });
+    await db.query(`
+      insert into public.reviews (user_id, movie_id, title, rating, body, vibes, genre_ratings)
+      values ($1, 101, 'Test film', 9, 'Public review', '{Tense,Tense,Dark}', '{"Thriller": 9}'),
+             ($2, 101, 'Test film', 9, 'Another public review', '{Dark}', '{"Thriller": 7}'),
+             ($3, 101, 'Test film', 10, 'Private review', '{Cozy}', '{"Thriller": 10}')
+    `, [author, users[3], privateReviewer]);
+    const features = await getCommunityFeatures([101]);
+    expect(features.moods.get(101)).toEqual({
+      reviewerCount: 2, counts: new Map([['Dark', 2], ['Tense', 1]]),
+    });
+    expect(features.craft.get(101)?.get('thriller')).toEqual({ score: 8, count: 2 });
+  });
+
+  it('separates saved titles from exclusions and uses the latest explicit feedback', async () => {
+    await saveEntry(viewer, { movieId: 102, title: 'Saved film', status: 'watchlist' });
+    await db.query(`
+      insert into public.recommendation_feedback (user_id, movie_id, action, created_at)
+      values ($1, 102, 'less_like_this', '2026-11-01'),
+             ($1, 102, 'more_like_this', '2026-11-02'),
+             ($1, 103, 'already_watched', '2026-11-01'),
+             ($1, 103, 'more_like_this', '2026-11-03'),
+             ($1, 104, 'not_interested', '2026-11-02')
+    `, [viewer]);
+    expect(await getRecommendationExclusions(viewer, [102, 103, 104, 105])).toEqual({
+      saved: new Set([102]), excluded: new Set([103, 104]),
+    });
+    const input = await getRecommendationInputs(viewer);
+    expect(input.feedback).toEqual([
+      expect.objectContaining({ movieId: 103, action: 'more_like_this' }),
+      expect.objectContaining({ movieId: 104, action: 'not_interested' }),
+      expect.objectContaining({ movieId: 102, action: 'more_like_this' }),
+    ]);
+    expect(input.signals.some((signal) => signal.movie_id === 102)).toBe(false);
   });
 
   it('deduplicates reports and records the auto-hide with the state change', async () => {

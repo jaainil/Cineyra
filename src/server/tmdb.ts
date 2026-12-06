@@ -114,6 +114,7 @@ function normalizeSummary(raw: RawRecord): MovieSummary {
       ? raw.genre_ids.map(Number)
       : Array.isArray(raw.genres) ? raw.genres.map((genre: RawRecord) => Number(genre.id)) : [],
     originalLanguage: raw.original_language ?? 'en',
+    ...(Array.isArray(raw.origin_country) ? { originCountry: normalizeOriginCountries(raw) } : {}),
     popularity: Number(raw.popularity ?? 0),
   };
 }
@@ -878,7 +879,12 @@ export async function getMovieRecommendationPool(id: number): Promise<MovieSumma
 }
 
 export async function getMovieSummary(id: number) {
-  return normalizeSummary(await tmdb<RawRecord>(`/movie/${id}`, {}, MOVIE_POOL_TTL));
+  const raw = await tmdb<RawRecord>(`/movie/${id}`, {}, MOVIE_POOL_TTL);
+  const movie = normalizeSummary(raw);
+  if (!movie.originCountry?.length && Array.isArray(raw.production_countries)) {
+    movie.originCountry = normalizeCountries(raw).map((country) => country.code);
+  }
+  return movie;
 }
 
 /**

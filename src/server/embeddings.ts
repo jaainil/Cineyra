@@ -98,8 +98,14 @@ export function movieText(movie: MovieSummary) {
     .join(' ');
 }
 
+const movieVectors = new WeakMap<MovieSummary, number[]>();
+
 export function embedMovie(movie: MovieSummary) {
-  return embedText(movieText(movie));
+  const cached = movieVectors.get(movie);
+  if (cached) return cached;
+  const vector = embedText(movieText(movie));
+  movieVectors.set(movie, vector);
+  return vector;
 }
 
 export function tasteText(preferences: TasteProfile) {

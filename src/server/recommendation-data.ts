@@ -1,18 +1,7 @@
 import { getSql } from '@/server/db';
 import { mapPreferences } from '@/server/preferences';
-import type { FeedbackAction } from '@/server/recommendation-types';
-
-type Signal = {
-  movie_id: number;
-  source: 'library' | 'review' | 'like';
-  status: 'watched' | 'watchlist' | null;
-  rating: number | null;
-  favorite: boolean;
-  verdict: string | null;
-  vibes: unknown;
-  genre_ratings: unknown;
-  at: string;
-};
+import type { CommunityMood, FeedbackAction } from '@/server/recommendation-types';
+import type { RawSignal } from '@/server/taste-dna';
 
 export type WatchlistSeed = {
   movieId: number;
@@ -42,6 +31,7 @@ export async function getRecommendationInputs(userId: string) {
              updated_at as at
       from public.entries
       where user_id = ${userId}::uuid and media_type = 'movie'
+        and (favorite or rating is not null)
       order by favorite desc, (rating is not null) desc, updated_at desc, movie_id
       limit 100
     ), reviews as (
@@ -63,9 +53,13 @@ export async function getRecommendationInputs(userId: string) {
       limit 20
     ), feedback as (
       select movie_id, action, created_at
-      from public.recommendation_feedback
-      where user_id = ${userId}::uuid
-      order by created_at desc
+      from (
+        select distinct on (movie_id) movie_id, action, created_at, id
+        from public.recommendation_feedback
+        where user_id = ${userId}::uuid and action <> 'already_watched'
+        order by movie_id, created_at desc, id desc
+      ) latest
+      order by created_at desc, id desc
       limit 200
     ), watchlist as (
       select movie_id, title, poster_path, release_date, updated_at
@@ -73,21 +67,23 @@ export async function getRecommendationInputs(userId: string) {
       where user_id = ${userId}::uuid and media_type = 'movie' and status = 'watchlist'
       order by updated_at desc, movie_id
       limit 20
+    ), starter as (
+      select metadata, created_at from public.user_events
+      where user_id = ${userId}::uuid and event_type = 'starter_films'
+      order by created_at desc, id desc limit 1
     )
     select (select to_jsonb(taste) from taste) as taste,
            coalesce((select jsonb_agg(signals) from (
              select * from library union all select * from reviews union all select * from likes
            ) signals), '[]'::jsonb) as signals,
            coalesce((select jsonb_agg(feedback) from feedback), '[]'::jsonb) as feedback,
-           coalesce((select jsonb_agg(watchlist) from watchlist), '[]'::jsonb) as watchlist,
-           coalesce((select metadata from public.user_events
-             where user_id = ${userId}::uuid and event_type = 'starter_films'
-             order by created_at desc, id desc limit 1
-           ), '[]'::jsonb) as starter_films
+           coalesce((select jsonb_agg(watchlist order by updated_at desc, movie_id) from watchlist), '[]'::jsonb) as watchlist,
+           (select metadata from starter) as starter_films,
+           (select created_at from starter) as starter_at
   `;
   return {
     taste: row.taste ? mapPreferences(row.taste) : null,
-    signals: (row.signals ?? []) as Signal[],
+    signals: (row.signals ?? []) as RawSignal[],
     feedback: ((row.feedback ?? []) as Record<string, any>[]).map((item) => ({
       movieId: Number(item.movie_id),
       action: item.action as FeedbackAction,
@@ -105,73 +101,86 @@ export async function getRecommendationInputs(userId: string) {
           typeof id === 'number' && Number.isInteger(id) && id > 0
         )
       : [],
+    starterAt: row.starter_at ? new Date(row.starter_at).toISOString() : undefined,
   };
 }
 
-/** Community emotional fingerprint for a bounded candidate set. */
-export async function getCommunityVibes(movieIds: number[]) {
-  if (!movieIds.length) return new Map<number, Map<string, number>>();
+/** Both aggregates use the same public review snapshot and DB round trip. */
+export async function getCommunityFeatures(movieIds: number[]) {
+  const moods = new Map<number, CommunityMood>();
+  const craft = new Map<number, Map<string, { score: number; count: number }>>();
+  if (!movieIds.length) return { moods, craft };
   const sql = getSql();
   const rows = await sql`
-    select movie_id, labels.label as label, count(*)::int as count
-    from public.reviews
-    cross join lateral unnest(vibes) as labels(label)
-    where status = 'published' and media_type = 'movie'
-      and public.can_view_community_review(user_id, null::uuid, status)
-      and movie_id = any(${movieIds}::int[])
-    group by movie_id, labels.label
+    with visible as (
+      select movie_id, vibes, genre_ratings
+      from public.reviews
+      where status = 'published' and media_type = 'movie'
+        and movie_id = any(${movieIds}::int[])
+        and public.can_view_community_review(user_id, null::uuid, status)
+    ), tagged as (
+      select movie_id, vibes, count(*) over (partition by movie_id) as reviewers
+      from visible
+      where cardinality(vibes) > 0
+    )
+    select t.movie_id, tags.label, count(*)::int as count,
+           max(t.reviewers)::float as value, 'mood' as feature
+    from tagged t
+    cross join lateral (select distinct unnest(t.vibes) as label) tags
+    group by t.movie_id, tags.label
+    union all
+    select v.movie_id, lower(trim(entry.key)), count(*)::int,
+           avg(entry.value::numeric)::float, 'craft'
+    from visible v
+    cross join lateral jsonb_each_text(v.genre_ratings) as entry(key, value)
+    where entry.value ~ '^(10|[1-9])$'
+    group by v.movie_id, lower(trim(entry.key))
   `;
-  const stats = new Map<number, Map<string, number>>();
-  for (const row of rows as Record<string, any>[]) {
+  for (const row of rows) {
     const movieId = Number(row.movie_id);
-    const labels = stats.get(movieId) ?? new Map<string, number>();
-    labels.set(String(row.label), Number(row.count));
-    stats.set(movieId, labels);
+    if (row.feature === 'mood') {
+      const mood = moods.get(movieId) ?? { counts: new Map<string, number>(), reviewerCount: Number(row.value) };
+      mood.counts.set(String(row.label), Number(row.count));
+      moods.set(movieId, mood);
+    } else {
+      const genres = craft.get(movieId) ?? new Map<string, { score: number; count: number }>();
+      genres.set(String(row.label), { score: Number(row.value), count: Number(row.count) });
+      craft.set(movieId, genres);
+    }
   }
-  return stats;
+  return { moods, craft };
 }
 
-/** Aggregate genre execution scores across the community, Bayesian-smoothed. */
-export async function getCommunityGenreCraft(movieIds: number[]) {
-  if (!movieIds.length) return new Map<number, Map<string, { score: number; count: number }>>();
-  const sql = getSql();
-  const rows = await sql`
-    select r.movie_id, entry.key as genre,
-           avg((entry.value)::numeric)::float as score,
-           count(*)::int as count
-    from public.reviews r
-    cross join lateral jsonb_each_text(r.genre_ratings) as entry(key, value)
-    where r.status = 'published' and r.media_type = 'movie'
-      and public.can_view_community_review(r.user_id, null::uuid, r.status)
-      and r.movie_id = any(${movieIds}::int[])
-    group by r.movie_id, entry.key
-  `;
-  const stats = new Map<number, Map<string, { score: number; count: number }>>();
-  for (const row of rows as Record<string, any>[]) {
-    const movieId = Number(row.movie_id);
-    const genres = stats.get(movieId) ?? new Map<string, { score: number; count: number }>();
-    genres.set(String(row.genre), { score: Number(row.score), count: Number(row.count) });
-    stats.set(movieId, genres);
-  }
-  return stats;
-}
-
-/** Check only retrieved candidates; anything already seen or rejected never resurfaces. */
+/** Check only retrieved candidates. Saved films are eligible for the watchlist rail only. */
 export async function getRecommendationExclusions(userId: string, candidateIds: number[]) {
-  if (!candidateIds.length) return new Set<number>();
+  const excluded = new Set<number>();
+  const saved = new Set<number>();
+  if (!candidateIds.length) return { excluded, saved };
   const sql = getSql();
   const rows = await sql`
-    select movie_id from public.entries
-    where user_id = ${userId}::uuid and media_type = 'movie' and movie_id = any(${candidateIds}::int[])
-    union
-    select movie_id from public.reviews
-    where user_id = ${userId}::uuid and media_type = 'movie' and movie_id = any(${candidateIds}::int[])
-    union
-    select movie_id from public.recommendation_feedback
-    where user_id = ${userId}::uuid and movie_id = any(${candidateIds}::int[])
-      and action in ('less_like_this', 'not_interested', 'already_watched')
+    with candidates as (select unnest(${candidateIds}::int[]) as movie_id),
+    feedback as (
+      select distinct on (f.movie_id) f.movie_id, f.action
+      from public.recommendation_feedback f join candidates c using (movie_id)
+      where f.user_id = ${userId}::uuid and f.action <> 'already_watched'
+      order by f.movie_id, f.created_at desc, f.id desc
+    )
+    select e.movie_id, e.status = 'watchlist' as saved
+    from public.entries e join candidates c using (movie_id)
+    where e.user_id = ${userId}::uuid and e.media_type = 'movie'
+    union all
+    select r.movie_id, false
+    from public.reviews r join candidates c using (movie_id)
+    where r.user_id = ${userId}::uuid and r.media_type = 'movie'
+    union all
+    select movie_id, false from feedback where action in ('less_like_this', 'not_interested')
+    union all
+    select f.movie_id, false
+    from public.recommendation_feedback f join candidates c using (movie_id)
+    where f.user_id = ${userId}::uuid and f.action = 'already_watched'
   `;
-  return new Set(rows.map((row) => Number(row.movie_id)));
+  for (const row of rows) {
+    (row.saved ? saved : excluded).add(Number(row.movie_id));
+  }
+  return { excluded, saved };
 }
-
-export type { Signal };
