@@ -1,12 +1,22 @@
-name: Deploy to production
+name: Build production
 
-# Golden release pipeline (Expo Workflows):
-#   fingerprint -> existing build? -> submit it : publish an OTA update
+# Build-only pipeline (Expo Workflows):
+#   fingerprint -> existing build? -> skip : build
+# Deliberately no publishing in automation: nothing is submitted to
+# the stores and no OTA update is published from a workflow run.
+# Submit/publish manually after reviewing a build, e.g.
+#   npx eas-cli@latest submit --platform android --profile production
+#   npx eas-cli@latest submit --platform ios --profile production
+#   npx eas-cli@latest update --channel production
 # Triggers on pushes to master (this repo's default branch).
 # Requires the GitHub repository to be linked in the Expo dashboard
 # (Project settings -> GitHub) for push events to start runs.
-# iOS jobs start succeeding once Apple credentials are set up
-# (one-time interactive `eas build -p ios` — see RELEASE.md).
+# The iOS build job is commented out until Apple credentials exist:
+# workflow runs are non-interactive, so they cannot create the Apple
+# Distribution Certificate/provisioning profile (build 2d418e2e on
+# 2026-12-06 failed with "Credentials are not set up"). Do the
+# one-time interactive `eas build -p ios` setup (see RELEASE.md §4),
+# then uncomment build_ios below — it only builds, like Android.
 
 on:
   push:
@@ -42,39 +52,14 @@ jobs:
     params:
       platform: android
       profile: production
-  build_ios:
-    name: Build iOS
-    needs: [get_ios_build]
-    if: ${{ !needs.get_ios_build.outputs.build_id }}
-    type: build
-    params:
-      platform: ios
-      profile: production
-  submit_android_build:
-    name: Submit Android Build
-    needs: [build_android]
-    type: submit
-    params:
-      build_id: ${{ needs.build_android.outputs.build_id }}
-  submit_ios_build:
-    name: Submit iOS Build
-    needs: [build_ios]
-    type: submit
-    params:
-      build_id: ${{ needs.build_ios.outputs.build_id }}
-  publish_android_update:
-    name: Publish Android update
-    needs: [get_android_build]
-    if: ${{ needs.get_android_build.outputs.build_id }}
-    type: update
-    params:
-      branch: production
-      platform: android
-  publish_ios_update:
-    name: Publish iOS update
-    needs: [get_ios_build]
-    if: ${{ needs.get_ios_build.outputs.build_id }}
-    type: update
-    params:
-      branch: production
-      platform: ios
+  # build_ios: disabled until iOS credentials are set up interactively
+  # (see header). Uncomment after `eas build -p ios --profile production`.
+  # Build only — no submit/publish job follows it.
+  # build_ios:
+  #   name: Build iOS
+  #   needs: [get_ios_build]
+  #   if: ${{ !needs.get_ios_build.outputs.build_id }}
+  #   type: build
+  #   params:
+  #     platform: ios
+  #     profile: production

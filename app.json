@@ -15,7 +15,6 @@
         "tinted": "./assets/images/android-icon-monochrome.png"
       },
       "bundleIdentifier": "com.juhenza.cineyra",
-      "buildNumber": "1",
       "associatedDomains": [
         "applinks:cineyar.altctrlai.com"
       ],
@@ -63,7 +62,6 @@
       "predictiveBackGestureEnabled": false,
       "allowBackup": false,
       "package": "com.juhenza.cineyra",
-      "versionCode": 1,
       "intentFilters": [
         {
           "action": "VIEW",

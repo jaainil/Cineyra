@@ -1,63 +1,127 @@
-# Cineyra — store listing pack
+# Cineyra — store listing & SEO pack
 
-Everything needed to fill the Google Play Console and App Store Connect
-listings. Asset files live under `store-assets/` (see inventory at the
-bottom). Apple metadata is machine-readable in
-[`store.config.json`](./store.config.json) and pushed with Expo Metadata
-after the first binary is uploaded (see [`../RELEASE.md`](../RELEASE.md)).
+Everything needed to fill the Google Play Console, App Store Connect, and
+F-Droid listings. Exact, paste-ready copy lives in one canonical file per
+store — edit those files, not this summary:
+
+| Store | Canonical copy | Machine-readable / metadata file |
+| --- | --- | --- |
+| Google Play | [`google-play.md`](./google-play.md) | — |
+| Apple App Store | [`app-store.md`](./app-store.md) | [`store.config.json`](./store.config.json) (Expo Metadata push) |
+| F-Droid | [`fdroid/com.juhenza.cineyra.yml`](./fdroid/com.juhenza.cineyra.yml) | same YAML (submit as-is) |
+
+Asset files live under `store-assets/` (see inventory at the bottom).
+Apple metadata is pushed with Expo Metadata after the first binary is
+uploaded (see [`../RELEASE.md`](../RELEASE.md)).
+
+## SEO / ASO strategy
+
+One shared description (2,362 chars, under every store's 4,000 limit) is
+reused verbatim on all three stores; only the title/short fields differ,
+because each store indexes fields differently.
+
+**Indexed-term placement (no wasted repetition):**
+
+| Field | Terms it targets |
+| --- | --- |
+| Play title (30) / Apple title (30) | `Cineyra: Movie Diary & Reviews` — brand + *movie diary* + *reviews* |
+| Play short description (71/80) | *movie diary · watchlist · track films & TV · what to watch tonight* |
+| Apple subtitle (26/30) | *track TV · log · rate films* — deliberately zero overlap with the title |
+| Apple keywords (98/100) | *watchlist · what to watch · recommendations · ratings · discover · reminders · calendar · community · shows · cinema* — zero overlap with title/subtitle (Apple ignores repeated words) |
+| F-Droid name + summary (89/120) | *Cineyra* + *movie diary & TV tracker* |
+| All descriptions | Long-tail intent phrases in natural copy: *what to watch tonight*, *track TV episodes*, *where to stream*, *upcoming movies*, *new seasons*, *regional release calendar* |
+
+Rules followed:
+
+- **No keyword stuffing.** Every term appears in a sentence a human would
+  write; stores demote listings whose copy reads like a keyword list.
+- **No competitor trademarks.** We do not name other apps (e.g. Letterboxd)
+  in listing copy — comparative/trademark use in metadata risks a Play
+  rejection under the misleading-claims/metadata policy. Users searching
+  those terms still find Cineyra via *movie diary / watchlist / reviews*.
+- **Brand first, category second.** `Cineyra:` keeps the brand searchable
+  while the category terms do the discovery work in the remaining 22 chars.
+- **Localisation next step:** after en-US ranks, add en-IN (same copy) and
+  consider hi-IN in Play Console custom listings — the catalogue already
+  defaults to India and leans into Indian cinema.
 
 ## Google Play listing (en-US)
 
+Full paste-ready copy: [`google-play.md`](./google-play.md).
+
 | Field | Value |
 | --- | --- |
-| Title | Cineyra |
-| Short description (79/80) | Your cinematic film diary — track, rate, review and discover films you'll love. |
+| Title (30/30) | Cineyra: Movie Diary & Reviews |
+| Short description (71/80) | Movie diary & watchlist — track films & TV. Find what to watch tonight. |
 | Category | Entertainment |
-| Tags | movies, tv shows, film diary, watchlist, reviews |
+| Tags (pick up to 5 in Console) | Movies & TV themes: movies, TV shows, reviews & ratings, watchlist & tracking, recommendations |
 | Contact email | support@altctrlai.com |
 | Website | https://cineyar.altctrlai.com |
 | Phone | TODO: add a monitored support number in Play Console store settings |
 
-### Full description
+## Apple App Store listing (en-US)
 
-Cineyra is a cinematic film diary for people who stay for the credits.
+Full paste-ready copy: [`app-store.md`](./app-store.md), machine-readable in
+[`store.config.json`](./store.config.json). Key fields:
 
-Track what you watch, rate films out of 10, keep a private watchlist and
-publish reviews to a public community — all in one app.
+- Title (30/30): **Cineyra: Movie Diary & Reviews**
+- Subtitle (26/30): **Track TV, log & rate films**
+- Keywords (98/100): `watchlist,what to watch,recommendations,ratings,discover,reminders,calendar,community,shows,cinema`
+- Promotional text (98/170): "Your movie diary & TV tracker. Log, rate and review films — and always know what to watch tonight."
+- Category: Entertainment · Copyright: 2026 JUHENZA PRIVATE LIMITED
+- Marketing URL: https://cineyar.altctrlai.com
+- Support URL: https://cineyar.altctrlai.com/legal/about
+- Privacy Policy URL: https://cineyar.altctrlai.com/legal/privacy
+  (**must be live before submission** — see the backend blocker in
+  RELEASE.md)
+- Account deletion URL: https://cineyar.altctrlai.com/legal/delete-account
+  (in-app deletion in Settings satisfies Apple's guideline; keep the web
+  page live for Play and for users who cannot sign in)
+- Age rating advisory: see `apple.advisory` in store.config.json
+  (mild violence/horror/profanity/alcohol references from film catalogue
+  and user reviews; no gambling, no sexual content, no unrestricted web
+  access). Confirm the generated rating in App Store Connect.
+- App Privacy ("nutrition labels") draft: mirror the Data safety table
+  below — Contact Info (email, name, user ID) linked to identity for
+  account; User Content (photos, reviews) linked to identity; Location
+  (coarse) not linked; Diagnostics (crash data) not linked; no tracking
+  (no ATT prompt needed — no third-party ad tracking).
 
-• Cinematic home — trending, popular, top-rated and upcoming films and
-  series for your country, with streaming providers where to watch.
-• Personalised recommendations — a Taste DNA profile built from your
-  ratings, favourites and reviews, with a grounded reason on every pick.
-• Mood Match — pick a feeling, a runtime and who's watching; get a lineup
-  for tonight in seconds.
-• Your library — films and series together: watchlist, watched,
-  favourites and your average score.
-• The Reel — public reviews with verdicts (Bakwaas / Time Pass /
-  Go For It / Perfection), vibe tags and likes.
-• Release reminders — follow upcoming films and series and get reminded
-  before premiere day.
-• Ticket scanning — photograph a ticket and Cineyra logs the screening
-  for you, with manual entry anytime.
-• Import from screenshots — save films from a movie list post or reel.
-• Works offline — a bundled catalogue keeps every screen useful without a
-  connection.
+## F-Droid listing
 
-Browse trending films instantly — no account needed. Create a free
-account when you're ready to keep your own diary.
+Metadata file: [`fdroid/com.juhenza.cineyra.yml`](./fdroid/com.juhenza.cineyra.yml)
+(submit via fdroiddata). Summary: "Movie diary & TV tracker — log, rate and
+review films and shows, with personalised picks." (89/120). Category:
+Entertainment. Anti-features declared: `NonFreeNet` (own servers + TMDB +
+optional server-side AI) and `Tracking` (self-hosted Bugsink crash reports,
+no ad tracking). Submission blockers and rationale:
+[`fdroid/README.md`](./fdroid/README.md) — notably, replace the stock Expo
+template `LICENSE` and provide a reproducible local (Gradle) build path
+before submitting; EAS cloud builds are not reproducible on F-Droid's
+build servers.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+## Screenshot order & captions
 
-### What's new (1.0.0, versionCode 1)
+Upload in this order on both stores (Play: mockups or exact-UI screenshots;
+Apple: mockups recommended). Captions match the headlines baked into the
+mockup set (`mockup-template/index.html`):
 
-Welcome to Cineyra 1.0 — track films and series, rate out of 10, write
-reviews, and get recommendations from your own Taste DNA.
+| # | File | Caption |
+| --- | --- | --- |
+| 1 | `01-home` | Cinema that understands you — trending, upcoming & top-rated for your country |
+| 2 | `02-movie` | Every film, beautifully told — cast, streaming, box office & community verdicts |
+| 3 | `03-discover` | Find your next obsession — search, shuffle & browse films and series |
+| 4 | `04-mood-match` | Not sure what to watch? Pick a feeling — get tonight's lineup |
+| 5 | `05-library` | Your life, in frames — watchlist, watched, favourites & ratings |
+| 6 | `06-feed` | Honest takes, real members — community reviews & verdicts, from Bakwaas to Perfection |
+| 7 | `07-profile` | Taste DNA — the shape of your film brain |
+| 8 | `08-sign-in` | Stay for the credits — your free film diary in seconds |
 
-### Play Console declarations (draft answers — confirm before submitting)
+## Google Play declarations (draft answers — confirm before submitting)
 
-**App access:** No login required to browse. All-Directions: reviewers can
-use Home, Discover, film/series pages and search signed out. Sign-up is
-optional and available in-app.
+**App access:** No login required to browse. Reviewers can use Home,
+Discover, film/series pages and search signed out. Sign-up is optional and
+available in-app.
 
 **Ads:** No ads. **In-app purchases / subscriptions:** None.
 
@@ -105,32 +169,6 @@ screenings and import film lists. No background photo access.
 **News / government / financial features declarations:** None apply
 (not a news, government-affiliated, financial, health, or kids app).
 
-## Apple App Store listing (en-US)
-
-Sourced from `store.config.json` (Expo Metadata). Key fields:
-
-- Title: **Cineyra** · Subtitle: **Movie diary & reviews**
-- Category: Entertainment · Copyright: 2026 JUHENZA PRIVATE LIMITED
-- Promo text: "Cinema that understands you. Track, rate and review — and
-  find your next obsession."
-- Marketing URL: https://cineyar.altctrlai.com
-- Support URL: https://cineyar.altctrlai.com/legal/about
-- Privacy Policy URL: https://cineyar.altctrlai.com/legal/privacy
-  (**must be live before submission** — see the backend blocker in
-  RELEASE.md)
-- Account deletion URL: https://cineyar.altctrlai.com/legal/delete-account
-  (in-app deletion in Settings satisfies Apple's guideline; keep the web
-  page live for Play and for users who cannot sign in)
-- Age rating advisory: see `apple.advisory` in store.config.json
-  (mild violence/horror/profanity/alcohol references from film catalogue
-  and user reviews; no gambling, no sexual content, no unrestricted web
-  access). Confirm the generated rating in App Store Connect.
-- App Privacy ("nutrition labels") draft: mirror the Data safety table
-  above — Contact Info (email, name, user ID) linked to identity for
-  account; User Content (photos, reviews) linked to identity; Location
-  (coarse) not linked; Diagnostics (crash data) not linked; no tracking
-  (no ATT prompt needed — no third-party ad tracking).
-
 ## Asset inventory
 
 Regenerate everything with:
@@ -155,12 +193,11 @@ npm run store:icons     # python3 scripts/generate-brand-icons.py
 | Apple iPhone raw | `apple/iphone/screenshots/*.png` | 1320×2868 | Exact captures padded to 6.9" |
 | Apple iPad mockups | `apple/ipad/mockups/*.png` | 2048×2732 | App Store iPad 13" screenshots (required: `supportsTablet: true`) |
 | Apple iPad raw | `apple/ipad/screenshots/*.png` | 2048×2732 | Exact iPad captures |
+| F-Droid metadata | `fdroid/com.juhenza.cineyra.yml` | — | F-Droid submission (see `fdroid/README.md`) |
 
-Screenshot order (both stores): 01 home → 02 movie → 03 discover →
-04 mood match → 05 library → 06 feed → 07 profile → 08 sign-in.
-Apple requires at least 2 per size; Play requires at least 2 phone
-(exact app screenshots recommended by Google — the device mockups
-contain unmodified app screens inside the frame, the raw set is the
+Apple requires at least 2 screenshots per size; Play requires at least 2
+phone screenshots (exact app screenshots recommended by Google — the device
+mockups contain unmodified app screens inside the frame, the raw set is the
 no-frame fallback).
 
 Captures are generated from a local web export with fixture API data

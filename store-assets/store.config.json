@@ -3,7 +3,9 @@
   "apple": {
     "version": "1.0.0",
     "copyright": "2026 JUHENZA PRIVATE LIMITED",
-    "categories": ["ENTERTAINMENT"],
+    "categories": [
+      "ENTERTAINMENT"
+    ],
     "advisory": {
       "alcoholTobaccoOrDrugUseOrReferences": "INFREQUENT_OR_MILD",
       "contests": "NONE",
@@ -25,12 +27,23 @@
     },
     "info": {
       "en-US": {
-        "title": "Cineyra",
-        "subtitle": "Movie diary & reviews",
-        "description": "Cineyra is a cinematic film diary for people who stay for the credits.\n\nTrack what you watch, rate films out of 10, keep a private watchlist and publish reviews to a public community — all in one app.\n\n• Cinematic home — trending, popular, top-rated and upcoming films and series for your country, with streaming providers where to watch.\n• Personalised recommendations — a Taste DNA profile built from your ratings, favourites and reviews, with a grounded reason on every pick.\n• Mood Match — pick a feeling, a runtime and who's watching; get a lineup for tonight in seconds.\n• Your library — films and series together: watchlist, watched, favourites and your average score.\n• The Reel — public reviews with verdicts (Bakwaas / Time Pass / Go For It / Perfection), vibe tags and likes.\n• Release reminders — follow upcoming films and series and get reminded before premiere day.\n• Ticket scanning — photograph a ticket and Cineyra logs the screening for you, with manual entry anytime.\n• Works offline — a bundled catalogue keeps every screen useful without a connection.\n\nBrowse trending films instantly — no account needed. Create a free account when you're ready to keep your own diary.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.",
-        "keywords": ["movies", "films", "tv shows", "watchlist", "film diary", "reviews", "ratings", "discover"],
-        "releaseNotes": "Welcome to Cineyra 1.0 — track films and series, rate out of 10, write reviews, and get recommendations from your own Taste DNA.",
-        "promoText": "Cinema that understands you. Track, rate and review — and find your next obsession.",
+        "title": "Cineyra: Movie Diary & Reviews",
+        "subtitle": "Track TV, log & rate films",
+        "description": "Cineyra is a movie diary and TV tracker for people who stay for the credits. Log what you watch, rate films out of 10, build a private watchlist, track TV episodes, and write reviews — then discover what to watch next with recommendations built from your own taste.\n\nSTART BROWSING INSTANTLY — NO ACCOUNT NEEDED\nTrending movies, popular series, top-rated films, and upcoming releases for your country are ready to explore right away. Create a free account when you want to keep your diary, watchlist, and ratings in sync.\n\nYOUR PERSONAL FILM DIARY\n• Log watched films and TV episodes, rate out of 10, mark favourites\n• A private watchlist for everything you want to watch next\n• Track TV progress by season and episode, with last- and next-episode tracking\n• See your average score, total watch time, and viewing stats at a glance\n\nWHAT TO WATCH TONIGHT\n• Mood Match: pick a feeling, a runtime, and who you're watching with — get a lineup for tonight in seconds\n• Personalised recommendations with a clear reason for every pick, from a film you loved to a director you follow or a mood you keep returning to\n• Taste DNA learns from your ratings, favourites, reviews, and feedback\n• Explore by genre, industry, and language — from Bollywood and Korean drama to anime and world cinema\n• Regional streaming availability, release dates, trailers, cast, and similar titles on every film and series page\n\nA COMMUNITY OF MOVIE AND TV LOVERS\n• The Reel: public reviews with verdicts from Bakwaas to Perfection, vibe tags, genre ratings, and likes\n• Public profiles with favourites and taste highlights — or keep your profile private\n• Tag friends in reviews with their consent, and get notified\n• Report and block controls, plus private profiles and consent-first tagging\n\nNEVER MISS A PREMIERE\n• Follow upcoming films and TV seasons with reminders before release day\n• A regional release calendar with new seasons and episodes, dated for your country\n\nSCAN TICKETS AND IMPORT LISTS\n• Photograph a cinema ticket to log the screening automatically — or enter the details manually\n• Import film lists from screenshots and short recordings, then save matches to your watchlist\n\nWORKS OFFLINE\nA bundled catalogue keeps Cineyra useful even without a connection.\n\nFree to use. No ads. No subscriptions.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.",
+        "keywords": [
+          "watchlist",
+          "what to watch",
+          "recommendations",
+          "ratings",
+          "discover",
+          "reminders",
+          "calendar",
+          "community",
+          "shows",
+          "cinema"
+        ],
+        "releaseNotes": "Welcome to Cineyra 1.0 — your movie diary and TV tracker. Log, rate, and review films and series, track episodes, build your Taste DNA, and find what to watch tonight. New in 1.0: personalised recommendations with reasons, Mood Match, ticket scanning, screenshot import, release reminders, and The Reel community feed.",
+        "promoText": "Your movie diary & TV tracker. Log, rate and review films — and always know what to watch tonight.",
         "marketingUrl": "https://cineyar.altctrlai.com",
         "supportUrl": "https://cineyar.altctrlai.com/legal/about",
         "privacyPolicyUrl": "https://cineyar.altctrlai.com/legal/privacy",

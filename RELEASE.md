@@ -141,16 +141,35 @@ Original setup steps, for reference if a second app/key is ever needed:
 
 ## 4. ⚠️ App Store Connect app (iOS) — pending Apple Developer membership
 
-No Apple Developer membership yet (confirmed 5 Dec 2026), and the first
-iOS build attempt failed fast with *"Credentials are not set up. Run
-this command again in interactive mode"* — expected until you run the
-one-time interactive sign-in after joining the program:
+No Apple Developer membership yet (confirmed 5 Dec 2026). Every
+non-interactive iOS build fails fast with *"Credentials are not set
+up. Run this command again in interactive mode"* — most recently the
+Expo Workflow production build `2d418e2e` on 6 Dec 2026 (initiated by
+the GitHub App on push to `master`; the Android build from the same
+push was unaffected). No flag, env var, or local `credentials.json`
+can bypass this: generating the Apple Distribution Certificate +
+provisioning profile requires signing in to an Apple Developer
+Program account with 2FA, which only works in a real terminal.
+Until then the `build_ios` job is commented out in
+`.eas/workflows/deploy-to-production.yml` so master pushes don't
+keep failing (and burning remote build numbers) on iOS. That
+workflow is build-only (no store submit, no OTA publish) — see §6.5.
+
+Once you have joined the program, run this one time **in your own
+terminal** (not via an agent, CI, or `--non-interactive`):
 
 ```bash
 npx eas-cli@latest build --platform ios --profile production
-# interactive: sign in with your Apple ID, approve 2FA;
-# EAS generates/stores the distribution certificate + provisioning profile remotely.
+# interactive: sign in with your Apple ID, approve 2FA, and let EAS
+# generate the distribution certificate + provisioning profile;
+# they are stored on Expo servers ("remote" credentials) and reused
+# by every later non-interactive/workflow build.
+# Verify afterwards: npx eas-cli@latest credentials --platform ios
 ```
+
+Then uncomment `build_ios` in `deploy-to-production.yml` and push.
+It only builds — submitting to App Store Connect stays a manual
+`eas submit` step (§6).
 
 Then proceed:
 
@@ -181,7 +200,10 @@ npx eas-cli@latest build --platform android --profile preview
 
 Versioning is remote (`appVersionSource: remote` + `autoIncrement`),
 so builds just keep incrementing — do not hand-edit `versionCode` /
-`buildNumber`.
+`buildNumber`. Both fields were removed from `app.json`: with a
+remote version source they are ignored (EAS warned about
+`ios.buildNumber` on every build), and the remote values are already
+initialized/incrementing server-side.
 
 ## 6. ⚠️ Submit
 
@@ -223,7 +245,7 @@ GitHub-triggered runs). All files below pass
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `deploy-to-production.yml` | Push to `master` | Fingerprints native code → if a matching production build exists, publishes an OTA update; otherwise builds Android+iOS production and submits both to the stores (Android uses the uploaded Google service-account key; track from `eas.json` = internal) |
+| `deploy-to-production.yml` | Push to `master` | **Build only — no publishing:** fingerprints native code → if a matching production build already exists, skips; otherwise builds Android (and iOS, once credentials exist) production. Nothing is submitted to the stores and no OTA update is published from automation; submit/publish manually with `eas submit` / `eas update` (§6) after reviewing the build |
 | `publish-preview-update.yml` | Push to any non-`master` branch | Publishes an Expo Update preview to a branch named after the git branch, for team testing in dev/preview builds |
 | `create-development-builds.yml` | Manual only | Builds Android dev + iOS Simulator dev builds on demand |
 
@@ -239,15 +261,19 @@ npx eas-cli@latest workflow:run .eas/workflows/create-development-builds.yml
 
 Notes:
 
-- The iOS jobs in `deploy-to-production.yml` start succeeding after
-  the one-time interactive iOS credential setup (§4); until then those
-  jobs fail fast while Android/OTA jobs still complete.
+- The iOS build job in `deploy-to-production.yml` is commented out
+  until the one-time interactive iOS credential setup (§4) is done —
+  workflow runs are non-interactive and cannot create Apple
+  credentials. After that setup, uncomment `build_ios`; the Android
+  build job is unaffected either way. There are deliberately no
+  submit/update jobs in this workflow — automation only builds.
 - Web hosting is on Vercel (§0), so there is deliberately no
   EAS-Hosting `deploy` workflow — Vercel deploys via its Git
   integration / `vercel deploy --prod` instead.
 - Existing GitHub Actions CI (`.github/workflows/ci.yml`) still gates
   every PR/push with typecheck, lint, tests, doctor and bundle exports;
-  Expo Workflows handle build/submit/OTA after that.
+  Expo Workflows handle production builds after that (build only —
+  no submit/OTA publishing in automation; see table above).
 - Skip a run with `[eas skip]` in the commit message.
 
 ## 7. HTTPS app links (after first signed builds)
