@@ -1,0 +1,29 @@
+diff --git a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/edgeToEdge/EdgeToEdgePackage.kt b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/edgeToEdge/EdgeToEdgePackage.kt
+index 195d26f..5396adc 100644
+--- a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/edgeToEdge/EdgeToEdgePackage.kt
++++ b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/edgeToEdge/EdgeToEdgePackage.kt
+@@ -3,7 +3,6 @@ package expo.modules.kotlin.edgeToEdge
+ import android.app.Activity
+ import android.content.Context
+ import android.os.Bundle
+-import android.util.Log
+ import expo.modules.core.BasePackage
+ import expo.modules.core.interfaces.ReactActivityLifecycleListener
+ 
+@@ -18,14 +17,6 @@ class EdgeToEdgePackage : BasePackage() {
+ }
+ 
+ private fun updateEdgeToEdgeFeatureFlag(activity: Activity) {
+-  val methodName = "updateEdgeToEdgeFeatureFlag"
+-  val className = "com.facebook.react.views.view.WindowUtilKt"
+-
+-  runCatching {
+-    val method = Class.forName(className).getDeclaredMethod(methodName, Activity::class.java)
+-    method.isAccessible = true
+-    method.invoke(null, activity)
+-  }.onFailure {
+-    Log.e("EdgeToEdgePackage", "Failed to invoke '$methodName' on $className", it)
+-  }
++  // Cineyra configures edge-to-edge in MainActivity. React Native's reflective
++  // helper calls APIs deprecated by Android 15, so keep it out of the release.
+ }

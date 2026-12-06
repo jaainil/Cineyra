@@ -116,15 +116,16 @@
           "microphonePermission": false
         }
       ],
-      "expo-build-properties",
       [
-        "expo-navigation-bar",
+        "expo-build-properties",
         {
-          "enforceContrast": false,
-          "hidden": false,
-          "style": "dark"
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "extraProguardRules": "-assumenosideeffects class android.view.Window {\n  public void setStatusBarColor(int);\n  public void setNavigationBarColor(int);\n  public int getNavigationBarColor();\n}\n-assumenosideeffects class androidx.core.view.WindowCompat {\n  public static void enableEdgeToEdge(android.view.Window);\n}\n-assumenosideeffects class com.facebook.react.views.view.WindowUtilKt {\n  public static final void updateEdgeToEdgeFeatureFlag(android.app.Activity);\n  public static final void enableEdgeToEdge(android.view.Window);\n  public static final void setStatusBarVisibility(android.view.Window, boolean);\n  private static final void statusBarHide(android.view.Window);\n  private static final void statusBarShow(android.view.Window);\n}\n"
+          }
         }
       ],
+      "./plugins/with-android-edge-to-edge.js",
       [
         "@sentry/react-native",
         {

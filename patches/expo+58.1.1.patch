@@ -1,0 +1,15 @@
+diff --git a/node_modules/expo/android/proguard-rules.pro b/node_modules/expo/android/proguard-rules.pro
+--- a/node_modules/expo/android/proguard-rules.pro
++++ b/node_modules/expo/android/proguard-rules.pro
+@@ -25,11 +25,6 @@
+ -keepnames class * extends expo.modules.core.BasePackage
+ -keepnames class * implements expo.modules.core.interfaces.Package
+ 
+-# For React Native WindowUtilKt edge-to-edge support
+--keep class com.facebook.react.views.view.WindowUtilKt {
+-  *;
+-}
+-
+ # Workaround zstd-kmp R8 issue - https://github.com/square/zstd-kmp/issues/108
+ -keep class com.squareup.zstd.** { *; }
+ 
