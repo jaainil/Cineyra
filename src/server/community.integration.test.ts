@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { deleteAccount, exportAccount } from '@/server/account';
 import {
-  deleteEntry, getLibrary, getMovieReviews, getMovieStats, getNotifications,
+  clearNotifications, deleteEntry, getLibrary, getMovieReviews, getMovieStats, getNotifications,
   respondToTag, saveEntry, saveReview, setReviewLike,
 } from '@/server/community';
 import { reportContent, setBlock } from '@/server/moderation';
@@ -160,6 +160,18 @@ describe('P1 database integrity', () => {
     expect((await getLibrary(viewer)).filter(({ movieId }) => movieId === 20)).toHaveLength(responses[0] ? 1 : 0);
     expect((await getMovieReviews(20, null))[0].tagged).toEqual([]);
     expect(await getMovieStats(20)).toMatchObject({ reviewCount: 1, ratingCount: 1, averageRating: 9 });
+  });
+
+  it('clears every notification and dismisses pending tag requests', async () => {
+    const clearedUser = users[4];
+    const review = await saveReview(author, {
+      movieId: 22, title: 'Clear test', rating: 8, body: 'Clear this notification', taggedUserIds: [clearedUser],
+    });
+    expect(await getNotifications(clearedUser)).toHaveLength(1);
+    await clearNotifications(clearedUser);
+    expect(await getNotifications(clearedUser)).toEqual([]);
+    expect(await respondToTag(clearedUser, review.id, 'accept')).toBeNull();
+    expect(await getNotifications(clearedUser)).toEqual([]);
   });
 
   it('counts each public reviewer once per mood and leaves private reviews out of movie features', async () => {

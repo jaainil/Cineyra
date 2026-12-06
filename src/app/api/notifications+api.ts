@@ -1,5 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import {
+  clearNotifications,
   getNotifications,
   getUnreadNotificationCount,
   markNotificationsRead,
@@ -54,6 +55,24 @@ export async function POST(request: Request) {
     await markNotificationsRead(userId);
   } catch (error) {
     return apiError(request, 'notifications.markRead', error);
+  }
+  return Response.json({ ok: true }, { headers: { 'Cache-Control': 'private, no-store' } });
+}
+
+export async function DELETE(request: Request) {
+  const userId = await getUserId(request);
+  if (!userId) return unauthorized();
+  const limited = await enforceRateLimit(request, {
+    name: 'notifications-clear',
+    limit: 20,
+    windowSeconds: 60,
+    userId,
+  });
+  if (limited) return limited;
+  try {
+    await clearNotifications(userId);
+  } catch (error) {
+    return apiError(request, 'notifications.clear', error);
   }
   return Response.json({ ok: true }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

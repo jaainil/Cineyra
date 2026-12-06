@@ -894,3 +894,20 @@ export async function markNotificationsRead(userId: string): Promise<void> {
     where user_id = ${userId}::uuid and read_at is null
   `;
 }
+
+export async function clearNotifications(userId: string): Promise<void> {
+  const sql = getSql();
+  // Clearing the inbox also dismisses tag invitations that were only
+  // actionable through those notifications.
+  await sql.transaction([
+    sql`
+      update public.review_tags
+      set status = 'declined'
+      where user_id = ${userId}::uuid and status = 'pending'
+    `,
+    sql`
+      delete from public.notifications
+      where user_id = ${userId}::uuid
+    `,
+  ]);
+}

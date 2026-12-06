@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { confirmAction } from '@/lib/confirm';
 import { timeAgo } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
 import type { AppNotification } from '@/types/movie';
@@ -29,6 +30,8 @@ export default function NotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState('');
   const [tagError, setTagError] = useState<{ id: number; message: string } | null>(null);
   const [loadError, setLoadError] = useState('');
 
@@ -42,6 +45,7 @@ export default function NotificationsScreen() {
       const result = await api<{ notifications: AppNotification[] }>('/api/notifications');
       setNotifications(result.notifications);
       setLoadError('');
+      setClearError('');
       // Mark everything read once the screen has been seen.
       void api('/api/notifications', { method: 'POST' }).catch(() => undefined);
     } catch (error) {
@@ -63,6 +67,28 @@ export default function NotificationsScreen() {
     setRefreshing(true);
     await load();
     setRefreshing(false);
+  }
+
+  async function clearAll() {
+    if (!notifications.length || clearing || busyId !== null) return;
+    const confirmed = await confirmAction({
+      title: 'Clear all notifications?',
+      message: 'This removes every notification and dismisses pending tag requests.',
+      confirmLabel: 'Clear all',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setClearing(true);
+    setClearError('');
+    setTagError(null);
+    try {
+      await api('/api/notifications', { method: 'DELETE' });
+      setNotifications([]);
+    } catch (error) {
+      setClearError(error instanceof Error ? error.message : 'Could not clear notifications. Try again.');
+    } finally {
+      setClearing(false);
+    }
   }
 
   function open(notification: AppNotification) {
@@ -134,6 +160,27 @@ export default function NotificationsScreen() {
               </Pressable>
               <Text style={styles.title}>Notifications</Text>
             </View>
+            {user && notifications.length > 0 ? (
+              <View style={styles.clearRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear all notifications"
+                  accessibilityState={{ disabled: clearing, busy: clearing }}
+                  disabled={clearing}
+                  onPress={() => void clearAll()}
+                  style={({ pressed }) => [styles.clear, pressed && styles.pressed, clearing && styles.disabled]}>
+                  {clearing ? (
+                    <ActivityIndicator size="small" color={colors.textSecondary} />
+                  ) : (
+                    <Ionicons name="trash-outline" size={14} color={colors.textSecondary} />
+                  )}
+                  <Text style={styles.clearText}>{clearing ? 'Clearing…' : 'Clear all'}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            {!!clearError && (
+              <Text accessibilityLiveRegion="polite" style={styles.clearError}>{clearError}</Text>
+            )}
           </View>
         }
         renderItem={({ item }) => {
@@ -273,10 +320,39 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   title: {
+    flex: 1,
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 30,
   },
+  clearRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingBottom: 8,
+  },
+  clear: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+  },
+  clearText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+  },
+  clearError: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    paddingBottom: 8,
+  },
+  disabled: { opacity: 0.5 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

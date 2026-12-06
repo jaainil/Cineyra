@@ -65,6 +65,7 @@ try {
   const settings = { profileVisibility: 'public', allowTagging: true, showWatchTime: true, emailNotifications: true, taggingNotifications: true, releaseReminders: true };
   let signedIn = false;
   let accepted = false;
+  let notificationsCleared = false;
   let reports = 0;
   await page.route('**/fixture-auth/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -109,6 +110,19 @@ try {
         json: { movies: [{ id: 33, title: 'Imported fixture', releaseDate: '2025-06-01' }] },
       });
     }
+    if (path === '/api/notifications') {
+      if (route.request().method() === 'DELETE') {
+        notificationsCleared = true;
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } });
+      return route.fulfill({
+        json: {
+          notifications: notificationsCleared ? [] : notifications,
+          count: notificationsCleared ? 0 : accepted ? 0 : 1,
+        },
+      });
+    }
     const fixtures = {
       '/api/account/backfill': { filled: 0 },
       '/api/account/export': { schemaVersion: 1, account: { email: user.email }, entries: accepted ? [entry] : [] },
@@ -146,6 +160,10 @@ try {
   await page.getByRole('button', { name: 'Save to watchlist' }).click();
   await page.getByRole('button', { name: 'Save to watchlist' }).waitFor({ state: 'hidden' });
   assert.equal(accepted, true);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Clear all notifications' }).click();
+  await page.getByText('Nothing yet', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Clear all notifications' }).waitFor({ state: 'hidden' });
   await page.goto(`${origin}/library`);
   await page.getByText('Fixture film', { exact: true }).waitFor();
 
