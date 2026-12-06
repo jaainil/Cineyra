@@ -59,7 +59,7 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false,
+      "predictiveBackGestureEnabled": true,
       "allowBackup": false,
       "package": "com.juhenza.cineyra",
       "intentFilters": [

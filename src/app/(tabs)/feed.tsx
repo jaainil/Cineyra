@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -18,10 +19,15 @@ import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { useTabVisited } from '@/hooks/use-tab-visited';
 import { useTabScrollToTop } from '@/lib/tab-scroll';
 import type { Review } from '@/types/movie';
 
 export default function FeedScreen() {
+  return useTabVisited() ? <FeedContent /> : null;
+}
+
+function FeedContent() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const feed = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=30');
@@ -103,8 +109,12 @@ export default function FeedScreen() {
         keyExtractor={(review) => String(review.id)}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 10, paddingBottom: 140 },
+          {
+            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
+            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
+          },
         ]}
+        contentInsetAdjustmentBehavior="always"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl

@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,6 +28,7 @@ import { useAccountData } from '@/lib/account-data';
 import { useAuth } from '@/lib/auth-context';
 import { useLibrary } from '@/lib/library-context';
 import { offlineHome, offlineMovies, offlineSearch } from '@/lib/offline';
+import { useTabVisited } from '@/hooks/use-tab-visited';
 import { logRecommendationImpressions } from '@/lib/recommendations';
 import { useTabScrollToTop } from '@/lib/tab-scroll';
 import type {
@@ -51,8 +53,15 @@ function displayMovie(item: SearchItem): MovieSummary {
 }
 
 export default function DiscoverScreen() {
+  return useTabVisited() ? <DiscoverContent /> : null;
+}
+
+function DiscoverContent() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const isFocused = useIsFocused();
+  const { width: windowWidth } = useWindowDimensions();
+  const [containerWidth, setContainerWidth] = useState<number>();
+  const width = containerWidth ?? windowWidth;
   const { user } = useAuth();
   const { getEntryFor } = useLibrary();
   const { recommendations } = useAccountData();
@@ -108,7 +117,7 @@ export default function DiscoverScreen() {
 
   const loggedDiscover = useRef<string | null>(null);
   useEffect(() => {
-    if (!showForYou || !recommendations?.requestId || !personalizedResults.length) return;
+    if (!isFocused || !showForYou || !recommendations?.requestId || !personalizedResults.length) return;
     const impressionKey = `${recommendations.requestId}:${genre ?? 'all'}`;
     if (loggedDiscover.current === impressionKey) return;
     loggedDiscover.current = impressionKey;
@@ -127,7 +136,7 @@ export default function DiscoverScreen() {
       reserve: [],
     };
     void logRecommendationImpressions(visible, 'discover').catch(() => undefined);
-  }, [showForYou, recommendations, personalizedResults, genre]);
+  }, [isFocused, showForYou, recommendations, personalizedResults, genre]);
 
   // A genre or sort applies to films; the default browse mixes in trending series.
   const includeSeries = !showForYou && !genre && browseSort === 'popular';
@@ -276,7 +285,9 @@ export default function DiscoverScreen() {
   }
 
   return (
-    <View style={styles.root}>
+    <View
+      style={styles.root}
+      onLayout={(event) => setContainerWidth(event.nativeEvent.layout.width)}>
       <FlatList
         ref={listRef}
         key={`grid-${columns}`}
@@ -285,9 +296,15 @@ export default function DiscoverScreen() {
         keyExtractor={(item) => `${item.mediaType}:${item.id}`}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 10, paddingBottom: 140 },
+          {
+            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
+            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
+          },
         ]}
+        contentInsetAdjustmentBehavior="always"
         columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={

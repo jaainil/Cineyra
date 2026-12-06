@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react';
+import { Platform } from 'react-native';
 
 type Scrollable = {
   scrollToOffset?: (params: { offset: number; animated?: boolean }) => void;
@@ -19,12 +20,13 @@ export function scrollTabToTop(name: string) {
   registry.get(name)?.();
 }
 
-/** Standard hook: call with the screen's list/scroll ref. */
+/** Web and Android reselect tabs through this callback; iOS scrolls natively. */
 export function useTabScrollToTop(
   routeName: string,
   ref: RefObject<Scrollable | null>,
 ) {
   useEffect(() => {
+    if (Platform.OS === 'ios') return;
     return registerTabScrollToTop(routeName, () => {
       const current = ref.current;
       if (!current) return;

@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 
-import { TabBar } from '@/components/tab-bar';
+import { TabBar } from '@/components/tab-bar.web';
 import { colors } from '@/constants/tokens';
 
 export default function AppTabs() {

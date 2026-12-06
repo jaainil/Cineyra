@@ -1,13 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname } from 'expo-router';
 import { BlurView } from 'expo-blur';
-import { GlassContainer, GlassView } from 'expo-glass-effect';
-import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { liquidGlassSupported } from '@/components/ui/glass-surface';
 import { scrollTabToTop } from '@/lib/tab-scroll';
 import { colors, fonts, radius, spacing, typeSize } from '@/constants/tokens';
 
@@ -39,7 +36,6 @@ function routeMatchesPathname(routeName: string, pathname: string) {
 
 export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
   const insets = useSafeAreaInsets();
-  const glass = liquidGlassSupported();
   // Focused styling must be identical during SSR and hydration. The
   // navigation state's index can lag the URL on the server, which flips
   // the active icon glyph (Ionicons) and caused hydration mismatches
@@ -48,7 +44,7 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
   // expo-blur's web markup differs between SSR and the client, which caused
   // a React hydration mismatch (#418) on every tab screen. Mount it after
   // hydration on web; the tint layer underneath covers the first frame.
-  const [blurReady, setBlurReady] = useState(Platform.OS !== 'web');
+  const [blurReady, setBlurReady] = useState(false);
   /* eslint-disable react-hooks/set-state-in-effect -- one-time mount gate for SSR-safe BlurView */
   useEffect(() => {
     setBlurReady(true);
@@ -69,7 +65,6 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
         accessibilityState={focused ? { selected: true } : {}}
         accessibilityLabel={meta.label}
         onPress={() => {
-          void Haptics.selectionAsync();
           const event = emitter?.emit({
             type: 'tabPress',
             target: route.key,
@@ -108,24 +103,11 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
     <View
       pointerEvents="box-none"
       style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) + 6 }]}>
-      {glass ? (
-        <View accessibilityRole="tablist" style={[styles.bar, styles.barGlass]}>
-          <GlassContainer spacing={8} pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <GlassView
-              style={StyleSheet.absoluteFill}
-              glassEffectStyle="regular"
-              tintColor="rgba(18,18,23,0.42)"
-            />
-          </GlassContainer>
-          {items}
-        </View>
-      ) : (
-        <View accessibilityRole="tablist" style={styles.bar}>
-          {blurReady ? <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} /> : null}
-          <View style={styles.tint} />
-          {items}
-        </View>
-      )}
+      <View accessibilityRole="tablist" style={styles.bar}>
+        {blurReady ? <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} /> : null}
+        <View style={styles.tint} />
+        {items}
+      </View>
     </View>
   );
 }
@@ -155,9 +137,6 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 12 },
     elevation: 18,
-  },
-  barGlass: {
-    backgroundColor: 'transparent',
   },
   tint: {
     position: 'absolute',

@@ -111,51 +111,22 @@ export default function RootLayout() {
                   contentStyle: { backgroundColor: colors.ink },
                 }}>
                 <Stack.Screen name="(tabs)" />
-                <Stack.Screen name="movie/[id]" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="tv/[id]" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="scan-ticket" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="person/[id]" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="company/[id]" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="import-reel" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="user/[username]" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="calendar" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="collections" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="collection/[id]" options={{ animation: 'slide_from_right' }} />
                 <Stack.Screen
                   name="sign-in"
-                  options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
-                />
-                <Stack.Screen
-                  name="onboarding"
-                  options={{ animation: 'slide_from_right' }}
-                />
-                <Stack.Screen
-                  name="for-you"
-                  options={{ animation: 'slide_from_right' }}
+                  options={{ presentation: 'modal' }}
                 />
                 <Stack.Screen
                   name="library-sheet"
-                  options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+                  options={{ presentation: 'modal' }}
                 />
                 <Stack.Screen
                   name="write-review"
-                  options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+                  options={{ presentation: 'modal' }}
                 />
-                <Stack.Screen name="notifications" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="legal/privacy" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="legal/terms" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen name="legal/about" options={{ animation: 'slide_from_right' }} />
-                <Stack.Screen
-                  name="legal/delete-account"
-                  options={{ animation: 'slide_from_right' }}
-                />
-                <Stack.Screen name="verify-email" options={{ animation: 'slide_from_right' }} />
                 <Stack.Screen
                   name="forgot-password"
-                  options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+                  options={{ presentation: 'modal' }}
                 />
-                <Stack.Screen name="reset-password" options={{ animation: 'slide_from_right' }} />
               </Stack>
             </View>
             {showSplash ? <AnimatedSplash onFinish={handleSplashFinish} /> : null}

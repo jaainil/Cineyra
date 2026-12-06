@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -178,10 +179,16 @@ export default function ProfileScreen() {
     <ScrollView
       ref={scrollRef}
       style={styles.root}
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="always"
       contentContainerStyle={[
         styles.content,
-        { paddingTop: insets.top + 10, paddingBottom: 140 },
+        {
+          paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
+          paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
+        },
       ]}
       showsVerticalScrollIndicator={false}
       refreshControl={

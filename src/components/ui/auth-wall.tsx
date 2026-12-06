@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
@@ -43,8 +43,9 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
         />
       </View>
 
-      <SafeAreaView style={styles.safe} edges={['top']}>
+      <SafeAreaView style={styles.safe} edges={Platform.OS === 'web' ? ['top'] : []}>
         <ScrollView
+          contentInsetAdjustmentBehavior="always"
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}>
           <View style={styles.brandRow}>
@@ -136,7 +137,7 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
-    paddingBottom: 140,
+    paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
   },
   brandRow: {
     flexDirection: 'row',

@@ -8,6 +8,7 @@ import {
   Pressable,
   RefreshControl,
   FlatList,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -566,7 +567,14 @@ export default function HomeScreen() {
         keyExtractor={(item) => item.key}
         renderItem={({ item }) => item.node}
         ItemSeparatorComponent={() => <View style={styles.sectionGap} />}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={{
+          paddingBottom: Platform.select({
+            web: 132,
+            ios: insets.bottom + spacing.xxl,
+            default: spacing.xxl,
+          }),
+        }}
+        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
         initialNumToRender={3}
         windowSize={5}
@@ -786,7 +794,6 @@ function HomeShortcut({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
-  content: { paddingBottom: 132 },
   hero: {
     justifyContent: 'space-between',
     backgroundColor: colors.panel,

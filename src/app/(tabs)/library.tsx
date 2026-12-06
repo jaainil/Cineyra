@@ -2,6 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -16,7 +17,7 @@ import { AuthWall } from '@/components/ui/auth-wall';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LibraryCard } from '@/components/ui/library-card';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
-import { colors, fonts, radius } from '@/constants/tokens';
+import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
 import type { LibraryEntry } from '@/types/movie';
 import { useLibrary } from '@/lib/library-context';
@@ -40,7 +41,9 @@ const KINDS: { key: KindFilter; label: string }[] = [
 export default function LibraryScreen() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  const [containerWidth, setContainerWidth] = useState<number>();
+  const width = containerWidth ?? windowWidth;
   const { entries, refresh, isLoading, loadError } = useLibrary();
   const { segment: segmentParam } = useLocalSearchParams<{ segment?: string }>();
   const requestedSegment = Array.isArray(segmentParam) ? segmentParam[0] : segmentParam;
@@ -104,7 +107,9 @@ export default function LibraryScreen() {
   }
 
   return (
-    <View style={styles.root}>
+    <View
+      style={styles.root}
+      onLayout={(event) => setContainerWidth(event.nativeEvent.layout.width)}>
       <FlatList
         ref={listRef}
         key={`library-${columns}`}
@@ -113,8 +118,12 @@ export default function LibraryScreen() {
         keyExtractor={(item) => `${item.mediaType}:${item.movieId}`}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 10, paddingBottom: 140 },
+          {
+            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
+            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
+          },
         ]}
+        contentInsetAdjustmentBehavior="always"
         columnWrapperStyle={columns > 1 ? { gap } : undefined}
         showsVerticalScrollIndicator={false}
         refreshControl={

@@ -1,11 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -82,6 +81,8 @@ export default function WriteReviewScreen() {
   });
   const [genreRatings, setGenreRatings] = useState(initialGenreRatings);
   const [publishing, setPublishing] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const confirmingDiscard = useRef(false);
   const [publishError, setPublishError] = useState('');
   const [initialVibes] = useState<Vibe[]>(() => readVibes(param(params.vibes).split('|')));
   const [vibes, setVibes] = useState(initialVibes);
@@ -102,28 +103,23 @@ export default function WriteReviewScreen() {
     JSON.stringify(tagged.map((person) => person.id)) !==
       JSON.stringify(initialTagged.map((person) => person.id));
 
-  async function requestClose() {
-    if (!isDirty) {
-      router.back();
-      return;
+  const disableRemovalPrevention = usePreventRemove(!finished && (isDirty || publishing), async ({ repeat }) => {
+    if (publishing || confirmingDiscard.current) return;
+    confirmingDiscard.current = true;
+    try {
+      const confirmed = await confirmAction({
+        title: initialBody ? 'Discard changes?' : 'Discard review?',
+        message: 'Your draft will be lost.',
+        confirmLabel: 'Discard',
+        destructive: true,
+      });
+      if (confirmed) {
+        setFinished(true);
+        repeat();
+      }
+    } finally {
+      confirmingDiscard.current = false;
     }
-    const confirmed = await confirmAction({
-      title: initialBody ? 'Discard changes?' : 'Discard review?',
-      message: 'Your draft will be lost.',
-      confirmLabel: 'Discard',
-      destructive: true,
-    });
-    if (confirmed) router.back();
-  }
-
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      void requestClose();
-      return true;
-    });
-    return () => subscription.remove();
-    // requestClose reads current state via closure over this render's values;
-    // re-subscribing each render keeps it fresh and is cheap.
   });
 
   const poster = posterUrl(posterPath || null, 'w185');
@@ -211,6 +207,8 @@ export default function WriteReviewScreen() {
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       void refreshLibrary();
+      setFinished(true);
+      disableRemovalPrevention();
       router.back();
     } catch (error) {
       // Inline error (Alert.alert is a no-op on web, so failures vanished).
@@ -252,7 +250,8 @@ export default function WriteReviewScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={isDirty ? 'Close and discard draft' : 'Close'}
-              onPress={() => void requestClose()}
+              onPress={() => router.back()}
+              disabled={publishing}
               style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
               <Ionicons name="close" size={21} color={colors.text} />
             </Pressable>
