@@ -1,19 +1,35 @@
 # Cineyra — release checklist (EAS build & store submission)
 
-Everything that can be prepared in the repo is done: app config, icons,
-EAS profiles, store assets and listing copy. The remaining steps need
-your store accounts and credentials — follow them in order.
+The repo contains app config, EAS profiles, store assets and listing copy.
+Complete the verification and account steps below before submitting a build.
 
 Status key: ✅ done in repo · ⚠️ needs you · ⛔ blocker
 
-## 0. ⛔ Production backend is down — fix before submitting
+## 0. Production backend and release checks
 
-`https://cineyar.altctrlai.com` currently returns **503 "Site not
-available"** (checked 5 Dec 2026), and `/api/health` is unreachable.
-Native production builds point at this origin
-(`EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_APP_ORIGIN` in `eas.json`), so
-store reviewers would hit a broken sign-in/API. Offline catalogue
-browsing would still work, but do not submit until fixed:
+`https://cineyar.altctrlai.com/api/health` and all four listing legal pages
+returned **200** on 6 Dec 2026. Production native builds use this origin.
+Repeat these checks against the version being released:
+
+1. Run `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run test:web`,
+   `npx expo-doctor` and `npm audit --omit=dev`.
+2. Validate migrations on a staging Neon branch using its direct
+   connection before applying them to production. Use the existing
+   `npm run migrate` command with the environment pointed at the intended
+   branch. Migration `0008_pending_account_deletions.sql` keeps incomplete
+   identity removals blocked when operational cleanup runs. The privacy
+   support owner should follow up on `public.account_deletions` records
+   where `auth_deleted = false`.
+3. On signed preview builds, run through verified email sign-up,
+   password reset, library changes, offline/reconnect, account export
+   and account deletion with a disposable staging account. Check
+   VoiceOver/TalkBack, larger device text, and the camera, photo picker
+   and reminders on devices. Use the updated app build for store captures.
+4. Verify `/api/health` and the listing legal URLs again after deployment.
+   Confirm review access in both store consoles for features requiring
+   an account.
+
+### Restoring the production origin if it fails
 
 **Recommended host: Vercel** (repo is already configured — verified
 locally that the Expo Vercel adapter serves the site and API routes):
@@ -103,7 +119,8 @@ secret; release reminders also materialize in-app on open.
   (or run `eas credentials --platform android` interactively and
   select the existing key). Then re-run:
   `eas submit --platform android --profile production --id 9f95e803-8882-4545-a472-47970bf71b31 --non-interactive`
-  — no rebuild needed, the `.aab` is already built.
+  — that build is useful for internal setup only. Submit a fresh `.aab`
+  from the verified release commit to ship these changes.
 - Remaining in Console: store listing text/assets
   ([`store-assets/LISTING.md`](store-assets/LISTING.md):
   `store-assets/play/icon-512.png`,

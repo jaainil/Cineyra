@@ -2,9 +2,9 @@ import { neon } from '@neondatabase/serverless';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const url = process.env.DATABASE_URL;
+const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
 if (!url) {
-  console.error('DATABASE_URL is not configured. Run with --env-file=.env.local.');
+  console.error('Set DATABASE_URL_UNPOOLED (preferred) or DATABASE_URL for the target branch.');
   process.exit(1);
 }
 

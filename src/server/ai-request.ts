@@ -1,10 +1,9 @@
+import { AI_MEDIA_LIMIT_LABEL, MAX_AI_MEDIA_BASE64, MAX_AI_MEDIA_BYTES } from '@/constants/uploads';
 import { getUserId, unauthorized } from '@/server/auth';
 import { apiError } from '@/server/log';
 import { enforceAiQuota, enforceRateLimit, refundAiQuota } from '@/server/rate-limit';
 
 const AI_DEADLINE_MS = 12_000;
-const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
-const MAX_BASE64_LENGTH = 4 * Math.ceil(MAX_MEDIA_BYTES / 3);
 
 export function msUntil(deadlineAt: number) {
   return deadlineAt - Date.now();
@@ -64,8 +63,8 @@ export function readAiMedia(value: unknown, kind: 'image' | 'video') {
   if (!match) return null;
   const encoded = value.slice(match[0].length);
   const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
-  if (encoded.length > MAX_BASE64_LENGTH || encoded.length * 0.75 - padding > MAX_MEDIA_BYTES) {
-    throw aiError(413, 'payload_too_large', 'Choose a file under 8 MB.');
+  if (encoded.length > MAX_AI_MEDIA_BASE64 || encoded.length * 0.75 - padding > MAX_AI_MEDIA_BYTES) {
+    throw aiError(413, 'payload_too_large', `Choose a file no larger than ${AI_MEDIA_LIMIT_LABEL}.`);
   }
   if (!encoded.length || encoded.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return null;
   return value;
@@ -107,7 +106,7 @@ export function aiRoute(
         name: `ai-${route}`, limit: options.hourly, windowSeconds: 3600, userId, failClosed: true,
       });
       if (limited) return limited;
-      const body = await readAiJson(request, options.media ? MAX_BASE64_LENGTH + 4096 : 16_384, signal);
+      const body = await readAiJson(request, options.media ? MAX_AI_MEDIA_BASE64 + 4096 : 16_384, signal);
       let charged = false;
       let refunded = false;
       return handle({

@@ -9,6 +9,7 @@ import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryScreen, discoveryStyles as s } from '@/components/ui/discovery-screen';
 import { colors, posterUrl } from '@/constants/tokens';
+import { AI_MEDIA_LIMIT_LABEL, MAX_AI_MEDIA_BYTES } from '@/constants/uploads';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { releaseYear } from '@/lib/format';
@@ -60,7 +61,7 @@ export default function ImportReelScreen() {
       const uri = result.assets[0].uri;
       setPreview(uri);
       const image = await imageToDataUrl(uri, 'jpeg');
-      if (!image) throw new Error('Could not open that screenshot. Choose an image under 8 MB.');
+      if (!image) throw new Error(`Could not prepare that screenshot. Try a JPEG or PNG under ${AI_MEDIA_LIMIT_LABEL}.`);
       await analyze({ image });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read that screenshot.');
@@ -85,8 +86,8 @@ export default function ImportReelScreen() {
       const mime = asset.mimeType === 'video/quicktime' ? 'video/mov' : asset.mimeType;
       const format = mime && /^video\/(?:mp4|mov|webm)$/.test(mime)
         ? mime : `video/${extension}`;
-      if (size <= 0 || size > 8 * 1024 ** 2 || !/^video\/(?:mp4|mov|webm)$/.test(format)) {
-        throw new Error('Choose an MP4, MOV or WebM recording under 8 MB.');
+      if (size <= 0 || size > MAX_AI_MEDIA_BYTES || !/^video\/(?:mp4|mov|webm)$/.test(format)) {
+        throw new Error(`Choose an MP4, MOV or WebM up to ${AI_MEDIA_LIMIT_LABEL}, or try a screenshot.`);
       }
       const dataUrl = file
         ? `data:${format};base64,${await file.base64()}`
@@ -141,8 +142,8 @@ export default function ImportReelScreen() {
   return (
     <DiscoveryScreen title="Import from a reel">
       <Text style={s.body}>
-        Upload a screenshot or short screen recording of a film list, post or reel.
-        We’ll look for the films and match them to TMDB.
+        Choose a screenshot or a recording up to {AI_MEDIA_LIMIT_LABEL}. Our AI provider reads
+        the upload so we can match the films to TMDB.
       </Text>
 
       <View style={s.row}>

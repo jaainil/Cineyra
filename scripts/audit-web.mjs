@@ -125,9 +125,9 @@ try {
 
   // Sign in via the UI like a user would.
   await page.goto(`${origin}/sign-in?mode=signin`);
-  await page.getByPlaceholder('you@example.com or @username').fill(user.email);
+  await page.getByLabel('Email or username', { exact: true }).fill(user.email);
   await page.getByPlaceholder('Your password').fill('FixturePassword123!');
-  await page.getByText('Welcome back', { exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL((u) => u.pathname !== '/sign-in', { timeout: 15000 }).catch(() => {});
   await delay(1500);
 

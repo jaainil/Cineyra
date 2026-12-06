@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts } from '@/constants/tokens';
+import { colors, fonts, spacing, touchTarget, typeSize } from '@/constants/tokens';
 
 type SectionHeaderProps = {
   title: string;
@@ -15,10 +15,11 @@ export function SectionHeader({ title, eyebrow, actionLabel, onAction }: Section
     <View style={styles.wrap}>
       <View style={styles.textWrap}>
         {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-        <Text style={styles.title}>{title}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       </View>
-      {actionLabel ? (
+      {actionLabel && onAction ? (
         <Pressable
+          accessibilityRole="button"
           onPress={onAction}
           style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
           <Text style={styles.actionText}>{actionLabel}</Text>
@@ -32,20 +33,21 @@ export function SectionHeader({ title, eyebrow, actionLabel, onAction }: Section
 const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     gap: 12,
   },
   textWrap: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 1.8,
+    fontSize: typeSize.caption,
+    letterSpacing: 1,
     textTransform: 'uppercase',
   },
   title: {
@@ -58,12 +60,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingBottom: 5,
+    minHeight: touchTarget,
+    maxWidth: '42%',
+    paddingVertical: spacing.sm,
   },
   actionText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 11.5,
+    fontSize: typeSize.secondary,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   pressed: {
     opacity: 0.65,

@@ -2,12 +2,13 @@ appId: com.juhenza.cineyra
 ---
 - launchApp
 - openLink: "cineyra://sign-in?mode=signin"
-- tapOn: "you@example.com or @username"
+- tapOn: "Email or username"
 - inputText: ${SMOKE_EMAIL}
 - tapOn: "Your password"
 - inputText: ${SMOKE_PASSWORD}
 - hideKeyboard
-- tapOn: "Welcome back"
+- tapOn:
+    id: "sign-in-submit"
 - openLink: "cineyra://notifications"
 - extendedWaitUntil:
     visible: "Save to watchlist"

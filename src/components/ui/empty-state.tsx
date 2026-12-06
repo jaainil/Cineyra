@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, radius, spacing, touchTarget, typeSize } from '@/constants/tokens';
 
 type EmptyStateProps = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -25,7 +25,7 @@ export function EmptyState({
       <View style={styles.iconWrap}>
         <Ionicons name={icon} size={22} color={colors.gold} />
       </View>
-      <Text style={styles.title}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       <Text style={styles.body}>{body}</Text>
       {actionLabel && onAction ? (
         <Pressable
@@ -70,15 +70,16 @@ const styles = StyleSheet.create({
   body: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
+    fontSize: typeSize.body,
+    lineHeight: 24,
     textAlign: 'center',
-    maxWidth: 300,
+    maxWidth: 360,
   },
   action: {
     marginTop: spacing.sm,
     paddingHorizontal: 18,
-    height: 42,
+    minHeight: touchTarget,
+    paddingVertical: spacing.sm,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
     borderWidth: StyleSheet.hairlineWidth,
@@ -89,7 +90,8 @@ const styles = StyleSheet.create({
   actionText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: typeSize.secondary,
+    textAlign: 'center',
   },
   pressed: {
     opacity: 0.7,

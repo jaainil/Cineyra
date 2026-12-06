@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { liquidGlassSupported } from '@/components/ui/glass-surface';
 import { scrollTabToTop } from '@/lib/tab-scroll';
-import { colors, fonts, radius } from '@/constants/tokens';
+import { colors, fonts, radius, spacing, typeSize } from '@/constants/tokens';
 
 const TABS: Record<
   string,
@@ -75,7 +75,8 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
             target: route.key,
             canPreventDefault: true,
           });
-          if (!focused && !event?.defaultPrevented) {
+          if (event?.defaultPrevented) return;
+          if (!focused) {
             navigateToTab(route.key);
           } else if (focused) {
             // Re-pressing the active tab returns to the top of its list.
@@ -95,7 +96,9 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
         ) : (
           <View style={styles.iconPlaceholder} />
         )}
-        <Text style={[styles.label, focused && styles.labelActive]}>{meta.label}</Text>
+        <Text maxFontSizeMultiplier={1.5} style={[styles.label, focused && styles.labelActive]}>
+          {meta.label}
+        </Text>
         <View style={[styles.dot, focused && styles.dotActive]} />
       </Pressable>
     );
@@ -106,7 +109,7 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
       pointerEvents="box-none"
       style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) + 6 }]}>
       {glass ? (
-        <View style={[styles.bar, styles.barGlass]}>
+        <View accessibilityRole="tablist" style={[styles.bar, styles.barGlass]}>
           <GlassContainer spacing={8} pointerEvents="none" style={StyleSheet.absoluteFill}>
             <GlassView
               style={StyleSheet.absoluteFill}
@@ -117,7 +120,7 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
           {items}
         </View>
       ) : (
-        <View style={styles.bar}>
+        <View accessibilityRole="tablist" style={styles.bar}>
           {blurReady ? <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} /> : null}
           <View style={styles.tint} />
           {items}
@@ -138,8 +141,10 @@ const styles = StyleSheet.create({
   },
   bar: {
     flexDirection: 'row',
-    alignItems: 'center',
-    height: 62,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 560,
+    minHeight: 64,
     borderRadius: radius.xl,
     overflow: 'hidden',
     backgroundColor: 'rgba(15,15,20,0.9)',
@@ -164,11 +169,12 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    height: '100%',
+    minWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    paddingTop: 4,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: 2,
   },
   iconPlaceholder: {
     width: 21,
@@ -177,8 +183,8 @@ const styles = StyleSheet.create({
   label: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
-    letterSpacing: 0.1,
+    fontSize: typeSize.caption,
+    textAlign: 'center',
   },
   labelActive: {
     color: colors.text,

@@ -1,6 +1,8 @@
 import { File } from 'expo-file-system';
-import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
+
+import { MAX_AI_MEDIA_BASE64 } from '@/constants/uploads';
 
 type ImageFormat = 'jpeg' | 'png';
 
@@ -14,36 +16,24 @@ export async function imageToDataUrl(
 ): Promise<string | null> {
   const saveFormat = format === 'png' ? SaveFormat.PNG : SaveFormat.JPEG;
   try {
-    const manipulated = await manipulateAsync(
-      uri,
-      [{ resize: { width: 1000 } }],
-      { compress: 0.78, format: saveFormat, base64: true }
-    );
-    if (manipulated.base64) return `data:image/${format};base64,${manipulated.base64}`;
-  } catch {
-    // Fall through to the raw file below.
-  }
-
-  try {
-    if (Platform.OS === 'web') {
-      const response = await fetch(uri);
-      const blob = await response.blob();
-      if (blob.size > 8 * 1024 ** 2) return null;
-      return await new Promise<string | null>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () =>
-          resolve(typeof reader.result === 'string' ? reader.result : null);
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(blob);
-      });
+    // Always re-encode instead of sending the original with its metadata.
+    const context = ImageManipulator.manipulate(uri, { maxWidth: 1200, maxHeight: 1800 });
+    try {
+      const rendered = await context.renderAsync();
+      try {
+        const image = await rendered.saveAsync({ compress: 0.78, format: saveFormat, base64: true });
+        if (Platform.OS !== 'web') {
+          try { await new File(image.uri).delete(); } catch { /* Cache eviction is best-effort. */ }
+        }
+        return image.base64 && image.base64.length <= MAX_AI_MEDIA_BASE64
+          ? `data:image/${format};base64,${image.base64}`
+          : null;
+      } finally {
+        rendered.release();
+      }
+    } finally {
+      context.release();
     }
-
-    const file = new File(uri);
-    if (file.size > 8 * 1024 ** 2) return null;
-    const base64 = await file.base64();
-    const extension = file.extension.replace('.', '').toLowerCase();
-    const type = extension === 'jpg' ? 'jpeg' : extension || 'jpeg';
-    return `data:image/${type};base64,${base64}`;
   } catch {
     return null;
   }

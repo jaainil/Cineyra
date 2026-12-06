@@ -1,4 +1,4 @@
-import Constants from 'expo-constants';
+import ExpoConstants from 'expo-constants';
 import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -8,7 +8,7 @@ import { LEGAL } from '@/constants/legal';
 import { colors, fonts, radius } from '@/constants/tokens';
 
 export default function AboutScreen() {
-  const version = Constants.expoConfig?.version ?? '1.0.0';
+  const version = ExpoConstants.expoConfig?.version ?? '1.0.0';
   return (
     <LegalPage
       title="About Cineyra"

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { LegalPage, LegalSection, LegalText } from '@/components/ui/legal-page';
@@ -11,15 +11,18 @@ import { colors, fonts, radius } from '@/constants/tokens';
  * in-app flow in Settings, so it stays correct without an account.
  */
 export default function DeleteAccountScreen() {
+  const { result } = useLocalSearchParams<{ result?: string }>();
   return (
     <LegalPage
       title="Delete your account"
       updated={LEGAL.effectiveDate}
       intro={
         <LegalText>
-          You can permanently delete your {LEGAL.product} account and its data at any time. The
-          fastest way is in the app; if you cannot sign in or no longer have the app, use the
-          email route below.
+          {result === 'complete'
+            ? 'Your account and app data were deleted. You have been signed out.'
+            : result === 'pending'
+              ? `Your app data was deleted and this account can no longer access Cineyra. Email ${LEGAL.privacyEmail} to finish removing the sign-in identity.`
+              : `You can permanently delete your ${LEGAL.product} account in the app. If you cannot sign in or no longer have the app, use the email route below.`}
         </LegalText>
       }>
       <LegalSection title="In the app">

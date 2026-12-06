@@ -4,7 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { exportAccount } from '@/server/account';
+import { deleteAccount, exportAccount } from '@/server/account';
 import {
   deleteEntry, getLibrary, getMovieReviews, getMovieStats, getNotifications,
   respondToTag, saveEntry, saveReview, setReviewLike,
@@ -70,6 +70,49 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(() => db.close());
+
+it('deletes owned data and keeps pending identity removals blocked after cleanup', async () => {
+  const removed = '00000000-0000-4000-8000-000000000010';
+  const pending = '00000000-0000-4000-8000-000000000011';
+  await db.query(`
+    insert into neon_auth."user" (id, name, email)
+    values ($1, 'Removal fixture', 'removed@example.test'),
+           ($2, 'Pending fixture', 'pending@example.test')
+  `, [removed, pending]);
+  for (const id of [removed, pending]) {
+    await saveEntry(id, { movieId: 33, title: 'Deletion fixture', status: 'watchlist' });
+  }
+
+  expect(await deleteAccount(removed)).toEqual({ authDeleted: true });
+  expect(await getLibrary(removed)).toEqual([]);
+  expect((await db.query('select id from neon_auth."user" where id = $1', [removed])).rows).toEqual([]);
+
+  // Simulate a managed identity that cannot be deleted by the database role.
+  await db.exec(`
+    create function deny_pending_auth_removal() returns trigger language plpgsql as $$
+    begin
+      raise exception 'Identity deletion is unavailable';
+    end;
+    $$;
+    create trigger deny_pending_auth_removal before delete on neon_auth."user"
+    for each row when (old.id = '${pending}') execute function deny_pending_auth_removal();
+  `);
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(await deleteAccount(pending)).toEqual({ authDeleted: false });
+  } finally {
+    log.mockRestore();
+  }
+  expect(await getLibrary(pending)).toEqual([]);
+  await db.query(`
+    update public.account_deletions set deleted_at = now() - interval '2 years'
+    where user_id in ($1, $2)
+  `, [removed, pending]);
+  await db.exec('select public.cleanup_operational_data()');
+  expect((await db.query(`
+    select user_id, auth_deleted from public.account_deletions where user_id in ($1, $2)
+  `, [removed, pending])).rows).toEqual([{ user_id: pending, auth_deleted: false }]);
+});
 
 describe('P1 database integrity', () => {
   it('migrates existing whole-show decisions and repairs entries with episode history', async () => {

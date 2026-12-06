@@ -13,7 +13,7 @@ export const colors = {
   borderStrong: 'rgba(255,255,255,0.16)',
   text: '#F6F3EA',
   textSecondary: '#A5A2B2',
-  textFaint: '#6E6B7B',
+  textFaint: '#928E9F',
   gold: '#E9B64C',
   goldBright: '#FFD87A',
   goldDeep: '#B98A2E',
@@ -51,6 +51,14 @@ export const spacing = {
   xl: 24,
   xxl: 32,
   xxxl: 48,
+} as const;
+
+export const touchTarget = 48;
+
+export const typeSize = {
+  caption: 12,
+  secondary: 14,
+  body: 16,
 } as const;
 
 export const posterBase = 'https://image.tmdb.org/t/p';

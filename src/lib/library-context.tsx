@@ -42,46 +42,65 @@ type LibraryContextValue = {
 };
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
+const emptyEntries: Record<string, LibraryEntry> = {};
 
 export function LibraryProvider({ children }: PropsWithChildren) {
   const { user } = useAuth();
-  const [entries, setEntries] = useState<Record<string, LibraryEntry>>({});
-  const [isLoading, setIsLoading] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const mutationVersion = useRef(0);
+  const userId = user?.id;
+  const scope = useMemo(() => ({ userId }), [userId]);
+  const operations = useRef({
+    scope: null as typeof scope | null,
+    version: 0,
+    refreshing: false,
+    pending: new Set<string>(),
+  });
+  const [snapshot, setSnapshot] = useState({
+    scope,
+    entries: emptyEntries,
+    isLoading: !!userId,
+    loadError: null as string | null,
+  });
+  const current = snapshot.scope === scope ? snapshot : null;
+  const entries = current?.entries ?? emptyEntries;
+  const isLoading = current?.isLoading ?? !!userId;
+  const loadError = current?.loadError ?? null;
 
   const refresh = useCallback(async () => {
-    if (!user) {
-      mutationVersion.current += 1;
-      setEntries({});
-      setLoadError(null);
-      return;
-    }
-    const version = mutationVersion.current;
-    setIsLoading(true);
+    const session = operations.current;
+    if (session.scope !== scope) return;
+    const version = ++session.version;
+    setSnapshot((previous) => ({
+      scope,
+      entries: previous.scope === scope ? previous.entries : emptyEntries,
+      isLoading: !!scope.userId,
+      loadError: null,
+    }));
+    if (!scope.userId) return;
+    session.refreshing = true;
     try {
       const data = await api<{ entries: LibraryEntry[] }>('/api/library');
-      // Don't let an in-flight GET overwrite a newer local mutation.
-      if (version !== mutationVersion.current) return;
+      if (session.scope !== scope || version !== session.version) return;
       const map: Record<string, LibraryEntry> = {};
       for (const entry of data.entries) map[libraryKey(entry.mediaType, entry.movieId)] = entry;
-      setEntries(map);
-      setLoadError(null);
+      setSnapshot({ scope, entries: map, isLoading: false, loadError: null });
     } catch (error) {
-      // Keep the last known library on transient failures, but record the
-      // failure so screens with nothing cached can offer a retry instead of
-      // presenting an empty library as truth.
-      setLoadError(error instanceof Error ? error.message : 'Could not sync your library.');
+      if (session.scope !== scope || version !== session.version) return;
+      const loadError = error instanceof Error ? error.message : 'Could not sync your library.';
+      setSnapshot((previous) => previous.scope === scope
+        ? { ...previous, isLoading: false, loadError }
+        : previous);
     } finally {
-      setIsLoading(false);
+      if (version === session.version) session.refreshing = false;
     }
-  }, [user]);
+  }, [scope]);
 
   useEffect(() => {
-    // Re-hydrate the library whenever the Neon session user changes.
+    const session = { scope, version: 0, refreshing: false, pending: new Set<string>() };
+    operations.current = session;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
-  }, [refresh]);
+    return () => { operations.current.scope = null; };
+  }, [refresh, scope]);
 
   const getEntry = useCallback(
     (movieId: number) => entries[libraryKey('movie', movieId)],
@@ -104,7 +123,11 @@ export function LibraryProvider({ children }: PropsWithChildren) {
         tvManuallyWatched?: boolean;
       }
     ): Promise<ActionResult> => {
-      if (!user) return { ok: false, needsAuth: true };
+      const session = operations.current;
+      if (!scope.userId || session.scope !== scope) return { ok: false, needsAuth: true };
+      const key = libraryKey(movie.mediaType ?? 'movie', movie.id);
+      if (session.pending.has(key)) return { ok: false, error: 'An update for this title is already saving.' };
+      session.pending.add(key);
 
       try {
         const data = await api<{ entry: LibraryEntry | null }>('/api/library', {
@@ -124,23 +147,29 @@ export function LibraryProvider({ children }: PropsWithChildren) {
           },
         });
 
-        mutationVersion.current += 1;
-        setEntries((previous) => {
-          const next = { ...previous };
-          const key = libraryKey(data.entry?.mediaType ?? movie.mediaType ?? 'movie', movie.id);
+        if (session.scope !== scope) return { ok: false, needsAuth: true };
+        // Ignore any GET that began before this write completed.
+        session.version += 1;
+        setSnapshot((previous) => {
+          if (previous.scope !== scope) return previous;
+          const next = { ...previous.entries };
           if (data.entry) next[key] = data.entry;
           else delete next[key];
-          return next;
+          return { ...previous, entries: next };
         });
+        // Fetch the full library after a write supersedes an in-flight refresh.
+        if (session.refreshing) void refresh();
         return { ok: true, entry: data.entry };
       } catch (error) {
         return {
           ok: false,
           error: error instanceof Error ? error.message : 'Could not update your library.',
         };
+      } finally {
+        session.pending.delete(key);
       }
     },
-    [user]
+    [refresh, scope]
   );
 
   const toggleWatchlist = useCallback<LibraryContextValue['toggleWatchlist']>(

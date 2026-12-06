@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import { getAuthToken, refreshAuthToken } from '@/lib/auth-client';
+import { authSessionVersion, getAuthToken, refreshAuthToken } from '@/lib/auth-client';
 
 const API_ORIGIN = process.env.EXPO_PUBLIC_API_URL ?? '';
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -36,6 +36,7 @@ type ApiOptions = {
   auth?: boolean;
   /** Per-request override (the recommendations build can legitimately take >15s). */
   timeoutMs?: number;
+  signal?: AbortSignal;
 };
 
 type MutationListener = (path: string, result: unknown) => void;
@@ -51,29 +52,44 @@ async function fetchWithTimeout(
   method: string,
   headers: Record<string, string>,
   body: string | undefined,
-  timeoutMs: number = REQUEST_TIMEOUT_MS
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+  signal?: AbortSignal,
 ) {
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
+  if (signal?.aborted) cancel();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(`${API_ORIGIN}${path}`, {
+    const response = await fetch(`${API_ORIGIN}${path}`, {
       method,
       headers,
       body,
       signal: controller.signal,
     });
+    // fetch resolves at the headers; keep the deadline active for the body.
+    const content = await response.text();
+    return { status: response.status, ok: response.ok, content };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const method = options.method ?? 'GET';
+  const sessionVersion = authSessionVersion();
+  const checkSession = () => {
+    if (options.auth !== false && sessionVersion !== authSessionVersion()) {
+      throw new ApiError('Your session changed. Please try again.', 401);
+    }
+  };
   const listeners = method === 'GET' ? [] : [...mutationListeners];
   const headers: Record<string, string> = { accept: 'application/json' };
   if (options.body !== undefined) headers['content-type'] = 'application/json';
 
-  let response: Response;
+  let response: Awaited<ReturnType<typeof fetchWithTimeout>>;
+  const body = options.body === undefined ? undefined : JSON.stringify(options.body);
   // Separate retry budgets per failure class: a network failure followed by
   // a 401 (or vice versa) must still get its own retry instead of sharing
   // one counter and giving up.
@@ -81,8 +97,10 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   let transientRetried = false;
 
   while (true) {
-    if (options.auth !== false) {
+    if (options.auth !== false && !options.signal?.aborted) {
+      checkSession();
       const token = await getAuthToken();
+      checkSession();
       if (token) headers.authorization = `Bearer ${token}`;
       else delete headers.authorization;
     }
@@ -92,10 +110,12 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
         path,
         method,
         headers,
-        options.body !== undefined ? JSON.stringify(options.body) : undefined,
-        options.timeoutMs
+        body,
+        options.timeoutMs,
+        options.signal,
       );
     } catch {
+      if (options.signal?.aborted) throw new ApiError('The request was cancelled.', 0);
       if (method === 'GET' && !transientRetried) {
         transientRetried = true;
         continue;
@@ -103,7 +123,8 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
       throw new ApiError('You appear to be offline or the request timed out.', 0);
     }
 
-    if (response.status === 401 && options.auth !== false && !authRetried) {
+    checkSession();
+    if (response.status === 401 && headers.authorization && !authRetried && !options.signal?.aborted) {
       authRetried = true;
       const refreshed = await refreshAuthToken();
       if (refreshed) {
@@ -119,16 +140,24 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     break;
   }
 
+  let payload: unknown;
+  try {
+    payload = JSON.parse(response.content);
+  } catch {
+    if (response.ok && response.status !== 204) {
+      throw new ApiError('The server returned an unreadable response. Please try again.', response.status);
+    }
+  }
   if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    const error = payload && typeof payload === 'object' ? payload as ApiErrorBody : null;
     throw new ApiError(
-      payload?.error ?? 'Something went wrong. Please try again.',
+      typeof error?.error === 'string' ? error.error : 'Something went wrong. Please try again.',
       response.status,
-      payload
+      error,
     );
   }
 
-  const result = (await response.json()) as T;
+  const result = payload as T;
   for (const listener of listeners) {
     if (mutationListeners.has(listener)) listener(path, result);
   }

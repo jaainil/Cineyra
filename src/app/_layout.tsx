@@ -15,7 +15,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AnimatedSplash } from '@/components/animated-splash';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -25,8 +25,10 @@ import { AccountDataProvider } from '@/lib/account-data';
 import { AuthProvider } from '@/lib/auth-context';
 import { LibraryProvider } from '@/lib/library-context';
 
-SplashScreen.preventAutoHideAsync();
-SplashScreen.setOptions({ duration: 280, fade: true });
+const hasNativeSplash = Platform.OS !== 'web';
+if (hasNativeSplash) {
+  void SplashScreen.preventAutoHideAsync().catch(() => {});
+}
 void startErrorTracking();
 
 /**
@@ -83,7 +85,7 @@ export default function RootLayout() {
     Manrope_700Bold,
     Manrope_800ExtraBold,
   });
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(hasNativeSplash);
 
   const handleSplashFinish = useCallback(() => setShowSplash(false), []);
 

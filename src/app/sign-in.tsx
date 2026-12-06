@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, radius, spacing, touchTarget, typeSize } from '@/constants/tokens';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { useAuth } from '@/lib/auth-context';
 
@@ -64,7 +64,7 @@ export default function SignInScreen() {
   const isSignup = mode === 'signup';
 
   function switchMode(next: Mode) {
-    if (next === mode) return;
+    if (next === mode || busy || resending || verifying) return;
     void Haptics.selectionAsync();
     setMode(next);
     setError(null);
@@ -143,7 +143,11 @@ export default function SignInScreen() {
       setError('Enter a valid email address.');
       return;
     }
-    if (password.length < 8) {
+    if (!password) {
+      setError('Enter your password.');
+      return;
+    }
+    if (isSignup && password.length < 8) {
       setError('Use at least 8 characters for your password.');
       return;
     }
@@ -172,6 +176,8 @@ export default function SignInScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (isSignup) router.dismissTo('/onboarding');
       else finishAuth();
+    } catch {
+      setError('Could not connect to sign-in. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -211,7 +217,7 @@ export default function SignInScreen() {
         />
       </View>
 
-      <SafeAreaView edges={['top', 'bottom']} style={styles.safe}>
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safe}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}>
@@ -223,8 +229,8 @@ export default function SignInScreen() {
               <Text style={styles.brandName}>CINEYRA</Text>
             </View>
             <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Close"
-              hitSlop={12}
               onPress={leaveScreen}
               style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
               <Ionicons name="close" size={22} color={colors.text} />
@@ -235,18 +241,16 @@ export default function SignInScreen() {
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
-            <Text style={styles.eyebrow}>A HOME FOR EVERY FILM YOU FEEL</Text>
-            <Text style={styles.headline}>
-              Your life,{'\n'}in <Text style={styles.headlineAccent}>frames.</Text>
+            <Text accessibilityRole="header" style={styles.headline}>
+              Your life in <Text style={styles.headlineAccent}>frames.</Text>
             </Text>
             <Text style={styles.subhead}>
-              Keep a diary of everything you watch, rate it honestly, and see what film lovers
-              around the world are saying.
+              Keep a diary of what you watch, build a watchlist, and read reviews from other film lovers.
             </Text>
 
             {isLoading ? (
               <View style={styles.loadingCard}>
-                <ActivityIndicator color={colors.gold} />
+                <ActivityIndicator accessibilityLabel="Checking your session" color={colors.gold} />
               </View>
             ) : user ? (
               <GlassSurface
@@ -262,12 +266,13 @@ export default function SignInScreen() {
                 <Text style={styles.signedInTitle}>You’re signed in</Text>
                 <Text style={styles.signedInEmail}>{user.email}</Text>
                 <Pressable
+                  accessibilityRole="button"
                   onPress={finishAuth}
                   style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}>
                   <Text style={styles.ctaText}>Go to my account</Text>
                   <Ionicons name="arrow-forward" size={18} color={colors.ink} />
                 </Pressable>
-                <Pressable onPress={() => void signOut()} style={styles.textButton}>
+                <Pressable accessibilityRole="button" onPress={() => void signOut()} style={styles.textButton}>
                   <Text style={styles.textButtonLabel}>Sign out</Text>
                 </Pressable>
               </GlassSurface>
@@ -277,8 +282,11 @@ export default function SignInScreen() {
                 tintColor="rgba(8,8,11,0.42)"
                 fallbackTint="rgba(18,18,23,0.92)"
                 style={styles.card}>
-                <View style={styles.switcher}>
+                <View accessibilityRole="tablist" style={styles.switcher}>
                   <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: isSignup }}
+                    disabled={busy || resending || verifying}
                     onPress={() => switchMode('signup')}
                     style={[styles.switchItem, isSignup && styles.switchItemActive]}>
                     <Text style={[styles.switchLabel, isSignup && styles.switchLabelActive]}>
@@ -286,6 +294,9 @@ export default function SignInScreen() {
                     </Text>
                   </Pressable>
                   <Pressable
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: !isSignup }}
+                    disabled={busy || resending || verifying}
                     onPress={() => switchMode('signin')}
                     style={[styles.switchItem, !isSignup && styles.switchItemActive]}>
                     <Text style={[styles.switchLabel, !isSignup && styles.switchLabelActive]}>
@@ -311,7 +322,7 @@ export default function SignInScreen() {
                 <Field
                   label={isSignup ? 'Email' : 'Email or username'}
                   icon={isSignup ? 'mail-outline' : 'person-circle-outline'}
-                  placeholder={isSignup ? 'you@example.com' : 'you@example.com or @username'}
+                  placeholder={isSignup ? 'you@example.com' : 'Email or @username'}
                   value={identifier}
                   onChangeText={setIdentifier}
                   autoCapitalize="none"
@@ -336,7 +347,11 @@ export default function SignInScreen() {
                   inputRef={passwordRef}
                   onSubmitEditing={() => void submit()}
                   right={
-                    <Pressable hitSlop={10} onPress={() => setShowPassword((v) => !v)}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      style={styles.passwordToggle}
+                      onPress={() => setShowPassword((v) => !v)}>
                       <Ionicons
                         name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                         size={20}
@@ -363,6 +378,7 @@ export default function SignInScreen() {
                       <Text style={styles.verifyBody}>{notice}</Text>
                       <View style={styles.codeRow}>
                         <TextInput
+                          accessibilityLabel="Verification code"
                           value={code}
                           onChangeText={(value) => setCode(value.replace(/[^0-9]/g, ''))}
                           placeholder="6-digit code"
@@ -428,13 +444,17 @@ export default function SignInScreen() {
                 ) : null}
 
                 {error ? (
-                  <View accessibilityLiveRegion="polite" style={styles.errorBox}>
+                  <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBox}>
                     <Ionicons name="alert-circle" size={16} color={colors.danger} />
                     <Text style={styles.errorText}>{error}</Text>
                   </View>
                 ) : null}
 
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={isSignup ? 'Create account' : 'Sign in'}
+                  accessibilityState={{ busy, disabled: busy }}
+                  testID="sign-in-submit"
                   disabled={busy}
                   onPress={() => void submit()}
                   style={({ pressed }) => [
@@ -447,21 +467,18 @@ export default function SignInScreen() {
                   ) : (
                     <>
                       <Text style={styles.ctaText}>
-                        {isSignup ? 'Start your diary' : 'Welcome back'}
+                        {isSignup ? 'Create account' : 'Sign in'}
                       </Text>
                       <Ionicons name="arrow-forward" size={18} color={colors.ink} />
                     </>
                   )}
                 </Pressable>
 
-                <Text style={styles.legal}>
-                  Everything you watch, rate and review lives on your profile. Be honest, be kind.
-                </Text>
               </GlassSurface>
             )}
 
-            <Pressable onPress={leaveScreen} style={styles.guestButton}>
-              <Text style={styles.guestLabel}>Just browsing? Explore the films</Text>
+            <Pressable accessibilityRole="button" onPress={leaveScreen} style={styles.guestButton}>
+              <Text style={styles.guestLabel}>Continue as guest</Text>
             </Pressable>
 
             <Text style={styles.legalLinks}>
@@ -508,6 +525,7 @@ function Field({
       <View style={[styles.inputWrap, focused && styles.inputWrapFocused]}>
         <Ionicons name={icon} size={18} color={focused ? colors.gold : colors.textFaint} />
         <TextInput
+          accessibilityLabel={label}
           placeholderTextColor={colors.textFaint}
           selectionColor={colors.gold}
           {...inputProps}
@@ -595,9 +613,9 @@ const styles = StyleSheet.create({
     letterSpacing: 3.2,
   },
   closeButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: touchTarget,
+    height: touchTarget,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.07)',
@@ -606,22 +624,19 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   scroll: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xxl,
     paddingBottom: spacing.xxl,
-    gap: spacing.md,
-  },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 2,
+    gap: spacing.lg,
   },
   headline: {
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 52,
-    lineHeight: 52,
+    lineHeight: 54,
     letterSpacing: -0.5,
   },
   headlineAccent: {
@@ -631,9 +646,8 @@ const styles = StyleSheet.create({
   subhead: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 14.5,
-    lineHeight: 22,
-    maxWidth: 340,
+    fontSize: typeSize.body,
+    lineHeight: 24,
     marginBottom: spacing.sm,
   },
   card: {
@@ -659,9 +673,12 @@ const styles = StyleSheet.create({
   },
   switchItem: {
     flex: 1,
-    paddingVertical: 9,
+    minHeight: touchTarget,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
     borderRadius: radius.pill,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   switchItemActive: {
     backgroundColor: colors.panelRaised,
@@ -671,7 +688,8 @@ const styles = StyleSheet.create({
   switchLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 13,
+    fontSize: typeSize.secondary,
+    textAlign: 'center',
   },
   switchLabelActive: {
     color: colors.text,
@@ -682,9 +700,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
+    fontSize: typeSize.secondary,
     marginLeft: 2,
   },
   inputWrap: {
@@ -696,7 +712,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 14,
-    height: 52,
+    minHeight: 52,
   },
   inputWrapFocused: {
     borderColor: 'rgba(233,182,76,0.55)',
@@ -704,11 +720,18 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minWidth: 0,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 15,
-    height: '100%',
-    paddingVertical: 0,
+    fontSize: typeSize.body,
+    paddingVertical: spacing.md,
+  },
+  passwordToggle: {
+    marginRight: -spacing.md,
+    width: touchTarget,
+    minHeight: touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   errorBox: {
     flexDirection: 'row',
@@ -723,17 +746,18 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.danger,
     fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: typeSize.secondary,
+    lineHeight: 21,
   },
   forgotButton: {
     alignSelf: 'flex-end',
-    paddingVertical: 2,
+    minHeight: touchTarget,
+    justifyContent: 'center',
   },
   forgotText: {
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: typeSize.secondary,
   },
   verifyBox: {
     flexDirection: 'row',
@@ -767,26 +791,29 @@ const styles = StyleSheet.create({
   },
   verifyActions: {
     flexDirection: 'row',
-    gap: 14,
-    paddingTop: 4,
+    flexWrap: 'wrap',
+    columnGap: spacing.lg,
   },
   verifyAction: {
-    paddingVertical: 2,
+    minHeight: touchTarget,
+    justifyContent: 'center',
   },
   verifyActionText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: typeSize.secondary,
   },
   codeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     paddingTop: 6,
   },
   codeInput: {
-    flex: 1,
-    height: 38,
+    flexGrow: 1,
+    minWidth: 125,
+    minHeight: touchTarget,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: 'rgba(233,182,76,0.35)',
@@ -794,11 +821,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 15,
-    letterSpacing: 2,
+    fontSize: typeSize.body,
   },
   codeButton: {
-    height: 38,
+    minHeight: touchTarget,
     paddingHorizontal: 14,
     borderRadius: radius.sm,
     alignItems: 'center',
@@ -811,7 +837,7 @@ const styles = StyleSheet.create({
   codeButtonText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: typeSize.secondary,
   },
   successBox: {
     flexDirection: 'row',
@@ -836,7 +862,9 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: colors.gold,
     borderRadius: radius.md,
-    height: 52,
+    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     marginTop: spacing.xs,
   },
   ctaPressed: {
@@ -849,22 +877,14 @@ const styles = StyleSheet.create({
   ctaText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 14.5,
-    letterSpacing: 0.2,
-  },
-  legal: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 17,
+    fontSize: typeSize.body,
     textAlign: 'center',
-    paddingHorizontal: spacing.sm,
   },
   legalLinks: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
-    lineHeight: 16,
+    fontSize: typeSize.caption,
+    lineHeight: 18,
     textAlign: 'center',
     paddingHorizontal: spacing.sm,
   },
@@ -874,12 +894,13 @@ const styles = StyleSheet.create({
   },
   guestButton: {
     alignSelf: 'center',
-    paddingVertical: spacing.md,
+    minHeight: touchTarget,
+    justifyContent: 'center',
   },
   guestLabel: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: typeSize.secondary,
   },
   avatar: {
     width: 54,
@@ -911,6 +932,8 @@ const styles = StyleSheet.create({
   textButton: {
     alignSelf: 'center',
     padding: spacing.sm,
+    minHeight: touchTarget,
+    justifyContent: 'center',
   },
   textButtonLabel: {
     color: colors.textFaint,

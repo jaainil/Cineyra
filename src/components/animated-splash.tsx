@@ -43,7 +43,6 @@ export function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
   const mounted = useRef(true);
   const started = useRef(false);
   const finished = useRef(false);
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const finish = useCallback(() => {
     if (finished.current) return;
@@ -70,86 +69,65 @@ export function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
     if (!mounted.current) return;
 
     if (reduceMotion) {
-      markScale.setValue(MARK_SCALE);
-      ringOpacity.setValue(0.4);
-      wordmarkOpacity.setValue(1);
-      wordmarkY.setValue(0);
-      ruleScale.setValue(1);
-      taglineOpacity.setValue(1);
-      taglineY.setValue(0);
-
-      holdTimer.current = setTimeout(() => {
-        Animated.timing(overlayOpacity, {
-          toValue: 0,
-          duration: 220,
-          useNativeDriver: USE_NATIVE_DRIVER,
-        }).start(({ finished: done }) => {
-          if (done) finish();
-        });
-      }, 400);
+      finish();
       return;
     }
 
     Animated.parallel([
       Animated.timing(markScale, {
         toValue: MARK_SCALE,
-        duration: 900,
+        duration: 480,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(ringOpacity, {
         toValue: 0.45,
-        duration: 650,
-        delay: 180,
+        duration: 360,
+        delay: 70,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(wordmarkOpacity, {
         toValue: 1,
-        duration: 420,
-        delay: 300,
+        duration: 240,
+        delay: 130,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(wordmarkY, {
         toValue: 0,
-        duration: 620,
-        delay: 300,
+        duration: 310,
+        delay: 130,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(ruleScale, {
         toValue: 1,
-        duration: 480,
-        delay: 430,
+        duration: 260,
+        delay: 190,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(taglineOpacity, {
         toValue: 1,
-        duration: 400,
-        delay: 470,
+        duration: 220,
+        delay: 220,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(taglineY, {
         toValue: 0,
-        duration: 560,
-        delay: 470,
+        duration: 280,
+        delay: 220,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
     ]).start(({ finished: done }) => {
       if (!done || !mounted.current) return;
-
-      // Let the finished lockup breathe for a beat before revealing the app.
-      holdTimer.current = setTimeout(() => {
-        Animated.timing(overlayOpacity, {
-          toValue: 0,
-          duration: 380,
-          easing: Easing.in(Easing.quad),
-          useNativeDriver: USE_NATIVE_DRIVER,
-        }).start(({ finished: faded }) => {
-          if (faded) finish();
-        });
-      }, 160);
+      Animated.timing(overlayOpacity, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }).start(({ finished: faded }) => {
+        if (faded) finish();
+      });
     });
   }, [
     finish,
@@ -170,9 +148,9 @@ export function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
   }, [begin]);
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
       mounted.current = false;
-      if (holdTimer.current) clearTimeout(holdTimer.current);
       overlayOpacity.stopAnimation();
       markScale.stopAnimation();
       ringOpacity.stopAnimation();

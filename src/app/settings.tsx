@@ -97,9 +97,12 @@ export default function SettingsScreen() {
     if (deleting) return;
     setDeleting(true);
     try {
-      await api('/api/account', { method: 'DELETE' });
+      const result = await api<{ authDeleted: boolean }>('/api/account', { method: 'DELETE' });
       await signOut();
-      router.replace('/');
+      router.replace({
+        pathname: '/legal/delete-account',
+        params: { result: result.authDeleted ? 'complete' : 'pending' },
+      });
     } catch (error) {
       setActionError(
         error instanceof Error ? `Could not delete account: ${error.message}` : 'Could not delete account. Try again or contact support.',

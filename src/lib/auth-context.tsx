@@ -57,11 +57,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const generation = authGeneration.current;
     try {
       await hydrateAuthStorage();
-      const { data } = await authClient.getSession();
+      const { data, error } = await authClient.getSession();
       if (generation !== authGeneration.current) return;
-      setUser((data?.user as AuthUser | undefined) ?? null);
+      if (!error) setUser((data?.user as AuthUser | undefined) ?? null);
     } catch {
-      if (generation === authGeneration.current) setUser(null);
+      // A transient error should not sign out an already displayed account.
     } finally {
       if (generation === authGeneration.current) setIsLoading(false);
     }
@@ -297,6 +297,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     } finally {
       await clearAuthSession();
       setUser(null);
+      setIsLoading(false);
     }
   }, []);
 

@@ -112,7 +112,9 @@ export default function PrivacyScreen() {
           We keep account data until you delete your account. Deleted accounts are removed from
           the live service; limited backups, security logs and a minimal deletion audit record
           (your user id and the deletion date, with no content) may persist for a short period
-          before they expire. Rate-limit counters are short-lived.
+          before they expire. If the sign-in identity cannot be removed immediately, the app
+          retains the deletion record to block access until removal is completed. Rate-limit
+          counters are short-lived.
         </LegalText>
       </LegalSection>
 

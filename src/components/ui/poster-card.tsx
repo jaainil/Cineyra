@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
+import { colors, fonts, backdropUrl, posterUrl, radius, spacing, typeSize } from '@/constants/tokens';
 import { compactNumber, releaseYear } from '@/lib/format';
 import { COUNTDOWN_GRADIENTS, countdownTone, getReleaseStatus } from '@/lib/release';
 import type { LibraryEntry, MediaKind, MovieSummary } from '@/types/movie';
@@ -65,7 +65,7 @@ function PosterCardComponent({
     // Warm the detail screen's artwork while the route pushes, so the cover is
     // already in the cache instead of reloading on the next screen.
     const urls = [uri, backdrop].filter((url): url is string => !!url);
-    if (urls.length) void Image.prefetch(urls, 'memory-disk');
+    if (urls.length) void Image.prefetch(urls, 'memory-disk').catch(() => {});
     onPress?.();
   }
 
@@ -290,26 +290,25 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   meta: {
-    marginTop: 8,
-    gap: 2,
+    marginTop: spacing.sm,
+    gap: spacing.xs,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
-    lineHeight: 16,
+    fontSize: typeSize.secondary,
+    lineHeight: 19,
   },
   sub: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: typeSize.caption,
   },
   reason: {
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
-    lineHeight: 13,
-    opacity: 0.9,
+    fontSize: typeSize.caption,
+    lineHeight: 16,
   },
   feedbackButton: {
     position: 'absolute',

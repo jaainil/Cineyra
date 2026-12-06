@@ -24,6 +24,7 @@ type SignInPayload = {
 };
 
 const GENERIC_ERROR = 'That email or username and password don’t match.';
+const UPSTREAM_TIMEOUT_MS = 8_000;
 
 function authOrigin(request: Request) {
   const configured = process.env.EXPO_PUBLIC_APP_ORIGIN;
@@ -55,6 +56,7 @@ async function burnDummySignIn(request: Request) {
         email: `nonexistent-${crypto.randomUUID()}@example.invalid`,
         password: `Dummy-${crypto.randomUUID()}-Aa1!`,
       }),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
   } catch {
     // Timing equalization is best-effort.
@@ -124,6 +126,7 @@ export async function POST(request: Request) {
   }
 
   let response: Response;
+  let data: SignInPayload | null;
   try {
     response = await fetch(`${baseUrl}/sign-in/email`, {
       method: 'POST',
@@ -132,13 +135,13 @@ export async function POST(request: Request) {
         origin: authOrigin(request),
       },
       body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
+    data = await response.json() as SignInPayload | null;
   } catch (error) {
     console.error('[auth-signin] upstream request', error);
     return Response.json({ error: 'Could not reach the sign-in service.' }, { status: 503 });
   }
-
-  const data = (await response.json().catch(() => null)) as SignInPayload | null;
 
   if (!response.ok) {
     const code = (data?.code ?? '').toUpperCase();
@@ -149,7 +152,7 @@ export async function POST(request: Request) {
           needsVerification: true,
           email,
         },
-        { status: 403 }
+        { status: 403, headers: { 'Cache-Control': 'no-store' } }
       );
     }
     if (response.status === 429) {
@@ -163,9 +166,9 @@ export async function POST(request: Request) {
 
   // Better Auth signs the session cookie; the raw `data.token` is not accepted
   // as a cookie on later requests. Keep the signed Set-Cookie value.
-  const setCookies = response.headers.getSetCookie?.() ?? [];
-  const rawCookie = setCookies[0] ?? response.headers.get('set-cookie') ?? '';
-  const signedToken = rawCookie.match(/session_token=([^;]+)/)?.[1] ?? '';
+  const setCookies = response.headers.getSetCookie?.();
+  const rawCookie = setCookies?.length ? setCookies.join(', ') : response.headers.get('set-cookie') ?? '';
+  const signedToken = rawCookie.match(/session_token=([^;,\s]+)/)?.[1] ?? '';
   const token = signedToken || data?.token || '';
 
   if (!token) {

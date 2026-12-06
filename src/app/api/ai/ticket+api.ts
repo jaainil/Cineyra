@@ -1,10 +1,11 @@
+import { AI_MEDIA_LIMIT_LABEL } from '@/constants/uploads';
 import { aiError, aiRoute, readAiMedia } from '@/server/ai-request';
 import { openRouterConfigured, openRouterJson } from '@/server/openrouter';
 import { parseTicket, ticketFields } from '@/lib/ticket';
 
 export const POST = aiRoute('ticket', { hourly: 20, daily: 10, media: true }, async ({ body, signal, deadlineAt, charge }) => {
   const image = readAiMedia(body.image, 'image');
-  if (!image) return aiError(400, 'invalid_input', 'Choose a supported ticket image under 8 MB.');
+  if (!image) return aiError(400, 'invalid_input', `Choose a supported ticket image no larger than ${AI_MEDIA_LIMIT_LABEL}.`);
   if (!openRouterConfigured()) return aiError(503, 'ai_unavailable', 'Ticket scanning is temporarily unavailable.');
   const quota = await charge();
   if (quota) return quota;

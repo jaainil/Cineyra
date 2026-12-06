@@ -103,6 +103,12 @@ try {
       reports++;
       return route.fulfill({ status: 201, json: { ok: true } });
     }
+    if (path === '/api/ai/reel') {
+      assert.match(route.request().postDataJSON().image, /^data:image\/jpeg;base64,\/9j\//);
+      return route.fulfill({
+        json: { movies: [{ id: 33, title: 'Imported fixture', releaseDate: '2025-06-01' }] },
+      });
+    }
     const fixtures = {
       '/api/account/backfill': { filled: 0 },
       '/api/account/export': { schemaVersion: 1, account: { email: user.email }, entries: accepted ? [entry] : [] },
@@ -121,11 +127,19 @@ try {
   await page.goto(`${origin}/`);
   await page.getByText('Release information is temporarily unavailable.').first().waitFor();
   await page.goto(`${origin}/sign-in?mode=signin`);
-  await page.getByPlaceholder('you@example.com or @username').fill(user.email);
-  await page.getByPlaceholder('Your password').fill('FixturePassword123!');
-  await page.getByText('Welcome back', { exact: true }).click();
+  await page.getByRole('textbox', { name: 'Email or username' }).fill(user.email);
+  await page.getByLabel('Password', { exact: true }).fill('FixturePassword123!');
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await page.getByRole('button', { name: 'Hide password' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL((url) => url.pathname !== '/sign-in');
   assert.equal(signedIn, true);
+
+  await page.goto(`${origin}/import-reel`);
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Upload screenshot' }).click();
+  await (await picker).setFiles('assets/images/splash-icon.png');
+  await page.getByText('Imported fixture', { exact: true }).waitFor();
 
   await page.goto(`${origin}/notifications`);
   await page.getByText('Fixture release', { exact: true }).waitFor();
@@ -149,11 +163,33 @@ try {
   assert.equal(file.suggestedFilename(), 'cineyra-export.json');
   const exported = JSON.parse(await readFile(await file.path(), 'utf8'));
   assert.equal(exported.entries[0].title, entry.title);
-  assert.equal(exported.schemaVersion, 1);  await page.goto(`${origin}/profile`);
-  await page.getByText('Sign out', { exact: true }).click();
+  assert.equal(exported.schemaVersion, 1);
   await page.goto(`${origin}/library`);
+  await page.getByText('Fixture film', { exact: true }).waitFor();
+  await page.getByRole('tab', { name: 'Profile' }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByText('Sign out', { exact: true }).click();
+  await page.getByRole('tab', { name: 'Library' }).click();
   await page.getByText('A home for every film you keep.', { exact: true }).waitFor();
-  console.log('Production web smoke passed: catalog, sign-in, tags, reminders, library, reports, export, sign-out.');
+  assert.equal(await page.getByText('Fixture film', { exact: true }).count(), 0);
+
+  for (const width of [320, 390, 840, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ['/', '/discover', '/sign-in']) {
+      await page.goto(`${origin}${path}`);
+      const target = path === '/sign-in'
+        ? page.getByRole('button', { name: 'Show password' })
+        : page.getByRole('tab', { name: 'Home', exact: true });
+      await target.waitFor();
+      await page.getByRole('heading').first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const box = await target.boundingBox();
+      assert.ok(box?.height >= 48, `${path} touch target at ${width}px`);
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.equal(scrollWidth, width, `${path} page width at ${width}px`);
+    }
+  }
+  console.log('Production web smoke passed: catalog, sign-in, image import, tags, reminders, library, reports, export, sign-out, and responsive layouts.');
 } finally {
   if (browser) await browser.close();
   if (server && server.exitCode === null) {

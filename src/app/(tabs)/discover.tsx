@@ -20,7 +20,7 @@ import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PosterCard } from '@/components/ui/poster-card';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
-import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
+import { colors, fonts, posterUrl, radius, spacing, touchTarget, typeSize } from '@/constants/tokens';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAccountData } from '@/lib/account-data';
@@ -293,19 +293,19 @@ export default function DiscoverScreen() {
         ListHeaderComponent={
           <View style={styles.headerWrap}>
             <View style={styles.titleRow}>
-              <View>
-                <Text style={styles.eyebrow}>FIND YOUR NEXT OBSESSION</Text>
-                <Text style={styles.title}>Discover</Text>
-              </View>
+              <Text accessibilityRole="header" style={styles.title}>Discover</Text>
               <View style={styles.headerActions}>
                 <Pressable
+                  accessibilityRole="button"
                   accessibilityLabel="Release calendar"
                   onPress={() => router.push('/calendar')}
                   style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
                   <Ionicons name="calendar-outline" size={18} color={colors.text} />
                 </Pressable>
                 <Pressable
+                  accessibilityRole="button"
                   accessibilityLabel="Shuffle a title"
+                  disabled={!results.length}
                   onPress={() => {
                     if (!results.length) return;
                     const pick = results[Math.floor(Math.random() * results.length)];
@@ -324,6 +324,7 @@ export default function DiscoverScreen() {
                 color={focused ? colors.gold : colors.textFaint}
               />
               <TextInput
+                accessibilityLabel="Search films and series"
                 value={query}
                 onChangeText={setQuery}
                 onFocus={() => setFocused(true)}
@@ -341,14 +342,10 @@ export default function DiscoverScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Clear search"
                   onPress={() => setQuery('')}
-                  hitSlop={12}>
+                  style={styles.clearSearch}>
                   <Ionicons name="close-circle" size={17} color={colors.textFaint} />
                 </Pressable>
-              ) : (
-                <View style={styles.searchHint}>
-                  <Text style={styles.searchHintText}>TMDB</Text>
-                </View>
-              )}
+              ) : null}
             </View>
 
             {!isSearching ? (
@@ -615,16 +612,12 @@ const styles = StyleSheet.create({
   },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 2,
+    gap: spacing.md,
   },
   title: {
+    flex: 1,
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 42,
@@ -635,9 +628,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: touchTarget,
+    height: touchTarget,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -648,7 +641,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    height: 52,
+    minHeight: 52,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: 1,
@@ -661,23 +654,18 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 14,
-    height: '100%',
-    paddingVertical: 0,
+    fontSize: typeSize.body,
+    paddingVertical: spacing.md,
   },
-  searchHint: {
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 5,
-    backgroundColor: colors.panelRaised,
-  },
-  searchHintText: {
-    color: colors.textFaint,
-    fontFamily: fonts.bold,
-    fontSize: 8,
-    letterSpacing: 0.5,
+  clearSearch: {
+    width: touchTarget,
+    minHeight: touchTarget,
+    marginRight: -spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   discoveryActions: {
     flexDirection: 'row',

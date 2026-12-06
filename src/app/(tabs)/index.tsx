@@ -24,7 +24,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { Chip } from '@/components/ui/chip';
 import { DEFAULT_COUNTRY_CODE, countryLabel } from '@/constants/countries';
 import { OTT_PROVIDERS, type OttProvider } from '@/constants/providers';
-import { colors, fonts, backdropUrl, posterUrl, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, backdropUrl, posterUrl, radius, spacing, typeSize } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { useAccountData } from '@/lib/account-data';
 import { useAuth } from '@/lib/auth-context';
@@ -874,13 +874,13 @@ const styles = StyleSheet.create({
   heroLabel: {
     color: colors.gold,
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: typeSize.caption,
   },
   heroTitle: {
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 44,
-    lineHeight: 44,
+    lineHeight: 47,
     letterSpacing: -0.6,
   },
   metaRow: {
@@ -892,7 +892,8 @@ const styles = StyleSheet.create({
   metaText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: typeSize.secondary,
+    flexShrink: 1,
   },
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   dotSeparator: {
@@ -904,9 +905,9 @@ const styles = StyleSheet.create({
   overview: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 19.5,
-    maxWidth: 360,
+    fontSize: typeSize.body,
+    lineHeight: 24,
+    maxWidth: 420,
   },
   actionErrorText: {
     color: colors.danger,
@@ -932,7 +933,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: typeSize.caption,
   },
   actions: {
     flexDirection: 'row',
@@ -956,7 +957,7 @@ const styles = StyleSheet.create({
   heroButtonTextOnGold: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: typeSize.secondary,
   },
   heroButtonSecondary: {
     backgroundColor: 'rgba(255,255,255,0.08)',
@@ -966,7 +967,7 @@ const styles = StyleSheet.create({
   heroButtonText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: typeSize.secondary,
   },
   pressed: { opacity: 0.7 },
   sectionGap: {
@@ -1010,12 +1011,13 @@ const styles = StyleSheet.create({
   shortcutTitle: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 14,
+    fontSize: typeSize.body,
   },
   shortcutDetail: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12,
+    fontSize: typeSize.secondary,
+    lineHeight: 20,
   },
   guestInvite: {
     marginHorizontal: 20,

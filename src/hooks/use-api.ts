@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 
 type State<T> = {
   key: string;
-  path: string;
+  resource: string;
   data: T | null;
   error: string | null;
 };
@@ -13,19 +14,19 @@ export function useApi<T>(
   path: string | null,
   options: { enabled?: boolean; scope?: string } = {}
 ) {
-  const enabled = options.enabled ?? true;
+  const { user, isLoading: authLoading } = useAuth();
+  const enabled = (options.enabled ?? true) && !authLoading;
+  const resource = path && enabled ? JSON.stringify([path, user?.id, options.scope]) : '';
   const [version, setVersion] = useState(0);
-  const [state, setState] = useState<State<T>>({ key: '', path: '', data: null, error: null });
+  const [state, setState] = useState<State<T>>({ key: '', resource: '', data: null, error: null });
 
-  const key = path && enabled ? JSON.stringify([path, options.scope, version]) : '';
-  // Keep showing the previous payload while the same path revalidates (tab
-  // focus, pull-to-refresh). Without this, every refresh nulled `data` and
-  // screens replaced their whole list with a spinner, losing scroll place.
-  const keepPrevious = !!path && state.path === path;
-  const data = key && state.key === key ? state.data : keepPrevious ? state.data : null;
-  const isLoading = !!path && enabled && state.key !== key && data === null;
+  const key = resource ? JSON.stringify([resource, version]) : '';
+  // Retain data during refresh only for the same resource and viewer.
+  const data = resource && state.resource === resource ? state.data : null;
+  const isLoading = !!path && (options.enabled ?? true)
+    && (authLoading || (state.key !== key && data === null));
 
-  const refresh = useCallback(() => setVersion((value) => value + 1), []);
+  const refresh = useCallback(() => setVersion((value) => value + 1), [setVersion]);
 
   // Pull-to-refresh helper: resolves when the refetch triggered by this call
   // settles (success or failure), so refresh spinners track real completion
@@ -37,42 +38,42 @@ export function useApi<T>(
     waiters.forEach((resolve) => resolve());
   }, []);
   const refreshAndWait = useCallback((): Promise<void> => {
-    setVersion((value) => value + 1);
+    refresh();
     if (!path || !enabled) return Promise.resolve();
     return new Promise<void>((resolve) => {
       waitersRef.current.push(resolve);
     });
-  }, [path, enabled]);
+  }, [path, enabled, refresh]);
+
+  useEffect(() => flushWaiters, [resource, flushWaiters]);
 
   useEffect(() => {
-    if (!path || !enabled) return;
-    let alive = true;
+    if (!path || !resource) return;
+    const controller = new AbortController();
 
-    api<T>(path)
+    api<T>(path, { signal: controller.signal })
       .then((nextData) => {
-        if (!alive) return;
-        setState({ key, path, data: nextData, error: null });
+        if (controller.signal.aborted) return;
+        setState({ key, resource, data: nextData, error: null });
         flushWaiters();
       })
       .catch((error: unknown) => {
-        if (!alive) return;
+        if (controller.signal.aborted) return;
         const message =
           error instanceof ApiError ? error.message : 'Could not load this right now.';
         // Preserve previously loaded data on a failed refresh so the screen
         // doesn't go blank; `error` still surfaces for no-data states.
         setState((previous) => ({
           key,
-          path,
-          data: previous.path === path ? previous.data : null,
+          resource,
+          data: previous.resource === resource ? previous.data : null,
           error: message,
         }));
         flushWaiters();
       });
 
-    return () => {
-      alive = false;
-    };
-  }, [path, key, enabled, flushWaiters]);
+    return () => controller.abort();
+  }, [path, key, resource, flushWaiters]);
 
   return {
     data,
@@ -80,7 +81,7 @@ export function useApi<T>(
     isLoading,
     refresh,
     refreshAndWait,
-    setData: (nextData: T | null) => setState({ key, path: path ?? '', data: nextData, error: null }),
+    setData: (nextData: T | null) => setState({ key, resource, data: nextData, error: null }),
   };
 }
 

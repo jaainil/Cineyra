@@ -33,6 +33,7 @@ const SESSION_KEY = 'neon.session.token';
 const JWT_KEY = 'neon.session.jwt';
 const JWT_AT_KEY = 'neon.session.jwt.at';
 const JWT_TTL = 14 * 60 * 1000;
+const AUTH_TIMEOUT_MS = 12_000;
 
 let sessionToken: string | null = null;
 let authJwt: string | null = null;
@@ -41,15 +42,11 @@ let hydrated: Promise<void> | null = null;
 let sessionLookup: Promise<string | null> | null = null;
 /** Bumped on sign-out so late-resolving hydration can't resurrect tokens. */
 let storageGeneration = 0;
-
-// Web tokens live in memory only: the browser owns the httpOnly session
-// cookie (credentials:'include'), and getSession() re-mints the JWT after a
-// reload. Persisting them in localStorage would turn any XSS into full
-// session theft (readable token + refreshable JWT).
-const webTokenMemory = new Map<string, string>();
+let storageWrite = Promise.resolve();
+const requestGenerations = new WeakMap<Headers, number>();
 
 function readValue(key: string) {
-  if (isWeb) return webTokenMemory.get(key) ?? null;
+  if (isWeb) return null;
   return SecureStore.getItemAsync(key);
 }
 
@@ -65,13 +62,14 @@ const SECURE_STORE_OPTIONS = {
 };
 
 function writeValue(key: string, value: string | null) {
-  if (isWeb) {
-    if (value === null) webTokenMemory.delete(key);
-    else webTokenMemory.set(key, value);
-    return;
-  }
-  if (value === null) return SecureStore.deleteItemAsync(key, SECURE_STORE_OPTIONS);
-  return SecureStore.setItemAsync(key, value, SECURE_STORE_OPTIONS);
+  // Web uses the browser's HTTP-only cookie and in-memory JWT.
+  if (isWeb) return Promise.resolve();
+  const write = storageWrite.then(() => value === null
+    ? SecureStore.deleteItemAsync(key, SECURE_STORE_OPTIONS)
+    : SecureStore.setItemAsync(key, value, SECURE_STORE_OPTIONS));
+  // Keep storage operations ordered even if one native write fails.
+  storageWrite = write.catch(() => {});
+  return write;
 }
 
 export function hydrateAuthStorage() {
@@ -86,42 +84,44 @@ export function hydrateAuthStorage() {
       sessionToken = token;
       authJwt = jwt;
       authJwtAt = Number(at ?? 0) || 0;
+    }).catch(() => {
+      if (generation === storageGeneration) hydrated = null;
     });
   }
   return hydrated;
 }
 
 async function setSessionToken(token: string | null) {
-  if (token !== sessionToken) sessionLookup = null;
   sessionToken = token;
-  await writeValue(SESSION_KEY, token);
+  await writeValue(SESSION_KEY, token).catch(() => {});
 }
 
 async function setAuthJwt(token: string | null) {
+  if (token && token === authJwt) return;
   authJwt = token;
   authJwtAt = token ? Date.now() : 0;
-  sessionLookup = null;
-  await Promise.all([
+  await Promise.allSettled([
     writeValue(JWT_KEY, token),
     writeValue(JWT_AT_KEY, token ? String(authJwtAt) : null),
   ]);
 }
 
-function lookupSessionToken() {
+function lookupSessionToken(force = false) {
   if (!sessionLookup) {
-    sessionLookup = authClient
-      .getSession()
-      .then(async ({ data }) => {
-        const token = (data?.session as { token?: string } | undefined)?.token ?? null;
-        if (token) await setAuthJwt(token);
-        return token;
+    const generation = storageGeneration;
+    const lookup = authClient
+      .getSession(force ? {
+        fetchOptions: { headers: { ...requestHeaders, 'X-Force-Fetch': 'true' } },
+      } : undefined)
+      .then(({ data }) => {
+        if (generation !== storageGeneration) return null;
+        return data?.session?.token ?? null;
       })
       .catch(() => null)
-      .then((token) => {
-        // A transient failure must not poison every later token request.
-        if (!token) sessionLookup = null;
-        return token;
+      .finally(() => {
+        if (sessionLookup === lookup) sessionLookup = null;
       });
+    sessionLookup = lookup;
   }
   return sessionLookup;
 }
@@ -143,11 +143,13 @@ export const authClient = createAuthClient(AUTH_URL ?? 'http://localhost:8081', 
   adapter: BetterAuthReactAdapter({
     fetchOptions: {
       headers: requestHeaders,
+      timeout: AUTH_TIMEOUT_MS,
       // On web the browser owns the session cookie. On native we persist the
       // token ourselves and attach it in `onRequest`; disabling the native
       // cookie jar prevents iOS/Android from also replaying a stale cookie.
       credentials: isWeb ? 'include' : 'omit',
       onRequest: (context) => {
+        requestGenerations.set(context.headers, storageGeneration);
         // Headers are normalised once when the client is created, so a getter
         // on `requestHeaders` would capture the empty token forever. Set the
         // session cookie per request instead.
@@ -156,32 +158,20 @@ export const authClient = createAuthClient(AUTH_URL ?? 'http://localhost:8081', 
         }
       },
       onSuccess: async (ctx) => {
+        if (requestGenerations.get(ctx.request.headers) !== storageGeneration) return;
         const response = ctx.response;
-        const setCookies = response.headers.getSetCookie?.() ?? [];
-        const rawCookie = setCookies[0] ?? response.headers.get('set-cookie') ?? '';
-        const match = rawCookie.match(/session_token=([^;]+)/);
-        if (match?.[1]) {
-          await setSessionToken(match[1]);
-        }
-
-        const jwt = response.headers.get('set-auth-jwt');
-        if (jwt) {
-          await setAuthJwt(jwt);
-        }
-
-        // Better Auth also returns a raw token in the payload. The Set-Cookie
-        // value is the signed session token, so only use the payload as a
-        // fallback when the header is unavailable (some native runtimes).
         const data = ctx.data as
           | { token?: string; session?: { token?: string | null } }
           | null
           | undefined;
-        if (!match?.[1] && typeof data?.token === 'string' && data.token.length > 0) {
-          await setSessionToken(data.token);
-        }
-        if (typeof data?.session?.token === 'string' && data.session.token.length > 0) {
-          await setAuthJwt(data.session.token);
-        }
+        const jwt = response.headers.get('set-auth-jwt') || data?.session?.token;
+        const nativeToken = !isWeb && (sessionCookieValue(response.headers)
+          || (/\/(?:sign-in|sign-up)\/email$/.test(ctx.request.url.toString()) ? data?.token : null));
+        // Set memory synchronously before awaiting either disk write.
+        await Promise.all([
+          nativeToken ? setSessionToken(nativeToken) : undefined,
+          jwt ? setAuthJwt(jwt) : undefined,
+        ]);
       },
     },
   }),
@@ -206,16 +196,18 @@ export async function refreshAuthToken() {
   // Swap JWTs atomically: only a successful lookup replaces the stored JWT.
   // Clearing first left the client tokenless for the whole session when the
   // lookup failed, despite a still-valid server session.
-  sessionLookup = null;
-  return lookupSessionToken();
+  return lookupSessionToken(true);
+}
+
+export function authSessionVersion() {
+  return storageGeneration;
 }
 
 export async function clearAuthSession() {
   storageGeneration += 1;
-  hydrated = null;
+  hydrated = Promise.resolve();
   sessionLookup = null;
-  await setSessionToken(null);
-  await setAuthJwt(null);
+  await Promise.all([setSessionToken(null), setAuthJwt(null)]);
 }
 
 /**
@@ -224,12 +216,12 @@ export async function clearAuthSession() {
  */
 export async function adoptAuthSession(token: string, jwt?: string | null) {
   await hydrateAuthStorage();
-  await setSessionToken(token);
-  if (jwt) await setAuthJwt(jwt);
+  await Promise.all([setSessionToken(token), setAuthJwt(jwt ?? null)]);
 }
 
 function sessionCookieValue(headers: Headers) {
-  const entries = headers.getSetCookie?.() ?? [headers.get('set-cookie') ?? ''];
+  const cookies = headers.getSetCookie?.();
+  const entries = cookies?.length ? cookies : [headers.get('set-cookie') ?? ''];
   return entries.join(', ').match(/session_token=([^;,\s]+)/)?.[1] ?? '';
 }
 
@@ -250,6 +242,7 @@ async function postAuth(path: string, body: unknown) {
     // itself, so a cookie jar must not replay a stale one.
     credentials: isWeb ? 'include' : 'omit',
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
   });
 }
 

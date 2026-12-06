@@ -182,10 +182,10 @@ try {
   await wire(page);
 
   // sign-in screen first (signed out), then sign in with the fixture user
-  await shot(page, '/sign-in?mode=signin', join(phoneDir, '08-sign-in.png'), 'Welcome back');
-  await page.getByPlaceholder('you@example.com or @username').fill(user.email);
+  await shot(page, '/sign-in?mode=signin', join(phoneDir, '08-sign-in.png'), 'Continue as guest');
+  await page.getByLabel('Email or username', { exact: true }).fill(user.email);
   await page.getByPlaceholder('Your password').fill('FixturePassword123!');
-  await page.getByText('Welcome back', { exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL((u) => u.pathname !== '/sign-in', { timeout: 20000 }).catch(() => {});
   await delay(1500);
 
@@ -206,10 +206,9 @@ try {
   await wire(tpage);
   signedIn = false;
   await tpage.goto(`${origin}/sign-in?mode=signin`, { waitUntil: 'domcontentloaded' });
-  await tpage.getByPlaceholder('you@example.com or @username').waitFor({ timeout: 20000 });
-  await tpage.getByPlaceholder('you@example.com or @username').fill(user.email);
+  await tpage.getByLabel('Email or username', { exact: true }).fill(user.email, { timeout: 20000 });
   await tpage.getByPlaceholder('Your password').fill('FixturePassword123!');
-  await tpage.getByText('Welcome back', { exact: true }).click();
+  await tpage.getByRole('button', { name: 'Sign in', exact: true }).click();
   await tpage.waitForURL((u) => u.pathname !== '/sign-in', { timeout: 20000 }).catch(() => {});
   await delay(1500);
   await shot(tpage, '/', join(tabletDir, '01-home.png'));

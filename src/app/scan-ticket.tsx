@@ -128,10 +128,13 @@ export default function ScanTicketScreen() {
 
   return (
     <DiscoveryScreen title="Scan a movie ticket">
-      <Text style={s.body}>Add a ticket photo or screenshot, then check the details before saving.</Text>
+      <Text style={s.body}>
+        Add a ticket photo or screenshot, then check the details before saving. Ticket images may
+        be sent to our AI provider to read the text.
+      </Text>
       <View style={s.row}>
-        <Chip label="Choose screenshot" onPress={() => { if (!busy) void scan(false); }} />
-        <Chip label="Take photo" onPress={() => { if (!busy) void scan(true); }} />
+        <Chip label="Choose screenshot" disabled={busy} onPress={() => void scan(false)} />
+        <Chip label="Take photo" disabled={busy} onPress={() => void scan(true)} />
       </View>
       {!!image && <Image source={image} style={{ height: 140 }} contentFit="contain" />}
       {operation === 'scan' && (

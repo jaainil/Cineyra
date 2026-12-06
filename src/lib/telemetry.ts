@@ -4,9 +4,11 @@ import { ERROR_DSN } from '@/constants/monitoring';
 
 let started = false;
 
-const SENSITIVE_KEY = /authorization|cookie|token|password|secret|otp|email/i;
+const SENSITIVE_KEY = /authorization|cookie|token|password|secret|otp|email|verifier/i;
 const EMAIL_PATTERN = /[\w.+-]+@[\w-]+\.[\w.]+/g;
-const BEARER_PATTERN = /Bearer\s+[\w._~-]+/g;
+const BEARER_PATTERN = /Bearer\s+[\w._~-]+/gi;
+const URL_PARAMS = /\b(https?:\/\/[^\s"'<>?#]+)[?#][^\s"'<>]*/gi;
+const SENSITIVE_PARAM = /([?&#](?:[\w.-]*(?:token|password|secret|otp|email|verifier)|code)=)[^&#\s"']*/gi;
 
 /**
  * Scrub credentials and addresses out of free-form event data (breadcrumbs,
@@ -14,9 +16,12 @@ const BEARER_PATTERN = /Bearer\s+[\w._~-]+/g;
  * URLs or header values; Bugsink only needs enough to debug the crash.
  */
 function scrubValue(value: unknown, depth = 0): unknown {
-  if (depth > 4) return value;
+  if (depth > 4) return '[redacted]';
   if (typeof value === 'string') {
-    return value.replace(EMAIL_PATTERN, '[redacted-email]').replace(BEARER_PATTERN, 'Bearer [redacted]');
+    return value.replace(URL_PARAMS, '$1')
+      .replace(SENSITIVE_PARAM, '$1[redacted]')
+      .replace(EMAIL_PATTERN, '[redacted-email]')
+      .replace(BEARER_PATTERN, 'Bearer [redacted]');
   }
   if (Array.isArray(value)) return value.map((item) => scrubValue(item, depth + 1));
   if (value && typeof value === 'object') {
@@ -56,9 +61,13 @@ export async function startErrorTracking() {
         if (event.request) {
           delete event.request.headers;
           delete event.request.data;
-          if (event.request.query_string) {
-            event.request.query_string = scrubValue(event.request.query_string) as string;
-          }
+          delete event.request.query_string;
+          delete event.request.cookies;
+          if (event.request.url) event.request.url = event.request.url.split(/[?#]/, 1)[0];
+        }
+        if (event.message) event.message = scrubValue(event.message) as string;
+        for (const exception of event.exception?.values ?? []) {
+          if (exception.value) exception.value = scrubValue(exception.value) as string;
         }
         if (event.extra) event.extra = scrubValue(event.extra) as typeof event.extra;
         if (event.contexts) event.contexts = scrubValue(event.contexts) as typeof event.contexts;
