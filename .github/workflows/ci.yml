@@ -20,6 +20,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Generate Expo types
+        run: npx expo customize tsconfig.json
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm test
