@@ -104,6 +104,7 @@ function normalizeSummary(raw: RawRecord): MovieSummary {
     id: Number(raw.id),
     mediaType: 'movie',
     title: raw.title ?? raw.name ?? 'Untitled',
+    ...(typeof raw.original_title === 'string' ? { originalTitle: raw.original_title } : {}),
     overview: raw.overview ?? '',
     posterPath: raw.poster_path ?? null,
     backdropPath: raw.backdrop_path ?? null,

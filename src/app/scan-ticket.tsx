@@ -3,11 +3,12 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryInput, DiscoveryScreen, discoveryStyles as s } from '@/components/ui/discovery-screen';
 import { colors, posterUrl } from '@/constants/tokens';
+import { AI_MEDIA_REQUEST_TIMEOUT_MS } from '@/constants/uploads';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -15,7 +16,7 @@ import { releaseYear } from '@/lib/format';
 import { imageToDataUrl } from '@/lib/image-data';
 import { useLibrary } from '@/lib/library-context';
 import { readTicketImage, ticketOcrAvailable } from '@/lib/ticket-ocr';
-import { parseTicket, ticketFields, ticketSearchTitle, type Ticket } from '@/lib/ticket';
+import { parseTicket, ticketFields, ticketSearchTitle, type ScannedTicket } from '@/lib/ticket';
 import type { MovieSummary, SearchResults } from '@/types/movie';
 
 export default function ScanTicketScreen() {
@@ -28,21 +29,23 @@ export default function ScanTicketScreen() {
   const [operation, setOperation] = useState<'scan' | 'save' | null>(null);
   const busy = operation !== null;
   const [error, setError] = useState('');
-  const term = useDebouncedValue(ticketSearchTitle(title));
-  const matches = useApi<SearchResults>(!movie && term.length > 1 ?
+  const searchTitle = ticketSearchTitle(title);
+  const term = useDebouncedValue(searchTitle);
+  const matches = useApi<SearchResults>(!busy && !movie && term && term === searchTitle ?
     `/api/movies/search?query=${encodeURIComponent(term)}` : null);
   const fuzzy = matches.data?.fuzzy === true;
 
   async function scan(camera: boolean) {
+    if (busy) return;
     setOperation('scan');
     setError('');
     try {
-      if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+      if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
         throw new Error('Allow camera access or choose a saved photo.');
       }
       const result = await (camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync)({
         mediaTypes: ['images'],
-        quality: 0.7,
+        quality: 1,
       });
       if (result.canceled) return;
       const uri = result.assets[0].uri;
@@ -51,34 +54,42 @@ export default function ScanTicketScreen() {
       setTitle('');
       setTicket(parseTicket(''));
 
-      // JPEG is the most reliable upload format for AI reading.
+      const local = ticketOcrAvailable
+        ? parseTicket(await readTicketImage(uri).catch(() => ''))
+        : parseTicket('');
+      const applyTicket = (result: ScannedTicket) => {
+        setTicket(result);
+        setTitle(result.title);
+      };
+      if (local.title && ticketFields.every(([key]) => local[key])) {
+        applyTicket(local);
+        return;
+      }
       let cloudError = '';
-      if (user) {
-        const imageData = await imageToDataUrl(uri, 'jpeg');
-        if (imageData) {
-          try {
-            const result = await api<{ ticket: Ticket & { title: string } }>('/api/ai/ticket', {
-              method: 'POST',
-              body: { image: imageData },
-            });
-            setTicket(result.ticket);
-            setTitle(result.ticket.title);
-            return;
-          } catch (cause) {
-            if (cause instanceof Error) cloudError = cause.message;
-          }
+      const imageData = await imageToDataUrl(uri);
+      if (imageData) {
+        try {
+          const { ticket: cloud } = await api<{ ticket: ScannedTicket }>('/api/ai/ticket', {
+            method: 'POST',
+            body: { image: imageData },
+            timeoutMs: AI_MEDIA_REQUEST_TIMEOUT_MS,
+          });
+          const merged = { ...local, title: cloud.title || local.title };
+          for (const [key] of ticketFields) merged[key] = cloud[key] || local[key];
+          applyTicket(merged);
+          if (!merged.title) setError('Check the details we read and enter the film title below.');
+          return;
+        } catch (cause) {
+          if (cause instanceof Error) cloudError = cause.message;
         }
       }
 
-      if (!ticketOcrAvailable) {
+      applyTicket(local);
+      if (!Object.values(local).some(Boolean)) {
         setError(cloudError || 'Could not read this ticket. Fill in the details manually below.');
-        return;
+      } else if (!local.title) {
+        setError('We read part of the ticket. Enter the film title and fill in any missing details.');
       }
-      const text = await readTicketImage(uri);
-      const parsed = parseTicket(text);
-      setTicket(parsed);
-      setTitle(parsed.title);
-      if (!text.trim()) setError('No text found. Retake the photo or fill in the details below.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read this image.');
     } finally {
@@ -99,7 +110,7 @@ export default function ScanTicketScreen() {
           accessibilityRole="button"
           accessibilityLabel="Sign in to scan a ticket"
           style={s.action}
-          onPress={() => router.push('/sign-in?mode=signin')}>
+          onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'signin', returnTo: '/scan-ticket' } })}>
           <Text style={s.actionText}>Sign in to continue</Text>
         </Pressable>
       </DiscoveryScreen>
@@ -145,7 +156,8 @@ export default function ScanTicketScreen() {
       )}
       {!!error && <Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text>}
       <Text style={s.heading}>Match the film</Text>
-      <DiscoveryInput label="Movie title" value={title} onChangeText={(value) => { setTitle(value); setMovie(undefined); }} />
+      <DiscoveryInput label="Movie title" value={title} editable={!busy}
+        onChangeText={(value) => { setTitle(value); setMovie(undefined); }} />
       {movie ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Text style={[s.body, { flex: 1 }]}>
@@ -155,6 +167,7 @@ export default function ScanTicketScreen() {
             accessibilityRole="button"
             accessibilityLabel="Change matched film"
             hitSlop={8}
+            disabled={busy}
             onPress={() => setMovie(undefined)}>
             <Text style={{ color: colors.gold, fontSize: 13 }}>Change</Text>
           </Pressable>
@@ -193,7 +206,7 @@ export default function ScanTicketScreen() {
       {ticketFields.map(([key, label]) => (
         <View key={key} style={{ gap: 5 }}>
           <Text style={s.body}>{label}</Text>
-          <DiscoveryInput label={label} value={ticket[key]}
+          <DiscoveryInput label={label} value={ticket[key]} editable={!busy}
             onChangeText={(value) => setTicket((previous) => ({ ...previous, [key]: value }))} />
         </View>
       ))}

@@ -1,47 +1,59 @@
 import { Image } from 'expo-image';
-import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryScreen, discoveryStyles as s } from '@/components/ui/discovery-screen';
 import { colors, posterUrl } from '@/constants/tokens';
-import { AI_MEDIA_LIMIT_LABEL, MAX_AI_MEDIA_BYTES } from '@/constants/uploads';
+import { AI_MEDIA_LIMIT_LABEL, AI_MEDIA_REQUEST_TIMEOUT_MS } from '@/constants/uploads';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { releaseYear } from '@/lib/format';
 import { imageToDataUrl } from '@/lib/image-data';
 import { useLibrary } from '@/lib/library-context';
-import type { MovieSummary } from '@/types/movie';
+import { readReelVideo } from '@/lib/reel-video';
+import type { MovieSummary, ReelImportResult } from '@/types/movie';
 
 type Added = 'watchlist' | 'watched';
+
+function signInToImport() {
+  router.push({ pathname: '/sign-in', params: { mode: 'signin', returnTo: '/import-reel' } });
+}
 
 export default function ImportReelScreen() {
   const { user } = useAuth();
   const { getEntry, addToLibrary } = useLibrary();
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<'pick' | 'prepare' | 'analyze' | 'save' | null>(null);
+  const busy = operation !== null;
   const [error, setError] = useState('');
   const [movies, setMovies] = useState<MovieSummary[]>([]);
+  const [unresolved, setUnresolved] = useState<NonNullable<ReelImportResult['unresolved']>>([]);
+  const [summary, setSummary] = useState('');
   const [preview, setPreview] = useState('');
 
-  async function analyze(payload: { image?: string; video?: string }) {
-    if (!user) {
-      router.push('/sign-in');
-      return;
-    }
-    setError('');
+  function startUpload(imagePreview: string) {
+    setPreview(imagePreview);
     setMovies([]);
+    setUnresolved([]);
+    setSummary('');
+  }
+
+  async function analyze(payload: { image: string } | { video: string }) {
+    setOperation('analyze');
     try {
-      const result = await api<{ movies: MovieSummary[] }>('/api/ai/reel', {
+      const result = await api<ReelImportResult>('/api/ai/reel', {
         method: 'POST',
         body: payload,
+        timeoutMs: AI_MEDIA_REQUEST_TIMEOUT_MS,
       });
       setMovies(result.movies);
-      if (!result.movies.length) {
-        setError('The AI found titles but no TMDB matches. Try a clearer screenshot.');
+      setUnresolved(result.unresolved ?? []);
+      setSummary(result.summary ?? '');
+      if (!result.movies.length && !result.unresolved?.length) {
+        setError('No films matched the movie catalog.');
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -52,57 +64,40 @@ export default function ImportReelScreen() {
 
   async function chooseScreenshot() {
     if (busy) return;
-    if (!user) return router.push('/sign-in');
-    setBusy(true);
+    if (!user) return signInToImport();
+    setOperation('pick');
     setError('');
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.75 });
       if (result.canceled) return;
       const uri = result.assets[0].uri;
-      setPreview(uri);
-      const image = await imageToDataUrl(uri, 'jpeg');
+      startUpload(uri);
+      setOperation('prepare');
+      const image = await imageToDataUrl(uri);
       if (!image) throw new Error(`Could not prepare that screenshot. Try a JPEG or PNG under ${AI_MEDIA_LIMIT_LABEL}.`);
       await analyze({ image });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read that screenshot.');
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
 
   async function chooseRecording() {
     if (busy) return;
-    if (!user) return router.push('/sign-in');
-    setBusy(true);
+    if (!user) return signInToImport();
+    setOperation('pick');
     setError('');
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'] });
       if (result.canceled) return;
-      setPreview('');
-      const asset = result.assets[0];
-      const file = Platform.OS === 'web' ? null : new File(asset.uri);
-      const size = asset.file?.size ?? file?.size ?? asset.fileSize ?? 0;
-      const extension = (asset.fileName ?? file?.name ?? '').split('.').pop()?.toLowerCase();
-      const mime = asset.mimeType === 'video/quicktime' ? 'video/mov' : asset.mimeType;
-      const format = mime && /^video\/(?:mp4|mov|webm)$/.test(mime)
-        ? mime : `video/${extension}`;
-      if (size <= 0 || size > MAX_AI_MEDIA_BYTES || !/^video\/(?:mp4|mov|webm)$/.test(format)) {
-        throw new Error(`Choose an MP4, MOV or WebM up to ${AI_MEDIA_LIMIT_LABEL}, or try a screenshot.`);
-      }
-      const dataUrl = file
-        ? `data:${format};base64,${await file.base64()}`
-        : await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result).replace(/^data:[^;]*;/, `data:${format};`));
-            reader.onerror = reject;
-            if (asset.file) reader.readAsDataURL(asset.file);
-            else reject(new Error('Could not open that recording.'));
-          });
-      await analyze({ video: dataUrl });
+      startUpload('');
+      const video = await readReelVideo(result.assets[0], () => setOperation('prepare'));
+      await analyze({ video });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read that recording.');
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
 
@@ -110,52 +105,58 @@ export default function ImportReelScreen() {
 
   async function add(movie: MovieSummary, status: Added) {
     if (!user) {
-      router.push('/sign-in');
+      signInToImport();
       return;
     }
-    if (addingId !== null) return;
+    if (busy || addingId !== null) return;
     setAddingId(movie.id);
     const result = await addToLibrary(movie, status);
     setAddingId(null);
     if (result.ok) {
       void Haptics.selectionAsync();
     } else if (result.needsAuth) {
-      router.push('/sign-in');
+      signInToImport();
     } else {
       setError(result.error ?? 'Could not save that film.');
     }
   }
 
   async function addAll() {
-    if (!movies.length || busy) return;
-    if (!user) return router.push('/sign-in');
-    setBusy(true);
+    if (!movies.length || busy || addingId !== null) return;
+    if (!user) return signInToImport();
+    setOperation('save');
     setError('');
-    for (const movie of movies) {
-      if (getEntry(movie.id)) continue;
-      const result = await addToLibrary(movie, 'watchlist');
-      if (!result.ok) setError('Some films could not be saved. Try again to add the rest.');
+    try {
+      for (const movie of movies) {
+        if (getEntry(movie.id)) continue;
+        const result = await addToLibrary(movie, 'watchlist');
+        if (!result.ok) setError('Some films could not be saved. Try again to add the rest.');
+      }
+    } finally {
+      setOperation(null);
     }
-    setBusy(false);
   }
 
   return (
     <DiscoveryScreen title="Import from a reel">
       <Text style={s.body}>
-        Choose a screenshot or a recording up to {AI_MEDIA_LIMIT_LABEL}. Our AI provider reads
-        the upload so we can match the films to TMDB.
+        Upload a screenshot or a short recording. We look for films in posters, on-screen text
+        and spoken mentions, then check the titles against TMDB.
       </Text>
 
       <View style={s.row}>
-        <Chip label="Upload screenshot" disabled={busy} onPress={() => void chooseScreenshot()} />
-        <Chip label="Upload recording" disabled={busy} onPress={() => void chooseRecording()} />
+        <Chip label="Upload screenshot" disabled={busy || addingId !== null} onPress={() => void chooseScreenshot()} />
+        <Chip label="Upload recording" disabled={busy || addingId !== null} onPress={() => void chooseRecording()} />
       </View>
 
       {!!preview && <Image source={preview} style={{ height: 160 }} contentFit="contain" />}
-      {busy && (
+      {operation && operation !== 'pick' && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <ActivityIndicator color={colors.gold} />
-          <Text style={s.body}>Looking for films…</Text>
+          <Text style={s.body} accessibilityLiveRegion="polite">
+            {operation === 'prepare' ? 'Preparing your upload…' :
+              operation === 'save' ? 'Adding films to your watchlist…' : 'Looking for films…'}
+          </Text>
         </View>
       )}
       {!!error && (
@@ -163,15 +164,16 @@ export default function ImportReelScreen() {
           {error}
         </Text>
       )}
+      {!!summary && <Text style={s.body}>{summary}</Text>}
 
       {movies.length ? (
         <View style={{ gap: 10 }}>
           <Text style={s.heading}>{movies.length} films found</Text>
           <Pressable
             accessibilityRole="button"
-            disabled={busy || movies.every((movie) => getEntry(movie.id))}
+            disabled={busy || addingId !== null || movies.every((movie) => getEntry(movie.id))}
             onPress={() => void addAll()}
-            style={[s.action, (busy || movies.every((movie) => getEntry(movie.id))) && { opacity: 0.5 }]}>
+            style={[s.action, (busy || addingId !== null || movies.every((movie) => getEntry(movie.id))) && { opacity: 0.5 }]}>
             <Text style={s.actionText}>
               {movies.every((movie) => getEntry(movie.id)) ? 'All in your library' : 'Add all to watchlist'}
             </Text>
@@ -234,9 +236,35 @@ export default function ImportReelScreen() {
         </View>
       ) : null}
 
+      {unresolved.length > 0 && (
+        <View style={{ gap: 10 }}>
+          <Text style={s.heading}>Check the remaining titles</Text>
+          {unresolved.map((item) => (
+            <View key={`${item.title}:${item.year ?? ''}`} style={{ gap: 5 }}>
+              <Text style={s.itemText}>{item.title}{item.year ? ` (${item.year})` : ''}</Text>
+              {item.candidates.length ? item.candidates.map((candidate) => (
+                <Pressable
+                  key={candidate.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use ${candidate.title}, ${releaseYear(candidate.releaseDate)}`}
+                  disabled={busy || addingId !== null}
+                  style={s.item}
+                  onPress={() => {
+                    setMovies((previous) => previous.some((movie) => movie.id === candidate.id)
+                      ? previous : [...previous, candidate]);
+                    setUnresolved((previous) => previous.filter((entry) => entry !== item));
+                  }}>
+                  <Image source={posterUrl(candidate.posterPath, 'w185')} style={{ width: 36, height: 54 }} />
+                  <Text style={s.itemText}>{candidate.title} · {releaseYear(candidate.releaseDate)}</Text>
+                </Pressable>
+              )) : <Text style={s.body}>No TMDB match found for this title.</Text>}
+            </View>
+          ))}
+        </View>
+      )}
+
       <Text style={s.body}>
-        Upload only lists you have permission to share. Screenshots are sent to the AI provider
-        for transcription and are not stored by Cineyra.
+        Uploads are sent to the AI provider for analysis and aren’t stored by Cineyra.
       </Text>
     </DiscoveryScreen>
   );

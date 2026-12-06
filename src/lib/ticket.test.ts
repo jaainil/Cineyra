@@ -26,6 +26,13 @@ describe('ticket parsing', () => {
     expect(ticketSearchTitle('KGF: Chapter 2')).toBe('KGF: Chapter 2');
   });
 
+  it('keeps OCR details when values appear without colons', () => {
+    const ticket = parseTicket('Grand Cinema\nFast X (U/A 16+)\nAuditorium 4\nSeats J12, J13\nMay 22, 2023\n8:15 PM');
+    expect(ticket).toMatchObject({
+      title: 'Fast X', cinema: 'Grand Cinema', screen: '4', seats: 'J12, J13', date: 'May 22, 2023', time: '8:15 PM',
+    });
+  });
+
   it('converts Indian show times to UTC', () => {
     expect(indianShowTimestamp('2024-03-01', '7:30 PM')).toBe('2024-03-01T14:00:00.000Z');
     expect(indianShowTimestamp('01-03-2024', '09:00')).toBe('2024-03-01T03:30:00.000Z');

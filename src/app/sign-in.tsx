@@ -37,14 +37,13 @@ function leaveScreen() {
   else router.replace('/');
 }
 
-/** Land on the account screen after a successful sign-in or sign-up. */
-function finishAuth() {
-  router.dismissTo('/profile');
+function finishAuth(returnTo?: string) {
+  router.dismissTo(returnTo === '/scan-ticket' || returnTo === '/import-reel' ? returnTo : '/profile');
 }
 
 export default function SignInScreen() {
   const { user, isLoading, signIn, signUp, signOut, resendVerification, verifyEmailCode } = useAuth();
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; returnTo?: string }>();
   const [mode, setMode] = useState<Mode>(params.mode === 'signup' ? 'signup' : 'signin');
   const identifierRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -105,7 +104,7 @@ export default function SignInScreen() {
     setNotice(null);
     setPendingEmail('');
     if (result.signedIn) {
-      finishAuth();
+      finishAuth(params.returnTo);
       return;
     }
     setVerified('Email verified. Sign in with your password.');
@@ -175,7 +174,7 @@ export default function SignInScreen() {
 
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (isSignup) router.dismissTo('/onboarding');
-      else finishAuth();
+      else finishAuth(params.returnTo);
     } catch {
       setError('Could not connect to sign-in. Check your connection and try again.');
     } finally {
@@ -267,9 +266,9 @@ export default function SignInScreen() {
                 <Text style={styles.signedInEmail}>{user.email}</Text>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={finishAuth}
+                  onPress={() => finishAuth(params.returnTo)}
                   style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}>
-                  <Text style={styles.ctaText}>Go to my account</Text>
+                  <Text style={styles.ctaText}>{params.returnTo ? 'Continue' : 'Go to my account'}</Text>
                   <Ionicons name="arrow-forward" size={18} color={colors.ink} />
                 </Pressable>
                 <Pressable accessibilityRole="button" onPress={() => void signOut()} style={styles.textButton}>

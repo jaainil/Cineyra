@@ -38,6 +38,7 @@ export type MovieSummary = {
   // through entryToMovie without losing that they are series.
   mediaType: MediaKind;
   title: string;
+  originalTitle?: string;
   overview: string;
   posterPath: string | null;
   backdropPath: string | null;
@@ -48,6 +49,13 @@ export type MovieSummary = {
   originalLanguage: string;
   originCountry?: string[];
   popularity: number;
+};
+
+export type ReelImportResult = {
+  movies: MovieSummary[];
+  titles: string[];
+  summary?: string;
+  unresolved?: { title: string; year?: number; candidates: MovieSummary[] }[];
 };
 
 export type CastMember = {

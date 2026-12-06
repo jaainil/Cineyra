@@ -42,14 +42,15 @@ export const discoveryStyles = StyleSheet.create({
   error: { color: colors.danger, fontFamily: fonts.medium, fontSize: 14 },
 });
 
-export function DiscoveryInput({ label, value, onChangeText }: {
+export function DiscoveryInput({ label, value, onChangeText, editable }: {
   label: string;
   value: string;
   onChangeText: (text: string) => void;
+  editable?: boolean;
 }) {
   return <TextInput accessibilityLabel={label} placeholder={label}
     placeholderTextColor={colors.textSecondary} style={discoveryStyles.input}
-    value={value} onChangeText={onChangeText} maxLength={160} />;
+    value={value} onChangeText={onChangeText} editable={editable} maxLength={160} />;
 }
 
 const styles = StyleSheet.create({

@@ -142,7 +142,9 @@
           "defaultChannel": "release-reminders",
           "enableRemoteNotifications": false
         }
-      ]
+      ],
+      "react-native-compressor",
+      "./plugins/with-android-backup.js"
     ],
     "experiments": {
       "typedRoutes": true,

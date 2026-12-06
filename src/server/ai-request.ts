@@ -4,6 +4,7 @@ import { apiError } from '@/server/log';
 import { enforceAiQuota, enforceRateLimit, refundAiQuota } from '@/server/rate-limit';
 
 const AI_DEADLINE_MS = 12_000;
+const AI_MEDIA_DEADLINE_MS = 44_000;
 
 export function msUntil(deadlineAt: number) {
   return deadlineAt - Date.now();
@@ -58,7 +59,7 @@ export function readAiMedia(value: unknown, kind: 'image' | 'video') {
   if (typeof value !== 'string') return null;
   const prefix = kind === 'image'
     ? /^data:image\/(?:jpeg|png|webp|gif);base64,/
-    : /^data:video\/(?:mp4|mov|webm);base64,/;
+    : /^data:video\/(?:mp4|mov|quicktime|webm);base64,/;
   const match = prefix.exec(value);
   if (!match) return null;
   const encoded = value.slice(match[0].length);
@@ -67,7 +68,7 @@ export function readAiMedia(value: unknown, kind: 'image' | 'video') {
     throw aiError(413, 'payload_too_large', `Choose a file no larger than ${AI_MEDIA_LIMIT_LABEL}.`);
   }
   if (!encoded.length || encoded.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return null;
-  return value;
+  return kind === 'video' ? value.replace(/^data:video\/quicktime;/, 'data:video/mov;') : value;
 }
 
 export function withinAiDeadline<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -96,8 +97,9 @@ export function aiRoute(
 ) {
   return async function POST(request: Request) {
     const startedAt = Date.now();
-    const deadlineAt = startedAt + AI_DEADLINE_MS;
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(AI_DEADLINE_MS)]);
+    const duration = options.media ? AI_MEDIA_DEADLINE_MS : AI_DEADLINE_MS;
+    const deadlineAt = startedAt + duration;
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(duration)]);
     async function run() {
       const userId = await getUserId(request);
       if (!userId) return unauthorized();
