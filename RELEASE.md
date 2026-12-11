@@ -109,26 +109,39 @@ secret; release reminders also materialize in-app on open.
 ## 3. ✅ Google Play Console app + listing (account side done 5 Dec 2026)
 
 - ✅ Play Console app created with package `com.juhenza.cineyra`.
-- ⚠️ Google service-account key: uploaded to the Expo account, but
-  **not yet assigned to this app identifier** — first
-  `eas submit` (build `9f95e803…`, versionCode 3) failed with
+- ✅ Google service-account key (fixed 11 Dec 2026): the original
   *"Google Service Account Keys cannot be set up in --non-interactive
-  mode"*. Fix: Expo dashboard → project → **Credentials → Android →
-  com.juhenza.cineyra → Service credentials → Google service account
-  key for Expo Submit → Add / choose the saved key → Save**
-  (or run `eas credentials --platform android` interactively and
-  select the existing key). Then re-run:
-  `eas submit --platform android --profile production --id 9f95e803-8882-4545-a472-47970bf71b31 --non-interactive`
-  — that build is useful for internal setup only. Submit a fresh `.aab`
-  from the verified release commit to ship these changes.
-- Remaining in Console: store listing text/assets
-  ([`store-assets/LISTING.md`](store-assets/LISTING.md):
-  `store-assets/play/icon-512.png`,
-  `store-assets/play/feature-graphic-1024x500.png`, screenshots from
-  `store-assets/play/mockups/`), policy sections (App access = no
-  login needed, Ads = none, Data safety + Content rating drafts in
-  LISTING.md, photo-permission declaration for ticket scanning),
-  then promote the internal-track submission to Production.
+  mode"* error was because no key was assigned in Expo Credentials at
+  all (and no saved key existed). Created a **universal** service
+  account for all Juhenza apps: GCP project `juhenza-play-submit`
+  (Google Play Android Developer API enabled) → service account
+  `expo-play-submit@juhenza-play-submit.iam.gserviceaccount.com` →
+  invited in Play Console **Users and permissions** as account Admin
+  (Active; covers current and future apps — scope it down per-app in
+  that list if desired) → JSON key uploaded to Expo dashboard →
+  Credentials → Android → `com.juhenza.cineyra` → **Google service
+  account key for Expo Submit** (saved at Expo account level; for a
+  future app pick it via *Choose saved key* in that app's Android
+  credentials). Verified end-to-end: build 8 → Internal and build 9 →
+  Production both submitted via `eas submit`. Note an older invited
+  SA, `google-play-console-account@expo-516817.iam.gserviceaccount.com`
+  (Dec 5 attempt), is still Active in Users and permissions — remove
+  it there if no longer needed. Also note: a dormant GCP project
+  `cineyra-play-submit` was created during this setup and is unused.
+  `eas.json` keeps `submit.production.android.track: "internal"` on
+  purpose — to submit straight to Production, temporarily set the
+  track to `production` (as done for build 9) or submit to Internal
+  and promote in the Console.
+- ✅ Store listing, policy sections and Production release submitted:
+  submission #1 (1.0.0 (6), 6 Dec) was withdrawn on 11 Dec 2026 and
+  replaced by **submission #3 (11 Dec 2026, 5:31 PM): Production
+  1.0.0 versionCode 9 (commit `0668a61`) + Store Listing + App
+  Content + Store settings — In review** (178 countries, full
+  rollout; Managed publishing is OFF, so it auto-publishes on
+  approval). Listing copy/assets live in
+  [`store-assets/LISTING.md`](store-assets/LISTING.md); the listing
+  and every App content declaration from submission #1 were carried
+  over into #3 unchanged.
 
 Original setup steps, for reference if a second app/key is ever needed:
 
@@ -293,11 +306,20 @@ Notes:
   no submit/OTA publishing in automation; see table above).
 - Skip a run with `[eas skip]` in the commit message.
 
-## 7. HTTPS app links (after first signed builds)
+## 7. HTTPS app links
 
-Follow [`store-assets/well-known/README.md`](store-assets/well-known/README.md)
-to fill the fingerprint/Team ID templates and host
-`/.well-known/assetlinks.json` + `apple-app-site-association`.
+- ✅ Android done (11 Dec 2026): `public/.well-known/assetlinks.json`
+  is live at https://cineyar.altctrlai.com/.well-known/assetlinks.json
+  (200, `application/json`) with the Play App Signing + classical +
+  post-quantum + upload SHA-256 fingerprints from Play Console →
+  Protected with Play → Play Store protection → Manage Play app
+  signing → Digital Asset Links JSON. Google's Digital Asset Links
+  API verifies `linked: true` for `com.juhenza.cineyra`. This fixes
+  the 9 Dec Play Console "deep link may be failing" notification.
+- ⏳ iOS pending Apple Developer membership (§4): fill the Team ID in
+  [`store-assets/well-known/apple-app-site-association.template`](store-assets/well-known/apple-app-site-association.template)
+  and host it at `/.well-known/apple-app-site-association` once a
+  Team ID exists. Details: [`store-assets/well-known/README.md`](store-assets/well-known/README.md).
 
 ## 8. Store assets — how they were made
 
