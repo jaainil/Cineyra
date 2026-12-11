@@ -123,15 +123,17 @@ secret; release reminders also materialize in-app on open.
   account key for Expo Submit** (saved at Expo account level; for a
   future app pick it via *Choose saved key* in that app's Android
   credentials). Verified end-to-end: build 8 → Internal and build 9 →
-  Production both submitted via `eas submit`. Note an older invited
-  SA, `google-play-console-account@expo-516817.iam.gserviceaccount.com`
-  (Dec 5 attempt), is still Active in Users and permissions — remove
-  it there if no longer needed. Also note: a dormant GCP project
-  `cineyra-play-submit` was created during this setup and is unused.
+  Production both submitted via `eas submit`.
   `eas.json` keeps `submit.production.android.track: "internal"` on
   purpose — to submit straight to Production, temporarily set the
   track to `production` (as done for build 9) or submit to Internal
-  and promote in the Console.
+  and promote in the Console. Cleanup (11 Dec 2026): the older SA
+  invite (`google-play-console-account@expo-516817…`) was removed
+  from Play Console Users and permissions, and the GCP projects
+  `expo-516817` (its home), `cineyra-play-submit` (dormant, created
+  during setup) and `n8nj-514314` (empty) were shut down — scheduled
+  for permanent deletion on 10 Jan 2027 (recoverable until then via
+  Resource Manager). Only `juhenza-play-submit` remains.
 - ✅ Store listing, policy sections and Production release submitted:
   submission #1 (1.0.0 (6), 6 Dec) was withdrawn on 11 Dec 2026 and
   replaced by **submission #3 (11 Dec 2026, 5:31 PM): Production
