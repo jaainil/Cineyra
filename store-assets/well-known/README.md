@@ -1,4 +1,13 @@
-# HTTPS app links (`.well-known`) — templates, not live files
+# HTTPS app links (`.well-known`)
+
+Status (11 Dec 2026): **Android live** — `public/.well-known/assetlinks.json`
+is hosted at `https://cineyar.altctrlai.com/.well-known/assetlinks.json`
+(fingerprints copied from Play Console → Protected with Play → Play Store
+protection → Manage Play app signing → Digital Asset Links JSON + classical /
+post-quantum / upload key SHA-256s; this fixes the 9 Dec Play Console
+"deep link may be failing" notification). **iOS pending** — no Apple
+Developer Team ID yet (see RELEASE.md §4), so
+`apple-app-site-association` is still only a template.
 
 `app.json` already declares the intent:
 - iOS: `associatedDomains: ["applinks:cineyar.altctrlai.com"]`
