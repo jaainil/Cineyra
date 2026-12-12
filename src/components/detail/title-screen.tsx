@@ -1330,7 +1330,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 8.5,
     letterSpacing: 0.3,
-    textTransform: 'uppercase',
   },
   title: {
     color: colors.text,
@@ -1441,7 +1440,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 8.5,
     letterSpacing: 0.7,
-    textTransform: 'uppercase',
   },
   factValue: {
     color: colors.text,

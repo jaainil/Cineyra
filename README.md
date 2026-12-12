@@ -1,6 +1,6 @@
 # Cineyra
 
-**Cineyra: Movie Discovery** by JUHENZA PRIVATE LIMITED. Cinema that understands you.
+**Cineyra: Movie Discovery** by JUHENZA PRIVATE LIMITED.
 
 A cinematic film diary for people who stay for the credits. Track what you watch, rate films out of 10, keep a private watchlist, and publish reviews to a public community — all in one Expo app.
 

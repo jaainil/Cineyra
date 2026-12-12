@@ -138,14 +138,14 @@ export default function CompanyScreen() {
 
             {company.description ? (
               <View style={styles.section}>
-                <Text style={styles.eyebrow}>ABOUT</Text>
+                <Text style={styles.eyebrow}>About</Text>
                 <Text style={styles.description}>{company.description}</Text>
               </View>
             ) : null}
 
             <View style={styles.sectionHead}>
               <View style={styles.sectionHeadText}>
-                <Text style={styles.eyebrow}>FILMS</Text>
+                <Text style={styles.eyebrow}>Films</Text>
                 <Text style={styles.sectionTitle}>From this studio</Text>
               </View>
               <Text style={styles.count}>{company.movies.length}</Text>
@@ -204,7 +204,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 11,
     letterSpacing: 1.4,
-    textTransform: 'uppercase',
   },
   identity: {
     flexDirection: 'row',

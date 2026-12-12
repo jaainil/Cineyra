@@ -129,7 +129,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 12,
     letterSpacing: 0.3,
-    textTransform: 'uppercase',
   },
   barValue: {
     color: colors.gold,

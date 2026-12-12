@@ -47,7 +47,7 @@ export default function CollectionsScreen() {
               <Ionicons name="arrow-back" size={19} color={colors.text} />
             </Pressable>
             <View style={styles.headerText}>
-              <Text style={styles.eyebrow}>CURATED BY CINEYRA</Text>
+              <Text style={styles.eyebrow}>Curated collections</Text>
               <Text style={styles.title}>Collections</Text>
             </View>
           </View>

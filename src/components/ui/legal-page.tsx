@@ -79,7 +79,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 10,
     letterSpacing: 1.6,
-    textTransform: 'uppercase',
   },
   title: {
     color: colors.text,
@@ -107,7 +106,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 10,
     letterSpacing: 1.2,
-    textTransform: 'uppercase',
   },
   body: {
     color: colors.textSecondary,

@@ -322,16 +322,6 @@ export function tmdbRegion(code: string | null | undefined): string {
   return TMDB_REGION_ALIASES[normalized] ?? normalized;
 }
 
-/** Turn `IN` into the 🇮🇳 regional-indicator pair. */
-export function countryFlag(code: string | null | undefined): string {
-  const normalized = normalizeCountryCode(code);
-  if (!normalized) return '🌍';
-  return normalized
-    .split('')
-    .map((letter) => String.fromCodePoint(127397 + letter.charCodeAt(0)))
-    .join('');
-}
-
 function searchable(value: string) {
   const lower = value.toLowerCase();
   return typeof lower.normalize === 'function'

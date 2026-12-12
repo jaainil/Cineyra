@@ -391,7 +391,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 10.5,
     letterSpacing: 1.5,
-    textTransform: 'uppercase',
   },
   todayButton: {
     height: 32,

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   countryCodeFromLocale,
-  countryFlag,
   countryLabel,
   normalizeCountryCode,
   searchCountries,
@@ -38,9 +37,8 @@ describe('countries', () => {
     expect(tmdbRegion(null)).toBe('IN');
   });
 
-  it('formats labels and flags', () => {
+  it('formats labels', () => {
     expect(countryLabel('US')).toBe('United States');
     expect(countryLabel('XX')).toBe('India');
-    expect(countryFlag('IN')).toBe('🇮🇳');
   });
 });

@@ -42,7 +42,7 @@ export function EmptyState({
 
 const styles = StyleSheet.create({
   wrap: {
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.xxxl,
     gap: spacing.sm,
@@ -51,28 +51,18 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xl,
   },
   iconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(233,182,76,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.28)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
+    marginBottom: spacing.xs,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 25,
-    textAlign: 'center',
   },
   body: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
     fontSize: typeSize.body,
     lineHeight: 24,
-    textAlign: 'center',
     maxWidth: 360,
   },
   action: {
@@ -80,7 +70,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     minHeight: touchTarget,
     paddingVertical: spacing.sm,
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
     backgroundColor: colors.panelRaised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,

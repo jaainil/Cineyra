@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, radius, spacing, typeSize } from '@/constants/tokens';
 
 const POSTERS = [
   'https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg',
@@ -37,7 +37,7 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
           />
         ))}
         <LinearGradient
-          colors={['rgba(8,8,11,0.6)', 'rgba(8,8,11,0.92)', colors.ink]}
+          colors={['rgba(11,10,8,0.62)', 'rgba(11,10,8,0.94)', colors.ink]}
           locations={[0, 0.55, 1]}
           style={StyleSheet.absoluteFill}
         />
@@ -131,9 +131,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     opacity: 0.3,
   },
-  posterA: { top: -40, left: -40, transform: [{ rotate: '-8deg' }] },
-  posterB: { top: -20, right: -60, transform: [{ rotate: '7deg' }], opacity: 0.24 },
-  posterC: { top: 150, left: 90, transform: [{ rotate: '3deg' }], opacity: 0.12 },
+  posterA: { top: -40, left: -40 },
+  posterB: { top: -20, right: -60, opacity: 0.24 },
+  posterC: { top: 150, left: 90, opacity: 0.12 },
   content: {
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
@@ -156,8 +156,7 @@ const styles = StyleSheet.create({
   brand: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 10.5,
-    letterSpacing: 3,
+    fontSize: 13,
   },
   hero: {
     flex: 1,
@@ -166,10 +165,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxxl,
   },
   eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 2,
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: typeSize.caption,
   },
   title: {
     color: colors.text,

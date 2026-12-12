@@ -334,7 +334,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 11,
     letterSpacing: 1.4,
-    textTransform: 'uppercase',
   },
   identity: {
     alignItems: 'center',

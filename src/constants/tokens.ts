@@ -4,24 +4,24 @@ import { Platform } from 'react-native';
  * Cinematic dark-first design tokens for Cineyra.
  */
 export const colors = {
-  ink: '#08080B',
-  inkSoft: '#0D0D12',
-  panel: '#121217',
-  panelRaised: '#1A1A22',
-  panelInset: '#0F0F14',
-  border: 'rgba(255,255,255,0.08)',
-  borderStrong: 'rgba(255,255,255,0.16)',
-  text: '#F6F3EA',
-  textSecondary: '#A5A2B2',
-  textFaint: '#928E9F',
-  gold: '#E9B64C',
-  goldBright: '#FFD87A',
-  goldDeep: '#B98A2E',
-  crimson: '#E4573D',
-  success: '#6BE3A2',
-  danger: '#FF7268',
+  ink: '#0B0A08',
+  inkSoft: '#12110E',
+  panel: '#171512',
+  panelRaised: '#201D18',
+  panelInset: '#14120F',
+  border: 'rgba(246,243,234,0.09)',
+  borderStrong: 'rgba(246,243,234,0.17)',
+  text: '#F6F1E7',
+  textSecondary: '#ADA69B',
+  textFaint: '#8E877B',
+  gold: '#E3B341',
+  goldBright: '#F2C94C',
+  goldDeep: '#A87B24',
+  crimson: '#D95336',
+  success: '#7FB069',
+  danger: '#E4573D',
   white: '#FFFFFF',
-  overlay: 'rgba(8,8,11,0.72)',
+  overlay: 'rgba(11,10,8,0.72)',
 } as const;
 
 export const fonts = {
@@ -36,10 +36,10 @@ export const fonts = {
 } as const;
 
 export const radius = {
-  sm: 10,
-  md: 14,
-  lg: 20,
-  xl: 28,
+  sm: 6,
+  md: 10,
+  lg: 14,
+  xl: 18,
   pill: 999,
 } as const;
 
@@ -56,7 +56,7 @@ export const spacing = {
 export const touchTarget = 48;
 
 export const typeSize = {
-  caption: 12,
+  caption: 13,
   secondary: 14,
   body: 16,
 } as const;

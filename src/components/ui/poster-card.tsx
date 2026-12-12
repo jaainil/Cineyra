@@ -1,13 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, backdropUrl, posterUrl, radius, spacing, typeSize } from '@/constants/tokens';
 import { compactNumber, releaseYear } from '@/lib/format';
-import { COUNTDOWN_GRADIENTS, countdownTone, getReleaseStatus } from '@/lib/release';
+import { COUNTDOWN_COLORS, countdownTone, getReleaseStatus } from '@/lib/release';
 import type { LibraryEntry, MediaKind, MovieSummary } from '@/types/movie';
 
 type PosterCardProps = {
@@ -57,7 +56,7 @@ function PosterCardComponent({
   const release = getReleaseStatus(movie.releaseDate);
   const tone = countdownTone(release);
   const statusLabel = badgeLabel || (
-    release.kind === 'new' ? 'NEW' : release.kind === 'upcoming' ? `IN ${release.days}D` : ''
+    release.kind === 'new' ? 'New' : release.kind === 'upcoming' ? `${release.days}d` : ''
   );
 
   function open() {
@@ -104,11 +103,6 @@ function PosterCardComponent({
           </View>
         )}
 
-        <LinearGradient
-          colors={['transparent', 'rgba(8,8,11,0.55)']}
-          style={styles.bottomGradient}
-        />
-
         {rank ? (
           <View style={styles.rank}>
             <Text style={styles.rankText}>{rank}</Text>
@@ -116,15 +110,11 @@ function PosterCardComponent({
         ) : null}
 
         {!onFeedback && statusLabel ? (
-          <LinearGradient
-            colors={COUNTDOWN_GRADIENTS[tone]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.statusBadge}>
+          <View style={[styles.statusBadge, { backgroundColor: COUNTDOWN_COLORS[tone] }]}>
             <Text style={[styles.statusText, tone === 'brand' && styles.statusTextOnGold]}>
               {statusLabel}
             </Text>
-          </LinearGradient>
+          </View>
         ) : null}
 
         {entry ? (
@@ -137,12 +127,6 @@ function PosterCardComponent({
           </View>
         ) : null}
 
-        {movie.voteAverage > 0 ? (
-          <View style={styles.rating}>
-            <Ionicons name="star" size={10} color={colors.gold} />
-            <Text style={styles.ratingText}>{movie.voteAverage.toFixed(1)}</Text>
-          </View>
-        ) : null}
       </View>
 
       {showMeta ? (
@@ -215,13 +199,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.display,
     fontSize: 58,
   },
-  bottomGradient: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '45%',
-  },
   rank: {
     position: 'absolute',
     top: 8,
@@ -258,36 +235,15 @@ const styles = StyleSheet.create({
     right: 8,
     paddingHorizontal: 7,
     paddingVertical: 4,
-    borderRadius: 6,
-    overflow: 'hidden',
+    borderRadius: radius.sm,
   },
   statusText: {
-    color: '#FFFFFF',
-    fontFamily: fonts.bold,
-    fontSize: 8,
-    letterSpacing: 0.6,
+    color: colors.white,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
   },
   statusTextOnGold: {
     color: colors.ink,
-  },
-  rating: {
-    position: 'absolute',
-    left: 8,
-    bottom: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(8,8,11,0.74)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
-  },
-  ratingText: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
   },
   meta: {
     marginTop: spacing.sm,
@@ -305,10 +261,10 @@ const styles = StyleSheet.create({
     fontSize: typeSize.caption,
   },
   reason: {
-    color: colors.gold,
-    fontFamily: fonts.medium,
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
     fontSize: typeSize.caption,
-    lineHeight: 16,
+    lineHeight: 17,
   },
   feedbackButton: {
     position: 'absolute',

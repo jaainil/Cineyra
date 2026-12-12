@@ -19,7 +19,7 @@ export const COLLECTIONS: CollectionDef[] = [
     subtitle: 'Rain, neon and bad decisions.',
     description:
       'Crime films with wet streets, moral fog and a city that never quite lets you leave.',
-    colors: ['#12203A', '#08080B'],
+    colors: ['#1E2A24', '#0B0A08'],
     icon: 'moon',
     params: {
       with_genres: '80|53',
@@ -33,7 +33,7 @@ export const COLLECTIONS: CollectionDef[] = [
     subtitle: 'Films that rearrange your head.',
     description:
       'Reality is negotiable. Sci-fi, mystery and psychological puzzles worth a second watch.',
-    colors: ['#2A1B4A', '#08080B'],
+    colors: ['#33241A', '#0B0A08'],
     icon: 'sparkles',
     params: {
       with_genres: '878|9648',
@@ -47,7 +47,7 @@ export const COLLECTIONS: CollectionDef[] = [
     subtitle: 'Hand-drawn worlds with huge hearts.',
     description:
       'Every Ghibli film in one warm, windswept place. Start anywhere, stay for the quiet.',
-    colors: ['#1E3A2E', '#08080B'],
+    colors: ['#1E3A2E', '#0B0A08'],
     icon: 'leaf',
     params: {
       with_companies: 10342,
@@ -63,7 +63,7 @@ export const COLLECTIONS: CollectionDef[] = [
     subtitle: 'The taste-makers.',
     description:
       'Unsettling, funny, tender and strange — the films that made a studio a personality.',
-    colors: ['#3A1E24', '#08080B'],
+    colors: ['#3A1E24', '#0B0A08'],
     icon: 'aperture',
     params: {
       with_companies: 41077,
@@ -78,7 +78,7 @@ export const COLLECTIONS: CollectionDef[] = [
     subtitle: 'Bollywood, indie and everything between.',
     description:
       'A living shelf of Hindi-language films the community keeps coming back to.',
-    colors: ['#4A2A12', '#08080B'],
+    colors: ['#4A2A12', '#0B0A08'],
     icon: 'flame',
     params: {
       with_original_language: 'hi',
@@ -92,7 +92,7 @@ export const COLLECTIONS: CollectionDef[] = [
     subtitle: 'The cinematic equivalent of a blanket.',
     description:
       'Warm, funny, easy to love. For the nights when you need something kind.',
-    colors: ['#3A2F12', '#08080B'],
+    colors: ['#3A2F12', '#0B0A08'],
     icon: 'sunny',
     params: {
       with_genres: '35|10751',
@@ -106,7 +106,7 @@ export const COLLECTIONS: CollectionDef[] = [
     subtitle: 'The year so far, ranked by the crowd.',
     description:
       'The 2026 releases with the strongest audience scores. Updated as the year unfolds.',
-    colors: ['#123A3A', '#08080B'],
+    colors: ['#17302E', '#0B0A08'],
     icon: 'trophy',
     params: {
       'primary_release_date.gte': '2026-01-01',
@@ -121,7 +121,7 @@ export const COLLECTIONS: CollectionDef[] = [
     subtitle: 'Beyond the gateway series.',
     description:
       'Japanese animation with the highest scores on TMDB — films that earn their reputations.',
-    colors: ['#2A1E3A', '#08080B'],
+    colors: ['#2E1A1A', '#0B0A08'],
     icon: 'planet',
     params: {
       with_genres: '16',

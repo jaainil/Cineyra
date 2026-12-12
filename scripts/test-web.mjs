@@ -188,7 +188,7 @@ try {
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByText('Sign out', { exact: true }).click();
   await page.getByRole('tab', { name: 'Library' }).click();
-  await page.getByText('A home for every film you keep.', { exact: true }).waitFor();
+  await page.getByText('Your watchlist, watched films and ratings.', { exact: true }).waitFor();
   assert.equal(await page.getByText('Fixture film', { exact: true }).count(), 0);
 
   for (const width of [320, 390, 840, 1280]) {

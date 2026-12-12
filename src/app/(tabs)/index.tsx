@@ -35,7 +35,7 @@ import { useTabScrollToTop } from '@/lib/tab-scroll';
 import { offlineHome } from '@/lib/offline';
 import type { FeedbackAction } from '@/lib/recommendation-feedback';
 import { logRecommendationImpressions, submitRecommendationFeedback } from '@/lib/recommendations';
-import { COUNTDOWN_GRADIENTS, countdownTone, getReleaseStatus } from '@/lib/release';
+import { COUNTDOWN_COLORS, countdownTone, getReleaseStatus } from '@/lib/release';
 import { tvReleaseBadge, tvReleaseNote } from '@/lib/tv-release';
 import type {
   HomeFeed,
@@ -321,14 +321,14 @@ export default function HomeScreen() {
                 <HomeShortcut
                   icon="sparkles-outline"
                   title="Set up your taste profile"
-                  detail="Choose what you love to get better picks."
+                  detail="Rate films you have seen to tune your recommendations."
                   onPress={() => router.push('/onboarding')}
                 />
               ) : (
                 <HomeShortcut
                   icon="color-wand-outline"
                   title="Find a film for your mood"
-                  detail="Pick a mood, how much time you have, and who’s watching."
+                  detail="Mood, runtime and company, matched to your rated films."
                   onPress={() => router.push('/for-you')}
                 />
               )}
@@ -373,7 +373,7 @@ export default function HomeScreen() {
     { key: 'now-playing', node: (
           <RegionalMovieRail
             title={`In theatres in ${countryName}`}
-            eyebrow="Now showing near you"
+                eyebrow="Now playing"
             movies={data.nowPlaying ?? []}
             source={data.sections?.nowPlaying}
             loading={authLoading || feed.isLoading}
@@ -382,7 +382,7 @@ export default function HomeScreen() {
     { key: 'tv-releases', node: (
           <MovieRail
             title="New seasons & episodes"
-            eyebrow="Season premieres and fresh episodes"
+            eyebrow={undefined}
             movies={tvReleaseMovies}
             mediaType="tv"
             badgeLabels={tvReleaseBadges}
@@ -534,14 +534,14 @@ export default function HomeScreen() {
     { key: 'top-rated', node: (
           <MovieRail
             title="Top rated of all time"
-            eyebrow="The canon"
+            eyebrow="Highest rated"
             movies={data.topRated}
           />
     ) },
     { key: 'upcoming', node: (
           <RegionalMovieRail
             title={`Coming soon in ${countryName}`}
-            eyebrow="Mark your calendar"
+            eyebrow="Upcoming releases"
             movies={data.upcoming}
             source={data.sections?.upcoming}
             loading={authLoading || feed.isLoading}
@@ -553,7 +553,7 @@ export default function HomeScreen() {
               <Ionicons name="film" size={13} color={colors.ink} />
             </View>
             <Text style={styles.footerText}>
-              Cineyra · cinema that understands you
+              Cineyra · film diary, watchlist and reviews
             </Text>
           </View>
     ) }
@@ -652,22 +652,18 @@ export default function HomeScreen() {
             </Text>
             <View style={styles.liveRow}>
               <Text style={styles.heroLabel}>
-                {personalized?.hero ? 'Picked for you' : heroIsTrendingLead && data.sections?.trending?.status !== 'offline' ? '#1 trending' : 'Featured film'}
+                {personalized?.hero ? 'From your recommendations' : heroIsTrendingLead && data.sections?.trending?.status !== 'offline' ? '#1 trending' : 'Featured'}
               </Text>
               {heroRelease.kind === 'upcoming' || heroRelease.kind === 'new' ? (
-                <LinearGradient
-                  colors={COUNTDOWN_GRADIENTS[heroTone]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.heroStatus}>
+                <View style={[styles.heroStatus, { backgroundColor: COUNTDOWN_COLORS[heroTone] }]}>
                   <Text
                     style={[
                       styles.heroStatusText,
                       heroTone === 'brand' && styles.heroStatusTextOnGold,
                     ]}>
-                    {heroRelease.kind === 'new' ? 'NEW' : `IN ${heroRelease.days} DAYS`}
+                    {heroRelease.kind === 'new' ? 'New release' : `In ${heroRelease.days} days`}
                   </Text>
-                </LinearGradient>
+                </View>
               ) : null}
             </View>
             <View style={styles.metaRow}>
@@ -865,22 +861,20 @@ const styles = StyleSheet.create({
   heroStatus: {
     paddingHorizontal: 8,
     height: 22,
-    borderRadius: 6,
+    borderRadius: radius.sm,
     justifyContent: 'center',
-    overflow: 'hidden',
   },
   heroStatusText: {
-    color: '#FFFFFF',
-    fontFamily: fonts.bold,
-    fontSize: 8,
-    letterSpacing: 0.6,
+    color: colors.white,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
   },
   heroStatusTextOnGold: {
     color: colors.ink,
   },
   heroLabel: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
     fontSize: typeSize.caption,
   },
   heroTitle: {
@@ -929,17 +923,11 @@ const styles = StyleSheet.create({
     gap: 6,
     alignSelf: 'flex-start',
     maxWidth: '100%',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(233,182,76,0.1)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.28)',
   },
   heroReasonText: {
     flexShrink: 1,
-    color: colors.gold,
-    fontFamily: fonts.medium,
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
     fontSize: typeSize.caption,
   },
   actions: {

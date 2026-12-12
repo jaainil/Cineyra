@@ -172,10 +172,10 @@ export default function ForYouScreen() {
             </View>
 
             <View style={styles.heading}>
-              <Text style={styles.eyebrow}>YOUR NEXT 2 HOURS</Text>
+              <Text style={styles.eyebrow}>Mood Match</Text>
               <Text style={styles.title}>What are you{'\n'}in the mood for?</Text>
               <Text style={styles.subtitle}>
-                Structured taste matching — no AI guesswork. Pick a feeling, your time and who’s watching.
+                Pick a feeling, how much time you have, and who is watching.
               </Text>
             </View>
 
@@ -183,7 +183,7 @@ export default function ForYouScreen() {
               <View style={styles.dnaCard}>
                 <View style={styles.dnaTop}>
                   <Ionicons name="finger-print-outline" size={15} color={colors.gold} />
-                  <Text style={styles.dnaTitle}>YOUR TASTE DNA</Text>
+                  <Text style={styles.dnaTitle}>Your taste profile</Text>
                   <Text style={styles.dnaConfidence}>
                     {Math.round(dna.confidence * 100)}% learned
                   </Text>
@@ -270,7 +270,7 @@ export default function ForYouScreen() {
             </View>
 
             <View style={styles.exploreHeader}>
-              <Text style={styles.groupLabel}>DISCOVERY LEVEL</Text>
+                  <Text style={styles.groupLabel}>Discovery level</Text>
               <Text style={styles.exploreValue}>{exploration}% new</Text>
             </View>
             <View style={styles.exploreRow}>
@@ -330,7 +330,7 @@ export default function ForYouScreen() {
                 <Text style={styles.resultsTitle}>
                   {result.items.length} {result.items.length === 1 ? 'film' : 'films'} for this mood
                 </Text>
-                <Text style={styles.resultsHint}>Tap ··· to tune the engine</Text>
+                <Text style={styles.resultsHint}>Tap ··· on a film to see more or less like it</Text>
               </View>
             ) : null}
           </View>
@@ -348,7 +348,7 @@ export default function ForYouScreen() {
           loading ? (
             <View style={styles.stateBox}>
               <ActivityIndicator color={colors.gold} />
-              <Text style={styles.stateText}>Building a lineup around this moment…</Text>
+              <Text style={styles.stateText}>Finding films for this mood…</Text>
             </View>
           ) : (
             <View style={styles.stateBox}>
@@ -408,14 +408,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 10,
     letterSpacing: 1.6,
-    textTransform: 'uppercase',
   },
   heading: { gap: 8, marginTop: spacing.sm },
   eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 2,
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11,
   },
   moodHint: {
     color: colors.textFaint,

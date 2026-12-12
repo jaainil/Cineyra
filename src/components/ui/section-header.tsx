@@ -44,11 +44,9 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
     fontSize: typeSize.caption,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
   },
   title: {
     color: colors.text,

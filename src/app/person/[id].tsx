@@ -167,7 +167,7 @@ export default function PersonScreen() {
 
         {person.biography ? (
           <View style={styles.section}>
-            <Text style={styles.eyebrow}>BIOGRAPHY</Text>
+            <Text style={styles.eyebrow}>Biography</Text>
             <Text style={styles.bio} numberOfLines={expanded ? undefined : 6}>
               {person.biography}
             </Text>
@@ -204,7 +204,7 @@ export default function PersonScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <View style={styles.sectionHeadText}>
-              <Text style={styles.eyebrow}>FILMOGRAPHY</Text>
+              <Text style={styles.eyebrow}>Filmography</Text>
               <Text style={styles.sectionTitle}>Every credit</Text>
             </View>
             <Text style={styles.count}>{person.credits.length}</Text>
@@ -288,7 +288,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 11,
     letterSpacing: 1.4,
-    textTransform: 'uppercase',
   },
   identity: {
     flexDirection: 'row',

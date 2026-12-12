@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -24,7 +23,6 @@ import {
   DEFAULT_COUNTRY_CODE,
   QUICK_COUNTRIES,
   countryCodeFromLocale,
-  countryFlag,
   countryLabel,
   normalizeCountryCode,
   searchCountries,
@@ -96,9 +94,9 @@ const SUBTITLES: Record<StepKey, string> = {
   industries: 'Pick the industries you return to. We will mix them into your home feed.',
   languages: 'Original audio preferences, separate from industry and region.',
   genres: 'Choose any genres you enjoy.',
-  moods: 'These emotional signals power Mood Match and your Taste DNA.',
+  moods: 'Moods you pick here are used for Mood Match and your taste profile.',
   directors: 'Add directors you trust, if you like.',
-  films: 'Pick films you’ve seen and loved. We’ll use them to suggest something new.',
+  films: 'Pick films you have seen and loved. Recommendations start from these.',
 };
 
 function chunk<T>(items: T[], size: number) {
@@ -457,10 +455,6 @@ export default function OnboardingScreen() {
 
   return (
     <View style={styles.root}>
-      <LinearGradient
-        colors={['rgba(233,182,76,0.16)', 'transparent']}
-        style={styles.glow}
-      />
       <SafeAreaView edges={['top', 'bottom']} style={styles.safe}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -501,7 +495,7 @@ export default function OnboardingScreen() {
             </View>
 
             <View style={styles.heading}>
-              <Text style={styles.eyebrow}>YOUR TASTE PROFILE</Text>
+              <Text style={styles.eyebrow}>Your taste profile</Text>
               <Text style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
@@ -514,9 +508,9 @@ export default function OnboardingScreen() {
                       <Ionicons name="location" size={18} color={colors.gold} />
                     </View>
                     <View style={styles.locationText}>
-                      <Text style={styles.locationEyebrow}>WATCHING FROM</Text>
+                      <Text style={styles.locationEyebrow}>Watching from</Text>
                       <Text style={styles.locationCountry}>
-                        {countryFlag(country)} {countryLabel(country)}
+                        {countryLabel(country)}
                       </Text>
                     </View>
                     <Pressable
@@ -542,12 +536,12 @@ export default function OnboardingScreen() {
                 </View>
 
                 <View style={styles.suggestionBlock}>
-                  <Text style={styles.suggestionLabel}>QUICK PICKS</Text>
+                  <Text style={styles.suggestionLabel}>Quick picks</Text>
                   <View style={styles.suggestionWrap}>
                     {QUICK_COUNTRIES.map((item) => (
                       <Chip
                         key={item.code}
-                        label={`${countryFlag(item.code)} ${item.name}`}
+                        label={item.name}
                         active={country === item.code}
                         onPress={() => selectCountry(item.code)}
                       />
@@ -589,7 +583,6 @@ export default function OnboardingScreen() {
                           accessibilityState={{ selected: active }}
                           onPress={() => selectCountry(item.code)}
                           style={[styles.countryRow, active && styles.countryRowActive]}>
-                          <Text style={styles.countryFlag}>{countryFlag(item.code)}</Text>
                           <Text style={[styles.countryName, active && styles.countryNameActive]}>
                             {item.name}
                           </Text>
@@ -618,7 +611,7 @@ export default function OnboardingScreen() {
               <View style={styles.aiCard}>
                 <View style={styles.aiHeader}>
                   <Ionicons name="sparkles" size={15} color={colors.gold} />
-                  <Text style={styles.aiTitle}>Let AI read your taste</Text>
+                  <Text style={styles.aiTitle}>Describe your taste in one line</Text>
                 </View>
                 <Text style={styles.aiHint}>
                   One line is enough — a mood, a language, a director, or three films you love.
@@ -785,7 +778,7 @@ export default function OnboardingScreen() {
 
                 {debounced.length < 2 ? (
                   <View style={styles.suggestionBlock}>
-                    <Text style={styles.suggestionLabel}>POPULAR PICKS</Text>
+                    <Text style={styles.suggestionLabel}>Popular picks</Text>
                     <View style={styles.suggestionWrap}>
                       {suggestions.map((name) => (
                         <Pressable
@@ -922,7 +915,7 @@ export default function OnboardingScreen() {
             <View style={styles.selectionNote}>
               <Text style={styles.selectionCount}>
                 {stepKey === 'location'
-                  ? `${countryFlag(country)} ${countryLabel(country)}`
+                  ? countryLabel(country)
                   : stepKey === 'industries'
                     ? `${industries.length} selected`
                     : stepKey === 'languages'
@@ -1039,13 +1032,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     paddingHorizontal: spacing.xl,
   },
-  glow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 260,
-  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1097,7 +1083,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 8.5,
     letterSpacing: 0.8,
-    textTransform: 'uppercase',
   },
   progressLabelActive: { color: colors.gold },
   heading: { gap: 7 },
@@ -1144,10 +1129,9 @@ const styles = StyleSheet.create({
   },
   locationText: { flex: 1, gap: 2 },
   locationEyebrow: {
-    color: colors.textFaint,
-    fontFamily: fonts.semibold,
-    fontSize: 8,
-    letterSpacing: 1.4,
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11,
   },
   locationCountry: {
     color: colors.text,
@@ -1201,7 +1185,6 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   countryRowActive: { backgroundColor: 'rgba(233,182,76,0.08)' },
-  countryFlag: { fontSize: 16 },
   countryName: {
     flex: 1,
     color: colors.textSecondary,
@@ -1371,10 +1354,9 @@ const styles = StyleSheet.create({
   },
   suggestionBlock: { gap: 8 },
   suggestionLabel: {
-    color: colors.textFaint,
-    fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.5,
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11,
   },
   suggestionWrap: {
     flexDirection: 'row',

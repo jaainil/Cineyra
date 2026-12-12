@@ -415,7 +415,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 9.5,
     letterSpacing: 0.4,
-    textTransform: 'uppercase',
   },
   tagged: {
     color: colors.textFaint,

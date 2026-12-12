@@ -475,7 +475,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 10,
     letterSpacing: 1.6,
-    textTransform: 'uppercase',
   },
   title: {
     color: colors.text,
@@ -490,7 +489,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 9.5,
     letterSpacing: 1.5,
-    textTransform: 'uppercase',
   },
   sectionBody: {
     borderRadius: radius.lg,

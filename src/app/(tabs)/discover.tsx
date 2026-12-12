@@ -393,8 +393,8 @@ function DiscoverContent() {
                         <ActivityIndicator size="small" color={colors.gold} />
                       </View>
                       <View style={styles.forYouText}>
-                        <Text style={styles.forYouEyebrow}>READING YOUR TASTE DNA</Text>
-                        <Text style={styles.forYouTitle}>Building a shelf around your films…</Text>
+                        <Text style={styles.forYouEyebrow}>Reading your taste profile</Text>
+                        <Text style={styles.forYouTitle}>Finding recommendations from your ratings…</Text>
                       </View>
                     </View>
                   ) : hasPersonalized ? (
@@ -403,7 +403,7 @@ function DiscoverContent() {
                         <Ionicons name="sparkles" size={17} color={colors.gold} />
                       </View>
                       <View style={styles.forYouText}>
-                        <Text style={styles.forYouEyebrow}>PERSONALIZED FOR YOU</Text>
+                        <Text style={styles.forYouEyebrow}>From your taste profile</Text>
                         <Text style={styles.forYouTitle} numberOfLines={2}>
                           {recommendations.tasteDna?.genres.length
                             ? `Because you love ${recommendations.tasteDna.genres.slice(0, 3).map((bar) => bar.label).join(' · ')}`
@@ -428,9 +428,9 @@ function DiscoverContent() {
                         <Ionicons name="options-outline" size={17} color={colors.gold} />
                       </View>
                       <View style={styles.forYouText}>
-                        <Text style={styles.forYouEyebrow}>MAKE DISCOVERY YOURS</Text>
+                        <Text style={styles.forYouEyebrow}>Recommendations</Text>
                         <Text style={styles.forYouTitle}>
-                          Build your Taste DNA to unlock For you.
+                          Rate films in your library to get recommendations here.
                         </Text>
                       </View>
                       <Ionicons name="arrow-forward" size={15} color={colors.gold} />
@@ -519,7 +519,7 @@ function DiscoverContent() {
                             style={StyleSheet.absoluteFill}
                           />
                           <Text style={styles.collectionEyebrow}>
-                            {collection.count ? `${collection.count} FILMS` : 'CURATED'}
+                            {collection.count ? `${collection.count} films` : 'Curated'}
                           </Text>
                           <Text style={styles.collectionTitle} numberOfLines={2}>
                             {collection.title}
@@ -726,10 +726,9 @@ const styles = StyleSheet.create({
   },
   forYouText: { flex: 1, gap: 2 },
   forYouEyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.4,
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11,
   },
   forYouTitle: {
     color: colors.text,
@@ -776,7 +775,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 11,
     letterSpacing: 0.4,
-    textTransform: 'uppercase',
   },
   collectionsAction: {
     color: colors.gold,

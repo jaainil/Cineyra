@@ -241,10 +241,10 @@ export default function SignInScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             <Text accessibilityRole="header" style={styles.headline}>
-              Your life in <Text style={styles.headlineAccent}>frames.</Text>
+              Sign in to Cineyra
             </Text>
             <Text style={styles.subhead}>
-              Keep a diary of what you watch, build a watchlist, and read reviews from other film lovers.
+              Your watchlist, ratings and reviews follow your account across devices.
             </Text>
 
             {isLoading ? (
@@ -564,25 +564,21 @@ const styles = StyleSheet.create({
   backdropA: {
     top: -110,
     left: -70,
-    transform: [{ rotate: '-9deg' }],
     opacity: 0.5,
   },
   backdropB: {
     top: -130,
     right: -80,
-    transform: [{ rotate: '8deg' }],
     opacity: 0.42,
   },
   backdropC: {
     top: 60,
     left: 60,
-    transform: [{ rotate: '4deg' }],
     opacity: 0.18,
   },
   backdropD: {
     top: 40,
     right: 40,
-    transform: [{ rotate: '-5deg' }],
     opacity: 0.16,
   },
   topBar: {
@@ -637,10 +633,6 @@ const styles = StyleSheet.create({
     fontSize: 52,
     lineHeight: 54,
     letterSpacing: -0.5,
-  },
-  headlineAccent: {
-    fontFamily: fonts.displayItalic,
-    color: colors.gold,
   },
   subhead: {
     color: colors.textSecondary,

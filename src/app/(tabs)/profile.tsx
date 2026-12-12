@@ -22,7 +22,7 @@ import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
-import { countryFlag, countryLabel } from '@/constants/countries';
+import { countryLabel } from '@/constants/countries';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useAccountData } from '@/lib/account-data';
 import { api } from '@/lib/api';
@@ -79,9 +79,9 @@ export default function ProfileScreen() {
   if (!user) {
     return (
       <AuthWall
-        eyebrow="YOUR SCREENING ROOM"
-        title="Your vault awaits."
-        subtitle="Sign in to keep a diary of every film, rate out of 10, and share your taste with the world."
+        eyebrow="Profile"
+        title="Your watchlist, ratings and reviews."
+        subtitle="Sign in to keep a diary of films you have watched and rate them out of 10."
         bullets={[
           'Your watchlist, ratings and reviews in one place',
           'A profile the community can discover',
@@ -201,7 +201,7 @@ export default function ProfileScreen() {
         />
       }>
       <View style={styles.headerRow}>
-        <Text style={styles.eyebrow}>YOUR SCREENING ROOM</Text>
+        <Text style={styles.eyebrow}>{user.name?.split(' ')[0] ?? 'Profile'}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Sign out"
@@ -340,7 +340,7 @@ export default function ProfileScreen() {
           <Ionicons name="time-outline" size={18} color={colors.gold} />
         </View>
         <View style={styles.watchTimeText}>
-          <Text style={styles.watchTimeEyebrow}>COLLECTIVE WATCH TIME</Text>
+              <Text style={styles.watchTimeEyebrow}>Watch time</Text>
           <Text style={styles.watchTimeValue}>{formatWatchTime(stats.watchMinutes)}</Text>
           <Text style={styles.watchTimeBody}>Films, series and episodes together.</Text>
         </View>
@@ -350,8 +350,8 @@ export default function ProfileScreen() {
         <View style={styles.dnaCard}>
           <View style={styles.dnaHeader}>
             <View style={styles.dnaHeaderText}>
-              <Text style={styles.dnaEyebrow}>YOUR TASTE DNA</Text>
-              <Text style={styles.dnaTitle}>The shape of your film brain.</Text>
+              <Text style={styles.dnaEyebrow}>Taste profile</Text>
+              <Text style={styles.dnaTitle}>What your ratings say</Text>
             </View>
             <View style={styles.dnaScore}>
               <Text style={styles.dnaScoreValue}>{Math.round(tasteDna.confidence * 100)}%</Text>
@@ -382,8 +382,8 @@ export default function ProfileScreen() {
         <View style={styles.tasteCard}>
           <View style={styles.tasteHeader}>
             <View style={styles.tasteHeaderText}>
-              <Text style={styles.tasteEyebrow}>YOUR TASTE</Text>
-              <Text style={styles.tasteSummary}>{tasteSummary || 'Your film DNA'}</Text>
+              <Text style={styles.tasteEyebrow}>Taste</Text>
+              <Text style={styles.tasteSummary}>{tasteSummary || 'Genres and industries you rate highly'}</Text>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -397,7 +397,7 @@ export default function ProfileScreen() {
           <View style={styles.tasteChips}>
             <View style={styles.tasteChip}>
               <Text style={styles.tasteChipText}>
-                {countryFlag(profile.taste.country)} {countryLabel(profile.taste.country)}
+                {countryLabel(profile.taste.country)}
               </Text>
             </View>
             {profile.taste.industries.map((key) => (
@@ -730,7 +730,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 10,
     letterSpacing: 0.5,
-    textTransform: 'uppercase',
     marginTop: 4,
   },
   input: {
@@ -893,7 +892,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 8.5,
     letterSpacing: 1,
-    textTransform: 'uppercase',
   },
   dnaBarRow: { gap: 3 },
   dnaBarTop: {
@@ -1089,7 +1087,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 9.5,
     letterSpacing: 1.4,
-    textTransform: 'uppercase',
     paddingTop: 8,
     paddingBottom: 6,
   },

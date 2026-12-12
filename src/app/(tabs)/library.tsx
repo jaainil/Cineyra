@@ -94,13 +94,13 @@ export default function LibraryScreen() {
   if (!user) {
     return (
       <AuthWall
-        eyebrow="YOUR PERSONAL COLLECTION"
-        title="A home for every film you keep."
-        subtitle="Track what you want to see, remember what you loved, and rate it your way."
+        eyebrow="Library"
+        title="Your watchlist, watched films and ratings."
+        subtitle="Save titles for later, mark them watched, and rate each one out of 10."
         bullets={[
-          'Build a watchlist that actually gets watched',
-          'Rate films out of 10 and keep a viewing diary',
-          'Share reviews with a community of film lovers',
+          'Watchlist and viewing history in one place',
+          'Ratings out of 10, favourites, and a diary by date',
+          'Reviews you can publish or keep private',
         ]}
       />
     );
@@ -139,7 +139,6 @@ export default function LibraryScreen() {
           <View style={styles.header}>
             <View style={styles.titleRow}>
               <View>
-                <Text style={styles.eyebrow}>YOUR PERSONAL COLLECTION</Text>
                 <Text style={styles.title}>Library</Text>
               </View>
               <Pressable

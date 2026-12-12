@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -50,10 +49,6 @@ function LibraryCardComponent({
             <Ionicons name={entry.mediaType === 'tv' ? 'tv-outline' : 'film-outline'} size={22} color={colors.textFaint} />
           </View>
         )}
-        <LinearGradient
-          colors={['transparent', 'rgba(8,8,11,0.7)']}
-          style={styles.posterGradient}
-        />
         {entry.favorite ? (
           <View style={styles.heart}>
             <Ionicons name="heart" size={11} color={colors.ink} />
@@ -92,13 +87,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-  },
-  posterGradient: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '50%',
   },
   placeholder: {
     alignItems: 'center',

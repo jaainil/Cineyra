@@ -19,9 +19,9 @@ export function getReleaseStatus(date: string | null | undefined): ReleaseStatus
 }
 
 export function countdownLabel(days: number) {
-  if (days === 1) return 'IN 1 DAY';
-  if (days < 1) return 'OUT NOW';
-  return `IN ${days} DAYS`;
+  if (days === 1) return 'Tomorrow';
+  if (days < 1) return 'Out now';
+  return `In ${days} days`;
 }
 
 /** Releases this close get the urgent red treatment instead of brand gold. */
@@ -38,11 +38,12 @@ export function countdownTone(status: ReleaseStatus): CountdownTone {
 }
 
 /**
- * Badge gradients for release countdowns. Upcoming releases stay in the brand
- * gold until the final week, then switch to red so the countdown feels urgent.
+ * Badge colours for release countdowns. Upcoming releases stay in the brand
+ * gold until the final week, then switch to red so the countdown reads urgent.
+ * Flat colour only — the poster art carries the colour on these cards.
  */
-export const COUNTDOWN_GRADIENTS = {
-  brand: ['#FFD87A', '#B98A2E'],
-  urgent: ['#FF7268', '#B3261E'],
-  new: ['#E4573D', '#E9B64C'],
-} as const satisfies Record<CountdownTone, readonly [string, string]>;
+export const COUNTDOWN_COLORS = {
+  brand: '#E3B341',
+  urgent: '#C63A22',
+  new: '#D95336',
+} as const satisfies Record<CountdownTone, string>;

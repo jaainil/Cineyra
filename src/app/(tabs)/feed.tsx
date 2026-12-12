@@ -129,7 +129,7 @@ function FeedContent() {
           <View style={styles.header}>
             <View style={styles.titleRow}>
               <View>
-                <Text style={styles.eyebrow}>COMMUNITY REVIEWS</Text>
+                <Text style={styles.eyebrow}>Community reviews</Text>
                 <Text style={styles.title}>The Reel</Text>
               </View>
               <View style={styles.headerActions}>
@@ -231,8 +231,8 @@ function FeedContent() {
           ) : (
             <EmptyState
               icon="chatbubble-ellipses-outline"
-              title="The reel is quiet"
-              body="No reviews yet. Watch something tonight and be the first voice here."
+              title="No reviews yet"
+              body="Reviews from people you follow will appear here."
               actionLabel="Find a film"
               onAction={() => router.push('/discover')}
             />
@@ -350,7 +350,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 11,
     letterSpacing: 0.4,
-    textTransform: 'uppercase',
   },
   listCount: {
     color: colors.textFaint,

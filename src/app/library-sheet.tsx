@@ -37,24 +37,24 @@ const SEGMENTS: Record<
   }
 > = {
   watchlist: {
-    eyebrow: 'SAVED FOR LATER',
+    eyebrow: 'Saved for later',
     title: 'Watchlist',
     emptyTitle: 'Your watchlist is empty',
-    emptyBody: 'Find something that looks like your kind of night.',
+    emptyBody: 'Titles you save will appear here.',
     icon: 'bookmark-outline',
   },
   watched: {
-    eyebrow: 'YOUR VIEWING DIARY',
+    eyebrow: 'Viewing history',
     title: 'Watched',
     emptyTitle: 'Nothing watched yet',
     emptyBody: 'Mark a film as watched and it will live here.',
     icon: 'checkmark-circle-outline',
   },
   favorites: {
-    eyebrow: 'YOUR PERSONAL CANON',
+    eyebrow: 'Favourites',
     title: 'Favourites',
     emptyTitle: 'No favourites yet',
-    emptyBody: 'Tap the heart on a film to keep it close.',
+    emptyBody: 'Tap the heart on a film to save it here.',
     icon: 'heart-outline',
   },
 };
