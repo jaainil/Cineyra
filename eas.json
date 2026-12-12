@@ -55,7 +55,7 @@
   "submit": {
     "production": {
       "android": {
-        "track": "internal"
+        "track": "production"
       },
       "ios": {
         "metadataPath": "store-assets/store.config.json"

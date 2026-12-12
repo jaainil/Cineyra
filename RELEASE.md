@@ -124,10 +124,10 @@ secret; release reminders also materialize in-app on open.
   future app pick it via *Choose saved key* in that app's Android
   credentials). Verified end-to-end: build 8 → Internal and build 9 →
   Production both submitted via `eas submit`.
-  `eas.json` keeps `submit.production.android.track: "internal"` on
-  purpose — to submit straight to Production, temporarily set the
-  track to `production` (as done for build 9) or submit to Internal
-  and promote in the Console. Cleanup (11 Dec 2026): the older SA
+  `eas.json` sets `submit.production.android.track: "production"` —
+  submits go straight to the Production track, no Internal step
+  (build 11 submitted direct to Production on 12 Dec 2026).
+  Cleanup (11 Dec 2026): the older SA
   invite (`google-play-console-account@expo-516817…`) was removed
   from Play Console Users and permissions, and the GCP projects
   `expo-516817` (its home), `cineyra-play-submit` (dormant, created
@@ -175,17 +175,11 @@ Original setup steps, for reference if a second app/key is ever needed:
 
 No Apple Developer membership yet (confirmed 5 Dec 2026). Every
 non-interactive iOS build fails fast with *"Credentials are not set
-up. Run this command again in interactive mode"* — most recently the
-Expo Workflow production build `2d418e2e` on 6 Dec 2026 (initiated by
-the GitHub App on push to `master`; the Android build from the same
-push was unaffected). No flag, env var, or local `credentials.json`
-can bypass this: generating the Apple Distribution Certificate +
-provisioning profile requires signing in to an Apple Developer
-Program account with 2FA, which only works in a real terminal.
-Until then the `build_ios` job is commented out in
-`.eas/workflows/deploy-to-production.yml` so master pushes don't
-keep failing (and burning remote build numbers) on iOS. That
-workflow is build-only (no store submit, no OTA publish) — see §6.5.
+up. Run this command again in interactive mode"*. No flag, env var,
+or local `credentials.json` can bypass this: generating the Apple
+Distribution Certificate + provisioning profile requires signing in
+to an Apple Developer Program account with 2FA, which only works in
+a real terminal.
 
 Once you have joined the program, run this one time **in your own
 terminal** (not via an agent, CI, or `--non-interactive`):
@@ -195,13 +189,11 @@ npx eas-cli@latest build --platform ios --profile production
 # interactive: sign in with your Apple ID, approve 2FA, and let EAS
 # generate the distribution certificate + provisioning profile;
 # they are stored on Expo servers ("remote" credentials) and reused
-# by every later non-interactive/workflow build.
+# by every later non-interactive build.
 # Verify afterwards: npx eas-cli@latest credentials --platform ios
 ```
 
-Then uncomment `build_ios` in `deploy-to-production.yml` and push.
-It only builds — submitting to App Store Connect stays a manual
-`eas submit` step (§6).
+Submitting to App Store Connect is a manual `eas submit` step (§6).
 
 Then proceed:
 
@@ -240,19 +232,19 @@ initialized/incrementing server-side.
 ## 6. ⚠️ Submit
 
 ```bash
-# Google Play — first upload goes to the Internal testing track (eas.json)
+# Google Play — goes straight to the Production track (eas.json)
 npx eas-cli@latest submit --platform android --profile production
 
 # App Store — uploads the build to App Store Connect
 npx eas-cli@latest submit --platform ios --profile production
 ```
 
-- **Play:** after the first upload completes the listing/policy tasks
-  in the Console, create a Production release from the internal build
-  (or change `submit.production.android.track` to `production` and
-  re-submit the same build). Answer the review questions; expect
-  1–7 days for first review. Also complete account-deletion URL
-  requirements (in-app deletion exists — declare it).
+- **Play:** `eas submit` uploads straight to the Production track
+  (`submit.production.android.track: "production"` in `eas.json`) and
+  sends the release for review. Managed publishing is OFF, so an
+  approved release publishes automatically. Expect 1–7 days for
+  review. Also complete account-deletion URL requirements (in-app
+  deletion exists — declare it).
 - **iOS:** after the build processes in App Store Connect, push the
   listing metadata:
   ```bash
@@ -265,49 +257,6 @@ npx eas-cli@latest submit --platform ios --profile production
   (Free), and submit for review. Manual release is configured
   (`automaticRelease: false`) — release from App Store Connect after
   approval.
-- Optional automation: `.eas/workflows/` submit jobs (see Expo docs)
-  once `EXPO_TOKEN` and credentials are in place.
-
-## 6.5 Release automation — Expo Workflows (`.eas/workflows/`)
-
-CI/CD designed for React Native: Expo Workflows run on Expo
-infrastructure (no self-hosted runners, no `EXPO_TOKEN` to manage for
-GitHub-triggered runs). All files below pass
-`eas workflow:validate`.
-
-| Workflow | Trigger | What it does |
-| --- | --- | --- |
-| `deploy-to-production.yml` | Push to `master` | **Build only — no publishing:** fingerprints native code → if a matching production build already exists, skips; otherwise builds Android (and iOS, once credentials exist) production. Nothing is submitted to the stores and no OTA update is published from automation; submit/publish manually with `eas submit` / `eas update` (§6) after reviewing the build |
-| `publish-preview-update.yml` | Push to any non-`master` branch | Publishes an Expo Update preview to a branch named after the git branch, for team testing in dev/preview builds |
-| `create-development-builds.yml` | Manual only | Builds Android dev + iOS Simulator dev builds on demand |
-
-**One-time activation (push triggers):** link the GitHub repository in
-the Expo dashboard — project **Settings → GitHub → Connect**
-(`jaainil/Cineyra`). Until linked, run any workflow manually:
-
-```bash
-npx eas-cli@latest workflow:run .eas/workflows/deploy-to-production.yml
-npx eas-cli@latest workflow:run .eas/workflows/create-development-builds.yml
-# or: npm run workflow:deploy-prod / npm run workflow:dev-builds
-```
-
-Notes:
-
-- The iOS build job in `deploy-to-production.yml` is commented out
-  until the one-time interactive iOS credential setup (§4) is done —
-  workflow runs are non-interactive and cannot create Apple
-  credentials. After that setup, uncomment `build_ios`; the Android
-  build job is unaffected either way. There are deliberately no
-  submit/update jobs in this workflow — automation only builds.
-- Web hosting is on Vercel (§0), so there is deliberately no
-  EAS-Hosting `deploy` workflow — Vercel deploys via its Git
-  integration / `vercel deploy --prod` instead.
-- Existing GitHub Actions CI (`.github/workflows/ci.yml`) still gates
-  every PR/push with typecheck, lint, tests, doctor and bundle exports;
-  Expo Workflows handle production builds after that (build only —
-  no submit/OTA publishing in automation; see table above).
-- Skip a run with `[eas skip]` in the commit message.
-
 ## 7. HTTPS app links
 
 - ✅ Android done (11 Dec 2026): `public/.well-known/assetlinks.json`
