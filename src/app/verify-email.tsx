@@ -57,7 +57,7 @@ export default function VerifyEmailScreen() {
         ) : (
           <Ionicons
             name={state === 'ok' ? 'checkmark-circle' : 'alert-circle'}
-            size={34}
+            size={30}
             color={state === 'ok' ? colors.success : colors.danger}
           />
         )}

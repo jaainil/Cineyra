@@ -19,7 +19,7 @@ import { MovieRail } from '@/components/ui/movie-rail';
 import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
-import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { isNotFoundMessage, useApi } from '@/hooks/use-api';
 import { useAuth } from '@/lib/auth-context';
 import { formatWatchTime } from '@/lib/format';
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  content: { paddingHorizontal: 20, gap: spacing.xl },
+  content: { paddingHorizontal: 20, gap: 20 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -342,14 +342,14 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 34,
-    lineHeight: 38,
-    marginTop: 4,
+    fontSize: 26,
+    lineHeight: 30,
+    marginTop: 2,
   },
   handle: {
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   joined: {
     color: colors.textFaint,
@@ -359,11 +359,11 @@ const styles = StyleSheet.create({
   bio: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 19,
     textAlign: 'center',
     maxWidth: 320,
-    marginTop: 6,
+    marginTop: 4,
   },
   stats: {
     flexDirection: 'row',
@@ -372,40 +372,40 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  stat: { flex: 1, alignItems: 'center', gap: 1 },
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 25,
-    lineHeight: 27,
+    fontSize: 20,
+    lineHeight: 22,
   },
   statValueAccent: { color: colors.gold },
   statLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 10,
   },
   divider: {
     width: StyleSheet.hairlineWidth,
-    height: 24,
+    height: 22,
     backgroundColor: colors.border,
   },
   watchTime: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
+    gap: 11,
+    padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   watchTimeIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.09)',
@@ -414,14 +414,14 @@ const styles = StyleSheet.create({
   watchTimeLabel: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.5,
+    fontSize: 9.5,
+    letterSpacing: 1.3,
   },
   watchTimeValue: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 26,
-    lineHeight: 29,
+    fontSize: 20,
+    lineHeight: 23,
   },
   taste: { gap: 12, marginHorizontal: -20 },
   tasteBody: { paddingHorizontal: 20, gap: 12 },

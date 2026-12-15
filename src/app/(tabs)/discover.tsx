@@ -21,7 +21,7 @@ import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PosterCard } from '@/components/ui/poster-card';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
-import { colors, fonts, posterUrl, radius, spacing, touchTarget, typeSize } from '@/constants/tokens';
+import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAccountData } from '@/lib/account-data';
@@ -317,7 +317,7 @@ function DiscoverContent() {
                   accessibilityLabel="Release calendar"
                   onPress={() => router.push('/calendar')}
                   style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-                  <Ionicons name="calendar-outline" size={18} color={colors.text} />
+                  <Ionicons name="calendar-outline" size={17} color={colors.text} />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -329,7 +329,7 @@ function DiscoverContent() {
                     router.push(`/${pick.mediaType}/${pick.id}`);
                   }}
                   style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-                  <Ionicons name="shuffle" size={18} color={colors.gold} />
+                  <Ionicons name="shuffle" size={17} color={colors.gold} />
                 </Pressable>
               </View>
             </View>
@@ -337,7 +337,7 @@ function DiscoverContent() {
             <View style={[styles.searchBar, focused && styles.searchBarFocused]}>
               <Ionicons
                 name="search"
-                size={18}
+                size={17}
                 color={focused ? colors.gold : colors.textFaint}
               />
               <TextInput
@@ -482,11 +482,12 @@ function DiscoverContent() {
                   <View style={styles.collectionsWrap}>
                     <View style={styles.collectionsHeader}>
                       <Text style={styles.collectionsTitle}>Collections</Text>
-                      <Pressable
-                        onPress={() => router.push('/collections')}
-                        style={({ pressed }) => [pressed && styles.pressed]}>
-                        <Text style={styles.collectionsAction}>See all</Text>
-                      </Pressable>
+                        <Pressable
+                          onPress={() => router.push('/collections')}
+                          style={({ pressed }) => [styles.collectionsLink, pressed && styles.pressed]}>
+                          <Text style={styles.collectionsAction}>See all</Text>
+                          <Ionicons name="chevron-forward" size={12} color={colors.gold} />
+                        </Pressable>
                     </View>
                     <ScrollView
                       horizontal
@@ -606,7 +607,10 @@ function DiscoverContent() {
               {loadingMore ? (
                 <ActivityIndicator size="small" color={colors.gold} />
               ) : (
-                <Text style={styles.loadMoreText}>Load more films</Text>
+                <>
+                  <Ionicons name="chevron-down" size={14} color={colors.text} />
+                  <Text style={styles.loadMoreText}>Load more films</Text>
+                </>
               )}
             </Pressable>
           ) : (
@@ -624,8 +628,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   headerWrap: {
-    gap: 14,
-    paddingBottom: 18,
+    gap: 12,
+    paddingBottom: 16,
   },
   titleRow: {
     flexDirection: 'row',
@@ -637,17 +641,18 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 42,
-    lineHeight: 44,
+    fontSize: 28,
+    lineHeight: 31,
+    letterSpacing: -0.2,
   },
   headerActions: {
     flexDirection: 'row',
     gap: 8,
   },
   iconButton: {
-    width: touchTarget,
-    height: touchTarget,
-    borderRadius: radius.pill,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -657,13 +662,13 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    minHeight: 52,
+    gap: 8,
+    minHeight: 44,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
   },
   searchBarFocused: {
     borderColor: 'rgba(233,182,76,0.5)',
@@ -674,13 +679,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: typeSize.body,
-    paddingVertical: spacing.md,
+    fontSize: 14,
+    paddingVertical: spacing.sm,
   },
   clearSearch: {
-    width: touchTarget,
-    minHeight: touchTarget,
-    marginRight: -spacing.md,
+    width: 38,
+    minHeight: 38,
+    marginRight: -12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -692,11 +697,11 @@ const styles = StyleSheet.create({
   discoveryAction: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    minHeight: 46,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.md,
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -704,22 +709,22 @@ const styles = StyleSheet.create({
   discoveryActionLabel: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: 12.5,
   },
   forYouCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
-    padding: 13,
+    gap: 10,
+    padding: 11,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: 1,
     borderColor: 'rgba(233,182,76,0.26)',
   },
   forYouIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.09)',
@@ -728,12 +733,12 @@ const styles = StyleSheet.create({
   forYouEyebrow: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 10.5,
   },
   forYouTitle: {
     color: colors.text,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
   },
   forYouAction: {
@@ -774,25 +779,31 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontFamily: fonts.semibold,
     fontSize: 11,
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
+  },
+  collectionsLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
+    paddingVertical: 4,
   },
   collectionsAction: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   collectionRow: {
     gap: 10,
     paddingRight: 20,
   },
   collectionCard: {
-    width: 188,
-    height: 102,
+    width: 176,
+    height: 94,
     borderRadius: radius.lg,
     overflow: 'hidden',
-    padding: 12,
+    padding: 10,
     justifyContent: 'flex-end',
-    gap: 3,
+    gap: 2,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -800,14 +811,14 @@ const styles = StyleSheet.create({
   collectionEyebrow: {
     color: colors.gold,
     fontFamily: fonts.bold,
-    fontSize: 8,
-    letterSpacing: 1,
+    fontSize: 8.5,
+    letterSpacing: 0.8,
   },
   collectionTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 20,
-    lineHeight: 21,
+    fontSize: 17,
+    lineHeight: 19,
   },
   searchMeta: {
     paddingTop: 2,
@@ -851,14 +862,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   loadMore: {
-    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 5,
+    marginTop: 14,
     marginBottom: 8,
-    height: 48,
-    borderRadius: radius.md,
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: radius.pill,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
-    alignItems: 'center',
     justifyContent: 'center',
   },
   loadMoreText: {

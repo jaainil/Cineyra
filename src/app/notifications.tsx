@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
-import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, radius } from '@/constants/tokens';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { confirmAction } from '@/lib/confirm';
@@ -156,7 +156,7 @@ export default function NotificationsScreen() {
                 accessibilityLabel="Go back"
                 onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
                 style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-                <Ionicons name="arrow-back" size={20} color={colors.text} />
+                <Ionicons name="arrow-back" size={18} color={colors.text} />
               </Pressable>
               <Text style={styles.title}>Notifications</Text>
             </View>
@@ -196,14 +196,14 @@ export default function NotificationsScreen() {
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
               {release ? (
                 <View style={styles.releaseIcon}>
-                  <Ionicons name="notifications" size={18} color={colors.ink} />
+                  <Ionicons name="notifications" size={16} color={colors.ink} />
                 </View>
               ) : (
                 <Avatar
                   name={actor}
                   uri={item.actor?.avatarUrl ?? null}
                   seed={item.actor?.id ?? String(item.id)}
-                  size={40}
+                  size={38}
                 />
               )}
               <View style={styles.rowText}>
@@ -302,12 +302,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   root: { flex: 1, backgroundColor: colors.ink },
-  content: { paddingHorizontal: spacing.xl },
+  content: { paddingHorizontal: 20 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingBottom: 20,
+    gap: 10,
+    paddingBottom: 12,
   },
   back: {
     width: 38,
@@ -323,15 +323,16 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 30,
+    fontSize: 24,
+    lineHeight: 28,
   },
   clearRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    paddingBottom: 8,
+    paddingBottom: 4,
   },
   clear: {
-    minHeight: 34,
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -356,13 +357,13 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
+    gap: 10,
+    paddingVertical: 11,
   },
   releaseIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.gold,
@@ -371,8 +372,8 @@ const styles = StyleSheet.create({
   rowTitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
   },
   strong: {
     color: colors.text,
@@ -386,8 +387,8 @@ const styles = StyleSheet.create({
   meta: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   time: {
     color: colors.textFaint,
@@ -408,7 +409,7 @@ const styles = StyleSheet.create({
   },
   tagAccept: {
     paddingHorizontal: 10,
-    height: 30,
+    height: 28,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -421,7 +422,7 @@ const styles = StyleSheet.create({
   },
   tagDecline: {
     paddingHorizontal: 9,
-    height: 30,
+    height: 28,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -437,6 +438,6 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
   },
-  loading: { paddingVertical: 80, alignItems: 'center' },
+  loading: { paddingVertical: 60, alignItems: 'center' },
   pressed: { opacity: 0.75 },
 });

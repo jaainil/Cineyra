@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, fonts, radius, spacing, touchTarget, typeSize } from '@/constants/tokens';
+import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { useAuth } from '@/lib/auth-context';
 
@@ -223,7 +223,7 @@ export default function SignInScreen() {
           <View style={styles.topBar}>
             <View style={styles.brand}>
               <View style={styles.brandMark}>
-                <Ionicons name="film" size={18} color={colors.ink} />
+                <Ionicons name="film" size={15} color={colors.ink} />
               </View>
               <Text style={styles.brandName}>CINEYRA</Text>
             </View>
@@ -232,7 +232,7 @@ export default function SignInScreen() {
               accessibilityLabel="Close"
               onPress={leaveScreen}
               style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
-              <Ionicons name="close" size={22} color={colors.text} />
+              <Ionicons name="close" size={19} color={colors.text} />
             </Pressable>
           </View>
 
@@ -269,7 +269,7 @@ export default function SignInScreen() {
                   onPress={() => finishAuth(params.returnTo)}
                   style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}>
                   <Text style={styles.ctaText}>{params.returnTo ? 'Continue' : 'Go to my account'}</Text>
-                  <Ionicons name="arrow-forward" size={18} color={colors.ink} />
+                  <Ionicons name="arrow-forward" size={16} color={colors.ink} />
                 </Pressable>
                 <Pressable accessibilityRole="button" onPress={() => void signOut()} style={styles.textButton}>
                   <Text style={styles.textButtonLabel}>Sign out</Text>
@@ -353,7 +353,7 @@ export default function SignInScreen() {
                       onPress={() => setShowPassword((v) => !v)}>
                       <Ionicons
                         name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                        size={20}
+                        size={18}
                         color={colors.textFaint}
                       />
                     </Pressable>
@@ -468,7 +468,7 @@ export default function SignInScreen() {
                       <Text style={styles.ctaText}>
                         {isSignup ? 'Create account' : 'Sign in'}
                       </Text>
-                      <Ionicons name="arrow-forward" size={18} color={colors.ink} />
+                      <Ionicons name="arrow-forward" size={16} color={colors.ink} />
                     </>
                   )}
                 </Pressable>
@@ -585,7 +585,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: 20,
     paddingTop: spacing.sm,
   },
   brand: {
@@ -594,9 +594,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   brandMark: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
+    width: 26,
+    height: 26,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.gold,
@@ -604,13 +604,13 @@ const styles = StyleSheet.create({
   brandName: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 12,
-    letterSpacing: 3.2,
+    fontSize: 11.5,
+    letterSpacing: 2.8,
   },
   closeButton: {
-    width: touchTarget,
-    height: touchTarget,
-    borderRadius: radius.pill,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.07)',
@@ -622,24 +622,24 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 480,
     alignSelf: 'center',
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xxl,
-    paddingBottom: spacing.xxl,
-    gap: spacing.lg,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 28,
+    gap: 14,
   },
   headline: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 52,
-    lineHeight: 54,
-    letterSpacing: -0.5,
+    fontSize: 34,
+    lineHeight: 37,
+    letterSpacing: -0.3,
   },
   subhead: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: typeSize.body,
-    lineHeight: 24,
-    marginBottom: spacing.sm,
+    fontSize: 13.5,
+    lineHeight: 21,
+    marginBottom: spacing.xs,
   },
   card: {
     backgroundColor: 'transparent',
@@ -664,8 +664,8 @@ const styles = StyleSheet.create({
   },
   switchItem: {
     flex: 1,
-    minHeight: touchTarget,
-    paddingVertical: spacing.sm,
+    minHeight: 36,
+    paddingVertical: 6,
     paddingHorizontal: spacing.xs,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -679,31 +679,31 @@ const styles = StyleSheet.create({
   switchLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: typeSize.secondary,
+    fontSize: 12.5,
     textAlign: 'center',
   },
   switchLabelActive: {
     color: colors.text,
   },
   field: {
-    gap: 7,
+    gap: 6,
   },
   fieldLabel: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: typeSize.secondary,
+    fontSize: 12.5,
     marginLeft: 2,
   },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     backgroundColor: colors.panelInset,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    paddingHorizontal: 14,
-    minHeight: 52,
+    paddingHorizontal: 12,
+    minHeight: 46,
   },
   inputWrapFocused: {
     borderColor: 'rgba(233,182,76,0.55)',
@@ -714,13 +714,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: typeSize.body,
-    paddingVertical: spacing.md,
+    fontSize: 14,
+    paddingVertical: 10,
   },
   passwordToggle: {
-    marginRight: -spacing.md,
-    width: touchTarget,
-    minHeight: touchTarget,
+    marginRight: -10,
+    width: 40,
+    minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -737,18 +737,18 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.danger,
     fontFamily: fonts.body,
-    fontSize: typeSize.secondary,
-    lineHeight: 21,
+    fontSize: 12.5,
+    lineHeight: 19,
   },
   forgotButton: {
     alignSelf: 'flex-end',
-    minHeight: touchTarget,
+    minHeight: 32,
     justifyContent: 'center',
   },
   forgotText: {
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: typeSize.secondary,
+    fontSize: 12.5,
   },
   verifyBox: {
     flexDirection: 'row',
@@ -786,13 +786,13 @@ const styles = StyleSheet.create({
     columnGap: spacing.lg,
   },
   verifyAction: {
-    minHeight: touchTarget,
+    minHeight: 36,
     justifyContent: 'center',
   },
   verifyActionText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: typeSize.secondary,
+    fontSize: 12.5,
   },
   codeRow: {
     flexDirection: 'row',
@@ -804,20 +804,20 @@ const styles = StyleSheet.create({
   codeInput: {
     flexGrow: 1,
     minWidth: 125,
-    minHeight: touchTarget,
-    borderRadius: radius.sm,
-    borderWidth: 1,
+    minHeight: 42,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(233,182,76,0.35)',
     backgroundColor: 'rgba(8,8,11,0.5)',
     paddingHorizontal: 10,
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: typeSize.body,
+    fontSize: 14,
   },
   codeButton: {
-    minHeight: touchTarget,
+    minHeight: 42,
     paddingHorizontal: 14,
-    borderRadius: radius.sm,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.gold,
@@ -828,7 +828,7 @@ const styles = StyleSheet.create({
   codeButtonText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: typeSize.secondary,
+    fontSize: 12.5,
   },
   successBox: {
     flexDirection: 'row',
@@ -850,12 +850,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 7,
     backgroundColor: colors.gold,
-    borderRadius: radius.md,
-    minHeight: 52,
+    borderRadius: radius.pill,
+    minHeight: 46,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingVertical: 10,
     marginTop: spacing.xs,
   },
   ctaPressed: {
@@ -868,14 +868,14 @@ const styles = StyleSheet.create({
   ctaText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: typeSize.body,
+    fontSize: 14,
     textAlign: 'center',
   },
   legalLinks: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: typeSize.caption,
-    lineHeight: 18,
+    fontSize: 11.5,
+    lineHeight: 17,
     textAlign: 'center',
     paddingHorizontal: spacing.sm,
   },
@@ -885,18 +885,18 @@ const styles = StyleSheet.create({
   },
   guestButton: {
     alignSelf: 'center',
-    minHeight: touchTarget,
+    minHeight: 36,
     justifyContent: 'center',
   },
   guestLabel: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: typeSize.secondary,
+    fontSize: 12.5,
   },
   avatar: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
@@ -905,25 +905,25 @@ const styles = StyleSheet.create({
   avatarLetter: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 22,
+    fontSize: 20,
   },
   signedInTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 28,
+    fontSize: 22,
     textAlign: 'center',
   },
   signedInEmail: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13,
+    fontSize: 12.5,
     textAlign: 'center',
     marginBottom: spacing.sm,
   },
   textButton: {
     alignSelf: 'center',
     padding: spacing.sm,
-    minHeight: touchTarget,
+    minHeight: 36,
     justifyContent: 'center',
   },
   textButtonLabel: {

@@ -975,7 +975,7 @@ export default function OnboardingScreen() {
                   </Text>
                   <Ionicons
                     name={step < steps.length - 1 ? 'arrow-forward' : 'sparkles'}
-                    size={17}
+                    size={15}
                     color={colors.ink}
                   />
                 </>
@@ -995,7 +995,7 @@ const styles = StyleSheet.create({
   loadErrorTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 22,
+    fontSize: 20,
     textAlign: 'center',
   },
   loadErrorBody: {
@@ -1010,8 +1010,8 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   loadErrorButton: {
-    minHeight: 44,
-    paddingHorizontal: 22,
+    minHeight: 38,
+    paddingHorizontal: 18,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1022,7 +1022,7 @@ const styles = StyleSheet.create({
   loadErrorButtonText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: 12.5,
   },
   loadingRoot: {
     flex: 1,
@@ -1059,13 +1059,13 @@ const styles = StyleSheet.create({
   skip: {
     color: colors.textSecondary,
     fontFamily: fonts.semibold,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   content: {
     paddingHorizontal: 20,
-    paddingTop: spacing.lg,
-    paddingBottom: 120,
-    gap: spacing.xl,
+    paddingTop: 12,
+    paddingBottom: 104,
+    gap: 18,
   },
   progressRow: {
     flexDirection: 'row',
@@ -1081,34 +1081,34 @@ const styles = StyleSheet.create({
   progressLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 8.5,
-    letterSpacing: 0.8,
+    fontSize: 9,
+    letterSpacing: 0.6,
   },
   progressLabelActive: { color: colors.gold },
-  heading: { gap: 7 },
+  heading: { gap: 6 },
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 1.8,
+    fontSize: 9.5,
+    letterSpacing: 1.6,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 34,
-    lineHeight: 37,
+    fontSize: 26,
+    lineHeight: 29,
   },
   subtitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
     fontSize: 12.5,
-    lineHeight: 19,
+    lineHeight: 18,
     maxWidth: 350,
   },
   locationStep: { gap: 14 },
   locationCard: {
-    gap: 8,
-    padding: 13,
+    gap: 7,
+    padding: 11,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1120,9 +1120,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   locationIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.12)',
@@ -1136,14 +1136,14 @@ const styles = StyleSheet.create({
   locationCountry: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 14,
+    fontSize: 13,
   },
   locationButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 10,
-    height: 32,
+    height: 30,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(233,182,76,0.1)',
     borderWidth: StyleSheet.hairlineWidth,
@@ -1157,13 +1157,13 @@ const styles = StyleSheet.create({
   locationMessage: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 11,
     lineHeight: 15,
   },
   locationPrivacy: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 9,
+    fontSize: 9.5,
     lineHeight: 13,
     opacity: 0.85,
   },
@@ -1179,7 +1179,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    height: 42,
+    height: 40,
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
@@ -1199,10 +1199,10 @@ const styles = StyleSheet.create({
   industryRow: { flexDirection: 'row', gap: 10 },
   industryCard: {
     flex: 1,
-    minHeight: 76,
+    minHeight: 68,
     borderRadius: radius.md,
-    padding: 13,
-    gap: 5,
+    padding: 11,
+    gap: 4,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -1227,13 +1227,13 @@ const styles = StyleSheet.create({
   industryDescription: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 9.5,
-    lineHeight: 13,
+    fontSize: 10,
+    lineHeight: 14,
   },
   industryDescriptionActive: { color: 'rgba(8,8,11,0.65)' },
   aiCard: {
-    gap: 8,
-    padding: 13,
+    gap: 7,
+    padding: 11,
     borderRadius: radius.lg,
     backgroundColor: 'rgba(233,182,76,0.06)',
     borderWidth: StyleSheet.hairlineWidth,
@@ -1270,7 +1270,7 @@ const styles = StyleSheet.create({
   },
   aiInput: {
     flex: 1,
-    height: 42,
+    height: 40,
     paddingHorizontal: 11,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
@@ -1281,8 +1281,8 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
   },
   aiButton: {
-    height: 42,
-    paddingHorizontal: 16,
+    height: 40,
+    paddingHorizontal: 14,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1316,9 +1316,9 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    height: 46,
-    paddingHorizontal: 13,
+    gap: 8,
+    height: 42,
+    paddingHorizontal: 12,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1328,7 +1328,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 13,
+    fontSize: 13.5,
     paddingVertical: 0,
   },
   selectedWrap: {
@@ -1341,7 +1341,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 10,
-    height: 30,
+    height: 28,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(233,182,76,0.1)',
     borderWidth: StyleSheet.hairlineWidth,
@@ -1365,7 +1365,7 @@ const styles = StyleSheet.create({
   },
   suggestionChip: {
     paddingHorizontal: 10,
-    height: 30,
+    height: 28,
     borderRadius: radius.pill,
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -1382,8 +1382,8 @@ const styles = StyleSheet.create({
   resultRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
-    padding: 9,
+    gap: 10,
+    padding: 8,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1394,9 +1394,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(233,182,76,0.07)',
   },
   resultAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.panelRaised,
   },
   avatarFallback: {
@@ -1453,18 +1453,18 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 10,
     backgroundColor: colors.ink,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
   backButton: {
-    height: 50,
-    paddingHorizontal: 20,
-    borderRadius: radius.md,
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -1482,8 +1482,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 50,
-    borderRadius: radius.md,
+    height: 44,
+    borderRadius: radius.pill,
     backgroundColor: colors.gold,
   },
   ctaFull: { flex: 1 },

@@ -172,7 +172,6 @@ export default function ForYouScreen() {
             </View>
 
             <View style={styles.heading}>
-              <Text style={styles.eyebrow}>Mood Match</Text>
               <Text style={styles.title}>What are you{'\n'}in the mood for?</Text>
               <Text style={styles.subtitle}>
                 Pick a feeling, how much time you have, and who is watching.
@@ -270,7 +269,7 @@ export default function ForYouScreen() {
             </View>
 
             <View style={styles.exploreHeader}>
-                  <Text style={styles.groupLabel}>Discovery level</Text>
+              <Text style={styles.groupLabel}>DISCOVERY LEVEL</Text>
               <Text style={styles.exploreValue}>{exploration}% new</Text>
             </View>
             <View style={styles.exploreRow}>
@@ -386,7 +385,7 @@ export default function ForYouScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingHorizontal: 20 },
-  headerWrap: { gap: 12, paddingBottom: 18 },
+  headerWrap: { gap: 10, paddingBottom: 16 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -409,12 +408,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 1.6,
   },
-  heading: { gap: 8, marginTop: spacing.sm },
-  eyebrow: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11,
-  },
+  heading: { gap: 6, marginTop: spacing.xs },
   moodHint: {
     color: colors.textFaint,
     fontFamily: fonts.body,
@@ -423,18 +417,19 @@ const styles = StyleSheet.create({
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 40,
-    lineHeight: 42,
+    fontSize: 28,
+    lineHeight: 31,
+    letterSpacing: -0.2,
   },
   subtitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 19,
     maxWidth: 420,
   },
   dnaCard: {
-    padding: 13,
+    padding: 11,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -446,30 +441,30 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.4,
+    fontSize: 9.5,
+    letterSpacing: 1.2,
   },
   dnaConfidence: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 10,
   },
   dnaSummary: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 17,
   },
   groupLabel: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 1.4,
-    marginTop: 4,
+    fontSize: 9.5,
+    letterSpacing: 1.3,
+    marginTop: 2,
   },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: {
-    height: 34,
+    height: 32,
     paddingHorizontal: 12,
     borderRadius: radius.pill,
     justifyContent: 'center',
@@ -503,7 +498,7 @@ const styles = StyleSheet.create({
   exploreRow: { flexDirection: 'row', gap: 7 },
   exploreChip: {
     flex: 1,
-    height: 34,
+    height: 32,
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
@@ -525,8 +520,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 50,
-    borderRadius: radius.md,
+    height: 44,
+    borderRadius: radius.pill,
     backgroundColor: colors.gold,
     marginTop: 4,
   },
@@ -534,7 +529,7 @@ const styles = StyleSheet.create({
   searchButtonText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 13.5,
   },
   errorBox: {
     flexDirection: 'row',
@@ -588,7 +583,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 18,
+    paddingVertical: 14,
   },
   tuneText: {
     color: colors.gold,

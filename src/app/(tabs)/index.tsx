@@ -276,7 +276,7 @@ export default function HomeScreen() {
         pressed && styles.pressed,
       ]}>
       <Text style={user ? styles.heroButtonText : styles.heroButtonTextOnGold}>View details</Text>
-      <Ionicons name="arrow-forward" size={17} color={user ? colors.text : colors.ink} />
+      <Ionicons name="arrow-forward" size={14} color={user ? colors.text : colors.ink} />
     </Pressable>
   );
   const watchlistButton = (
@@ -295,7 +295,7 @@ export default function HomeScreen() {
       ]}>
       <Ionicons
         name={saved ? 'checkmark' : 'bookmark-outline'}
-        size={17}
+        size={14}
         color={user && !saved ? colors.ink : colors.gold}
       />
       <Text style={user && !saved ? styles.heroButtonTextOnGold : styles.heroButtonText}>
@@ -581,7 +581,7 @@ export default function HomeScreen() {
         maxToRenderPerBatch={4}
         ListHeaderComponent={
           <>
-<View style={[styles.hero, { minHeight: Math.min(480, height * (user ? 0.46 : 0.52)) }]}>
+<View style={[styles.hero, { minHeight: Math.min(430, height * (user ? 0.44 : 0.5)) }]}>
           {backdrop ? (
             <Image
               source={{ uri: backdrop }}
@@ -602,7 +602,7 @@ export default function HomeScreen() {
             style={styles.topFade}
           />
 
-          <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+          <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
             <View style={styles.brand}>
               <View style={styles.brandMark}>
                 <Ionicons name="film" size={15} color={colors.ink} />
@@ -633,7 +633,7 @@ export default function HomeScreen() {
                   accessibilityLabel="Your profile"
                   onPress={() => router.navigate('/profile')}
                   style={({ pressed }) => [styles.account, pressed && styles.pressed]}>
-                  <Avatar name={user.name || user.email} seed={user.id} size={34} />
+                  <Avatar name={user.name || user.email} seed={user.id} size={32} />
                 </Pressable>
               ) : !authLoading ? (
                 <Pressable
@@ -783,7 +783,7 @@ function HomeShortcut({
           <Text style={styles.shortcutDetail} numberOfLines={2}>{detail}</Text>
         ) : null}
       </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.gold} />
+      <Ionicons name="chevron-forward" size={15} color={colors.gold} />
     </Pressable>
   );
 }
@@ -809,9 +809,9 @@ const styles = StyleSheet.create({
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   brandMark: {
-    width: 27,
-    height: 27,
-    borderRadius: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 7,
     backgroundColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
@@ -819,8 +819,8 @@ const styles = StyleSheet.create({
   brandName: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 10.5,
-    letterSpacing: 3,
+    fontSize: 10,
+    letterSpacing: 2.8,
   },
   headerActions: {
     flexDirection: 'row',
@@ -828,9 +828,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(8,8,11,0.45)',
@@ -838,19 +838,19 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.18)',
   },
   account: {
-    minWidth: 48,
-    minHeight: 48,
+    minWidth: 40,
+    minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.xs,
   },
-  signInText: { color: colors.text, fontFamily: fonts.bold, fontSize: 13 },
+  signInText: { color: colors.text, fontFamily: fonts.bold, fontSize: 12.5 },
   heroContent: {
     paddingHorizontal: 20,
-    paddingTop: spacing.xxxl,
-    paddingBottom: spacing.xl,
+    paddingTop: 32,
+    paddingBottom: 18,
     maxWidth: 560,
-    gap: spacing.sm,
+    gap: 7,
   },
   liveRow: {
     flexDirection: 'row',
@@ -859,15 +859,15 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   heroStatus: {
-    paddingHorizontal: 8,
-    height: 22,
+    paddingHorizontal: 7,
+    height: 20,
     borderRadius: radius.sm,
     justifyContent: 'center',
   },
   heroStatusText: {
     color: colors.white,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 10.5,
   },
   heroStatusTextOnGold: {
     color: colors.ink,
@@ -880,9 +880,9 @@ const styles = StyleSheet.create({
   heroTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 44,
-    lineHeight: 47,
-    letterSpacing: -0.6,
+    fontSize: 34,
+    lineHeight: 37,
+    letterSpacing: -0.4,
   },
   metaRow: {
     flexDirection: 'row',
@@ -906,8 +906,8 @@ const styles = StyleSheet.create({
   overview: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: typeSize.body,
-    lineHeight: 24,
+    fontSize: 13.5,
+    lineHeight: 21,
     maxWidth: 420,
   },
   actionErrorText: {
@@ -940,11 +940,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
-    minHeight: 48,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
   },
   heroButtonPrimary: {
     backgroundColor: colors.gold,
@@ -952,7 +952,7 @@ const styles = StyleSheet.create({
   heroButtonTextOnGold: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: typeSize.secondary,
+    fontSize: 12.5,
   },
   heroButtonSecondary: {
     backgroundColor: 'rgba(255,255,255,0.08)',
@@ -962,21 +962,21 @@ const styles = StyleSheet.create({
   heroButtonText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: typeSize.secondary,
+    fontSize: 12.5,
   },
   pressed: { opacity: 0.7 },
   sectionGap: {
-    height: spacing.xxl,
+    height: 24,
   },
   sectionTopGap: {
-    height: spacing.sm,
+    height: 6,
   },
   sections: {
-    gap: spacing.xxl,
+    gap: 24,
     paddingTop: spacing.sm,
   },
   moreRecommendations: {
-    gap: spacing.xxl,
+    gap: 24,
   },
   shortcuts: {
     gap: spacing.sm,
@@ -985,9 +985,9 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1002,17 +1002,17 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(233,182,76,0.1)',
     overflow: 'hidden',
   },
-  shortcutText: { flex: 1, gap: spacing.xs },
+  shortcutText: { flex: 1, gap: 2 },
   shortcutTitle: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: typeSize.body,
+    fontSize: 13.5,
   },
   shortcutDetail: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: typeSize.secondary,
-    lineHeight: 20,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   guestInvite: {
     marginHorizontal: 20,
@@ -1024,23 +1024,24 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
   },
-  guestTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 26 },
+  guestTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 20, lineHeight: 24 },
   guestBody: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   guestAction: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 48,
+    gap: 6,
+    minHeight: 36,
     alignSelf: 'flex-start',
   },
   guestActionText: {
     color: colors.gold,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 12.5,
   },
   talkSection: {
     gap: 10,
@@ -1049,7 +1050,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   chipRow: {
-    gap: 8,
+    gap: 7,
     paddingHorizontal: 20,
   },
   interestNote: {
@@ -1101,7 +1102,7 @@ const styles = StyleSheet.create({
   },
   reviewList: {
     paddingHorizontal: 20,
-    gap: 12,
+    gap: 10,
   },
   footer: {
     flexDirection: 'row',
@@ -1112,8 +1113,8 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   footerMark: {
-    width: 22,
-    height: 22,
+    width: 20,
+    height: 20,
     borderRadius: 6,
     backgroundColor: colors.gold,
     alignItems: 'center',

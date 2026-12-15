@@ -183,12 +183,12 @@ export default function CalendarScreen() {
             </Pressable>
           </View>
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 10 }}>
             <Chip label="All releases" active={filter === 'all'} onPress={() => setFilter('all')} />
             <Chip label="Movies" active={filter === 'movie'} onPress={() => setFilter('movie')} />
             <Chip label="TV seasons" active={filter === 'tv'} onPress={() => setFilter('tv')} />
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 12 }}>
             <Chip label="Any date" active={timing === 'all'} onPress={() => setTiming('all')} />
             <Chip label="Released" active={timing === 'released'} onPress={() => setTiming('released')} />
             <Chip label="Coming soon" active={timing === 'scheduled'} onPress={() => setTiming('scheduled')} />
@@ -409,30 +409,30 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    paddingBottom: 50,
+    paddingBottom: 44,
   },
   monthRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
-  monthTextWrap: { alignItems: 'center', gap: 2 },
+  monthTextWrap: { alignItems: 'center', gap: 1 },
   monthLabel: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 30,
-    lineHeight: 32,
+    fontSize: 24,
+    lineHeight: 27,
   },
   monthSub: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   chevron: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -448,8 +448,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 0.5,
+    fontSize: 9.5,
+    letterSpacing: 0.4,
   },
   grid: {
     flexDirection: 'column',
@@ -462,13 +462,13 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   cell: {
-    height: 64,
+    height: 54,
     borderRadius: 8,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     overflow: 'hidden',
-    padding: 5,
+    padding: 4,
     justifyContent: 'space-between',
   },
   cellToday: {
@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
   cellDay: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 10.5,
   },
   cellDayActive: {
     color: colors.text,
@@ -529,15 +529,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    paddingTop: 20,
-    paddingBottom: 12,
+    paddingTop: 16,
+    paddingBottom: 10,
     gap: 10,
   },
   dayTitle: {
     flex: 1,
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 23,
+    fontSize: 19,
+    lineHeight: 23,
   },
   dayCount: {
     color: colors.textFaint,
@@ -548,16 +549,16 @@ const styles = StyleSheet.create({
   releaseRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 10,
+    gap: 11,
+    padding: 9,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   releasePoster: {
-    width: 44,
-    height: 66,
+    width: 40,
+    height: 60,
     borderRadius: 7,
     backgroundColor: colors.panelRaised,
   },
@@ -566,7 +567,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontFamily: fonts.semibold,
     fontSize: 13,
-    lineHeight: 17,
+    lineHeight: 16,
   },
   releaseMetaRow: {
     flexDirection: 'row',

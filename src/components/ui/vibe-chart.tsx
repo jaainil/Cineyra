@@ -165,22 +165,22 @@ const styles = StyleSheet.create({
   },
   donutPercent: {
     fontFamily: fonts.display,
-    fontSize: 32,
-    lineHeight: 33,
+    fontSize: 28,
+    lineHeight: 29,
     letterSpacing: -0.4,
     fontVariant: ['tabular-nums'],
     includeFontPadding: false,
   },
   donutPercentMark: {
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: 12,
     letterSpacing: 0,
   },
   donutCaption: {
     marginTop: 2,
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 7.5,
+    fontSize: 8,
     letterSpacing: 1.1,
   },
   legend: {

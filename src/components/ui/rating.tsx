@@ -127,13 +127,13 @@ const styles = StyleSheet.create({
   barLabel: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 12,
-    letterSpacing: 0.3,
+    fontSize: 12.5,
+    letterSpacing: 0.2,
   },
   barValue: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   bar: {
     flexDirection: 'row',
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
-    height: 44,
+    height: 38,
     borderRadius: 8,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   segmentText: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 10.5,
   },
   segmentTextActive: {
     color: colors.ink,

@@ -152,11 +152,11 @@ export default function ProfileScreen() {
     return (
       <View style={[styles.root, styles.loadingGate]}>
         <Skeleton width="55%" height={11} />
-        <Skeleton width={76} height={76} radius={38} />
-        <Skeleton width="45%" height={22} />
+        <Skeleton width={72} height={72} radius={36} />
+        <Skeleton width="45%" height={20} />
         <Skeleton width="35%" height={12} />
-        <Skeleton width="100%" height={84} radius={radius.lg} />
-        <Skeleton width="100%" height={84} radius={radius.lg} />
+        <Skeleton width="100%" height={72} radius={radius.lg} />
+        <Skeleton width="100%" height={72} radius={radius.lg} />
       </View>
     );
   }
@@ -217,10 +217,10 @@ export default function ProfileScreen() {
             name={profile?.displayName ?? user.name ?? user.email}
             seed={user.id}
             uri={profile?.avatarUrl}
-            size={76}
+            size={72}
           />
           <View style={styles.avatarBadge}>
-            <Ionicons name="film" size={11} color={colors.ink} />
+            <Ionicons name="film" size={10} color={colors.ink} />
           </View>
         </View>
 
@@ -238,13 +238,13 @@ export default function ProfileScreen() {
             disabled={!profile}
             onPress={() => profile && router.push(`/user/${profile.username}`)}
             style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed, !profile && styles.disabledHint]}>
-            <Ionicons name="person-outline" size={15} color={colors.text} />
+            <Ionicons name="person-outline" size={14} color={colors.text} />
             <Text style={styles.ghostText}>Your profile</Text>
           </Pressable>
           <Pressable
             onPress={startEditing}
             style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}>
-            <Ionicons name="pencil-outline" size={14} color={colors.text} />
+            <Ionicons name="pencil-outline" size={13} color={colors.text} />
             <Text style={styles.ghostText}>Edit</Text>
           </Pressable>
         </View>
@@ -627,7 +627,7 @@ const styles = StyleSheet.create({
   disabledHint: {
     opacity: 0.45,
   },
-  content: { paddingHorizontal: 20, gap: spacing.xl },
+  content: { paddingHorizontal: 20, gap: 20 },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -636,13 +636,13 @@ const styles = StyleSheet.create({
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 2,
+    fontSize: 10.5,
+    letterSpacing: 1.6,
   },
   signOutTop: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -651,8 +651,8 @@ const styles = StyleSheet.create({
   },
   identity: {
     alignItems: 'center',
-    gap: 6,
-    marginTop: -4,
+    gap: 4,
+    marginTop: -2,
   },
   avatarWrap: {
     marginBottom: 6,
@@ -661,9 +661,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: -2,
     bottom: -2,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     backgroundColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
@@ -673,34 +673,34 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 34,
-    lineHeight: 38,
+    fontSize: 26,
+    lineHeight: 30,
   },
   handle: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   bio: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 19,
     textAlign: 'center',
     maxWidth: 320,
-    marginTop: 4,
+    marginTop: 2,
   },
   identityActions: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 8,
+    marginTop: 6,
   },
   ghostButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    height: 38,
-    paddingHorizontal: 14,
+    gap: 5,
+    height: 34,
+    paddingHorizontal: 12,
     borderRadius: radius.pill,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -709,7 +709,7 @@ const styles = StyleSheet.create({
   ghostText: {
     color: colors.text,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   editCard: {
     backgroundColor: colors.panel,
@@ -722,14 +722,14 @@ const styles = StyleSheet.create({
   editTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 22,
+    fontSize: 18,
     marginBottom: 2,
   },
   fieldLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 10,
-    letterSpacing: 0.5,
+    fontSize: 10.5,
+    letterSpacing: 0.4,
     marginTop: 4,
   },
   input: {
@@ -754,8 +754,8 @@ const styles = StyleSheet.create({
   },
   cancelButton: {
     flex: 1,
-    height: 42,
-    borderRadius: radius.sm,
+    height: 38,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panelInset,
@@ -769,8 +769,8 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     flex: 1.4,
-    height: 42,
-    borderRadius: radius.sm,
+    height: 38,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.gold,
@@ -787,40 +787,40 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  stat: { flex: 1, alignItems: 'center', gap: 1 },
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 24,
-    lineHeight: 26,
+    fontSize: 20,
+    lineHeight: 22,
   },
   statValueAccent: { color: colors.gold },
   statLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 10,
   },
   statDivider: {
     width: StyleSheet.hairlineWidth,
-    height: 24,
+    height: 22,
     backgroundColor: colors.border,
   },
   watchTimeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
+    gap: 11,
+    padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   watchTimeIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.09)',
@@ -829,27 +829,27 @@ const styles = StyleSheet.create({
   watchTimeEyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.5,
+    fontSize: 9.5,
+    letterSpacing: 1.3,
   },
   watchTimeValue: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 27,
-    lineHeight: 30,
+    fontSize: 20,
+    lineHeight: 23,
   },
   watchTimeBody: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   dnaCard: {
-    padding: 14,
+    padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(233,182,76,0.28)',
-    gap: 12,
+    gap: 10,
   },
   dnaHeader: {
     flexDirection: 'row',
@@ -861,26 +861,26 @@ const styles = StyleSheet.create({
   dnaEyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.5,
+    fontSize: 9.5,
+    letterSpacing: 1.3,
   },
   dnaTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 22,
-    lineHeight: 24,
+    fontSize: 17,
+    lineHeight: 20,
   },
   dnaScore: { alignItems: 'flex-end', gap: 0 },
   dnaScoreValue: {
     color: colors.gold,
     fontFamily: fonts.display,
-    fontSize: 23,
-    lineHeight: 25,
+    fontSize: 18,
+    lineHeight: 20,
   },
   dnaScoreLabel: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 9,
+    fontSize: 9.5,
   },
   dnaColumns: {
     flexDirection: 'row',
@@ -933,8 +933,8 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 9.5,
-    lineHeight: 14,
+    fontSize: 10.5,
+    lineHeight: 15,
   },
   dnaMoodButton: {
     flexDirection: 'row',
@@ -950,10 +950,10 @@ const styles = StyleSheet.create({
   dnaMoodText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   tasteCard: {
-    padding: 14,
+    padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -970,8 +970,8 @@ const styles = StyleSheet.create({
   tasteEyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.5,
+    fontSize: 9.5,
+    letterSpacing: 1.3,
   },
   tasteSummary: {
     color: colors.text,
@@ -993,7 +993,7 @@ const styles = StyleSheet.create({
   tasteEdit: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   tasteChips: {
     flexDirection: 'row',
@@ -1022,17 +1022,17 @@ const styles = StyleSheet.create({
   tastePrompt: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
+    gap: 11,
+    padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   tastePromptIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.09)',
@@ -1051,17 +1051,17 @@ const styles = StyleSheet.create({
   promptCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
+    gap: 11,
+    padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   promptIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.09)',
@@ -1078,35 +1078,35 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
   },
-  reviewsSection: { gap: 12 },
-  reviewList: { gap: 12 },
+  reviewsSection: { gap: 10 },
+  reviewList: { gap: 10 },
   settings: { gap: 2 },
   loading: { paddingVertical: 30 },
   settingsTitle: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.4,
-    paddingTop: 8,
-    paddingBottom: 6,
+    fontSize: 10,
+    letterSpacing: 1.3,
+    paddingTop: 6,
+    paddingBottom: 4,
   },
   settingsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    height: 46,
+    height: 44,
   },
   settingsLabel: {
     color: colors.text,
     fontFamily: fonts.medium,
-    fontSize: 12.5,
+    fontSize: 13,
     flex: 1,
   },
   settingsLabelDanger: { color: colors.danger },
   settingsValue: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 11.5,
     maxWidth: 160,
   },
   settingsDivider: {

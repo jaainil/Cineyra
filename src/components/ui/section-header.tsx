@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, spacing, touchTarget, typeSize } from '@/constants/tokens';
+import { colors, fonts, spacing } from '@/constants/tokens';
 
 type SectionHeaderProps = {
   title: string;
@@ -23,7 +23,7 @@ export function SectionHeader({ title, eyebrow, actionLabel, onAction }: Section
           onPress={onAction}
           style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
           <Text style={styles.actionText}>{actionLabel}</Text>
-          <Ionicons name="arrow-forward" size={13} color={colors.gold} />
+          <Ionicons name="chevron-forward" size={13} color={colors.gold} />
         </Pressable>
       ) : null}
     </View>
@@ -46,26 +46,27 @@ const styles = StyleSheet.create({
   eyebrow: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: typeSize.caption,
+    fontSize: 11.5,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 27,
-    lineHeight: 31,
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: -0.1,
   },
   action: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    minHeight: touchTarget,
+    gap: 2,
+    minHeight: 36,
     maxWidth: '42%',
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   actionText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: typeSize.secondary,
+    fontSize: 12.5,
     flexShrink: 1,
     textAlign: 'right',
   },

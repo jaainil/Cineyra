@@ -105,13 +105,13 @@ export function MovieRail({
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: 12,
+    gap: 10,
   },
   list: {
     paddingHorizontal: 20,
   },
   separator: {
-    width: 12,
+    width: 11,
   },
   skeletonRow: {
     flexDirection: 'row',
@@ -126,7 +126,7 @@ function RailSkeleton({ cardWidth }: { cardWidth: number }) {
     <View style={styles.skeletonRow}>
       {[0, 1, 2].map((index) => (
         <View key={index} style={{ width: cardWidth, gap: 8 }}>
-          <Skeleton width={cardWidth} height={cardWidth * 1.5} radius={14} />
+          <Skeleton width={cardWidth} height={cardWidth * 1.5} radius={12} />
           <Skeleton width={cardWidth * 0.82} height={11} />
           <Skeleton width={cardWidth * 0.45} height={9} />
         </View>

@@ -1,21 +1,24 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
 
-import { colors, fonts, radius, spacing, touchTarget, typeSize } from '@/constants/tokens';
+import { colors, fonts, radius } from '@/constants/tokens';
 
 type ChipProps = {
   label: string;
+  icon?: keyof typeof Ionicons.glyphMap;
   active?: boolean;
   disabled?: boolean;
   onPress?: () => void;
   style?: ViewStyle;
 };
 
-export function Chip({ label, active, disabled, onPress, style }: ChipProps) {
+export function Chip({ label, icon, active, disabled, onPress, style }: ChipProps) {
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ selected: active, disabled }}
       disabled={disabled || !onPress}
+      hitSlop={6}
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,
@@ -23,6 +26,13 @@ export function Chip({ label, active, disabled, onPress, style }: ChipProps) {
         (pressed || disabled) && styles.pressed,
         style,
       ]}>
+      {icon ? (
+        <Ionicons
+          name={icon}
+          size={13}
+          color={active ? colors.ink : colors.textSecondary}
+        />
+      ) : null}
       <Text style={[styles.label, active && styles.labelActive]}>{label}</Text>
     </Pressable>
   );
@@ -30,9 +40,11 @@ export function Chip({ label, active, disabled, onPress, style }: ChipProps) {
 
 const styles = StyleSheet.create({
   chip: {
-    paddingHorizontal: 14,
-    minHeight: touchTarget,
-    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    gap: 5,
+    paddingHorizontal: 12,
+    minHeight: 34,
+    paddingVertical: 6,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -47,7 +59,7 @@ const styles = StyleSheet.create({
   label: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: typeSize.secondary,
+    fontSize: 12,
   },
   labelActive: {
     color: colors.ink,

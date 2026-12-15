@@ -53,12 +53,12 @@ export const spacing = {
   xxxl: 48,
 } as const;
 
-export const touchTarget = 48;
+export const touchTarget = 44;
 
 export const typeSize = {
-  caption: 13,
-  secondary: 14,
-  body: 16,
+  caption: 12,
+  secondary: 13,
+  body: 14,
 } as const;
 
 export const posterBase = 'https://image.tmdb.org/t/p';

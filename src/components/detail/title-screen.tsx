@@ -27,7 +27,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { TmdbAttribution } from '@/components/ui/tmdb-attribution';
 import { VibeChart } from '@/components/ui/vibe-chart';
 import { VerdictChart } from '@/components/ui/verdict-chart';
-import { colors, fonts, backdropUrl, posterUrl, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
 import { useApi } from '@/hooks/use-api';
 import { REMINDER_OPTIONS, useReleaseReminder } from '@/lib/release-reminder';
@@ -411,7 +411,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 accessibilityLabel="Watch trailer"
                 onPress={openTrailer}
                 style={({ pressed }) => [styles.playButton, pressed && styles.pressed]}>
-                <Ionicons name="play" size={26} color={colors.ink} style={styles.playIcon} />
+                <Ionicons name="play" size={22} color={colors.ink} style={styles.playIcon} />
               </Pressable>
             </View>
           ) : null}
@@ -420,13 +420,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             <Pressable
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
               style={({ pressed }) => [styles.glassButton, pressed && styles.pressed]}>
-              <Ionicons name="arrow-back" size={20} color={colors.text} />
+              <Ionicons name="arrow-back" size={18} color={colors.text} />
             </Pressable>
             <View style={styles.heroRight}>
               <Pressable
                 onPress={() => void share()}
                 style={({ pressed }) => [styles.glassButton, pressed && styles.pressed]}>
-                <Ionicons name="share-outline" size={19} color={colors.text} />
+                <Ionicons name="share-outline" size={17} color={colors.text} />
               </Pressable>
               <Pressable
                 onPress={() => void onFavorite()}
@@ -437,7 +437,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 ]}>
                 <Ionicons
                   name={entry?.favorite ? 'heart' : 'heart-outline'}
-                  size={19}
+                  size={17}
                   color={entry?.favorite ? colors.crimson : colors.text}
                 />
               </Pressable>
@@ -1215,7 +1215,7 @@ function ActionButton({
         disabled && styles.actionButtonDisabled,
         pressed && styles.actionPressed,
       ]}>
-      <Ionicons name={icon} size={19} color={active ? colors.gold : colors.text} />
+      <Ionicons name={icon} size={16} color={active ? colors.gold : colors.text} />
       <Text style={[styles.actionLabel, active && styles.actionLabelActive]}>{label}</Text>
     </Pressable>
   );
@@ -1232,7 +1232,7 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   hero: {
-    height: 420,
+    height: 380,
     backgroundColor: colors.panel,
   },
   topFade: {
@@ -1245,7 +1245,7 @@ const styles = StyleSheet.create({
   heroButtons: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
   },
   heroRight: { flexDirection: 'row', gap: 8 },
   playWrap: {
@@ -1258,13 +1258,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   playButton: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.94)',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.35)',
     shadowColor: '#000',
     shadowOpacity: 0.4,
@@ -1273,9 +1273,9 @@ const styles = StyleSheet.create({
   },
   playIcon: { marginLeft: 4 },
   glassButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(8,8,11,0.55)',
@@ -1287,9 +1287,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(228,87,61,0.45)',
   },
   main: {
-    marginTop: -70,
+    marginTop: -54,
     paddingHorizontal: 20,
-    gap: spacing.xl,
+    gap: 20,
   },
   titleBlock: {
     flexDirection: 'row',
@@ -1297,8 +1297,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   posterWrap: {
-    width: 108,
-    height: 162,
+    width: 96,
+    height: 144,
     borderRadius: radius.md,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
@@ -1328,15 +1328,15 @@ const styles = StyleSheet.create({
   genreText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 8.5,
+    fontSize: 9,
     letterSpacing: 0.3,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 31,
-    lineHeight: 32,
-    letterSpacing: -0.3,
+    fontSize: 26,
+    lineHeight: 28,
+    letterSpacing: -0.2,
   },
   metaRow: {
     flexDirection: 'row',
@@ -1347,7 +1347,7 @@ const styles = StyleSheet.create({
   meta: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   dot: {
     width: 2.5,
@@ -1359,37 +1359,38 @@ const styles = StyleSheet.create({
   score: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   votes: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   director: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   tagline: {
     color: colors.textSecondary,
     fontFamily: fonts.displayItalic,
-    fontSize: 19,
-    lineHeight: 25,
+    fontSize: 15,
+    lineHeight: 21,
     marginTop: -4,
   },
   actions: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: -6,
+    marginTop: -4,
   },
   actionButton: {
     flex: 1,
-    height: 64,
-    borderRadius: radius.md,
+    flexDirection: 'row',
+    height: 42,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -1400,24 +1401,24 @@ const styles = StyleSheet.create({
   },
   actionLabel: {
     color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
   },
   actionLabelActive: { color: colors.gold },
   actionButtonDisabled: { opacity: 0.38 },
   actionPressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
-  section: { gap: 10 },
+  section: { gap: 8 },
   sectionEyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 1.8,
+    fontSize: 9.5,
+    letterSpacing: 1.6,
   },
   overview: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
     fontSize: 13.5,
-    lineHeight: 21.5,
+    lineHeight: 21,
   },
   factGrid: {
     flexDirection: 'row',
@@ -1427,9 +1428,9 @@ const styles = StyleSheet.create({
   fact: {
     flexBasis: '46%',
     flexGrow: 1,
-    gap: 3,
-    paddingVertical: 9,
-    paddingHorizontal: 11,
+    gap: 2,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderRadius: radius.sm,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1438,13 +1439,13 @@ const styles = StyleSheet.create({
   factLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 8.5,
-    letterSpacing: 0.7,
+    fontSize: 9,
+    letterSpacing: 0.6,
   },
   factValue: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 16,
   },
   countryRow: {
@@ -1565,8 +1566,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderRadius: radius.sm,
     backgroundColor: 'rgba(233,182,76,0.07)',
     borderWidth: StyleSheet.hairlineWidth,
@@ -1584,7 +1585,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   reminderChip: {
-    minHeight: 38,
+    minHeight: 34,
     paddingHorizontal: 12,
     borderRadius: radius.pill,
     justifyContent: 'center',
@@ -1616,7 +1617,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    padding: 14,
+    padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1627,13 +1628,13 @@ const styles = StyleSheet.create({
   communityScore: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 34,
-    lineHeight: 36,
+    fontSize: 26,
+    lineHeight: 28,
   },
   communityOutOf: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 11.5,
   },
   communityRight: { alignItems: 'flex-end', gap: 5 },
   communityMeta: {
@@ -1646,7 +1647,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: 14,
+    padding: 12,
   },
   ratingHint: {
     color: colors.textFaint,
@@ -1660,9 +1661,9 @@ const styles = StyleSheet.create({
     gap: 11,
   },
   signInRateIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.09)',
@@ -1778,7 +1779,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 13,
   },
-  reviewsSection: { gap: 12 },
+  reviewsSection: { gap: 10 },
   reviewToast: {
     position: 'absolute',
     left: 16,
@@ -1841,8 +1842,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 32,
-    paddingHorizontal: 11,
+    height: 30,
+    paddingHorizontal: 10,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
     marginBottom: 4,
@@ -1857,7 +1858,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(233,182,76,0.28)',
-    padding: 14,
+    padding: 12,
     gap: 8,
   },
   myReviewBody: {
@@ -1872,13 +1873,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 10.5,
   },
-  reviewList: { gap: 12 },
+  reviewList: { gap: 10 },
   reviewsLoading: { paddingVertical: 20 },
   firstReview: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 14,
+    padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1894,9 +1895,9 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
 
   seasonRow: { gap: 10 },
-  seasonCard: { width: 92, gap: 6 },
+  seasonCard: { width: 88, gap: 6 },
   seasonPoster: {
-    height: 126,
+    height: 118,
     borderRadius: radius.sm,
     overflow: 'hidden',
     backgroundColor: colors.panel,
@@ -1915,22 +1916,22 @@ const styles = StyleSheet.create({
     color: colors.text,
     backgroundColor: colors.panel,
     borderColor: colors.border,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,
     paddingHorizontal: 12,
-    height: 44,
+    height: 42,
     fontFamily: fonts.body,
     fontSize: 13,
   },
   episodeAction: {
     alignItems: 'center',
-    paddingVertical: 12,
-    borderRadius: radius.md,
+    paddingVertical: 10,
+    borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(233,182,76,0.5)',
     backgroundColor: 'rgba(233,182,76,0.08)',
   },
-  episodeActionText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 13 },
+  episodeActionText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12.5 },
   episodeHint: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11.5 },
   actionErrorText: {
     color: colors.danger,
@@ -1944,8 +1945,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 11,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1953,6 +1954,6 @@ const styles = StyleSheet.create({
   },
   episodeRowDone: { borderColor: 'rgba(233,182,76,0.35)' },
   episodeText: { flex: 1, gap: 2 },
-  episodeTitle: { color: colors.text, fontFamily: fonts.semibold, fontSize: 13.5 },
-  episodeMeta: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11 },
+  episodeTitle: { color: colors.text, fontFamily: fonts.semibold, fontSize: 13 },
+  episodeMeta: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 10.5 },
 });

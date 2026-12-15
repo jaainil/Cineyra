@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { scrollTabToTop } from '@/lib/tab-scroll';
-import { colors, fonts, radius, spacing, typeSize } from '@/constants/tokens';
+import { colors, fonts, radius, spacing } from '@/constants/tokens';
 
 const TABS: Record<
   string,
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     width: '100%',
     maxWidth: 560,
-    minHeight: 64,
+    minHeight: 58,
     borderRadius: radius.xl,
     overflow: 'hidden',
     backgroundColor: 'rgba(15,15,20,0.9)',
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   label: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: typeSize.caption,
+    fontSize: 11,
     textAlign: 'center',
   },
   labelActive: {

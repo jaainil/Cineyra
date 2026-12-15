@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   missingText: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 24,
+    fontSize: 19,
   },
   missingButton: {
     marginTop: 6,
@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   hero: {
-    minHeight: 390,
+    minHeight: 340,
     justifyContent: 'flex-end',
     backgroundColor: colors.panel,
   },
@@ -211,13 +211,13 @@ const styles = StyleSheet.create({
   },
   heroContent: {
     paddingHorizontal: 20,
-    paddingBottom: 20,
-    gap: 6,
+    paddingBottom: 16,
+    gap: 5,
   },
   icon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.1)',
@@ -228,19 +228,19 @@ const styles = StyleSheet.create({
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 40,
-    lineHeight: 42,
-    letterSpacing: -0.3,
+    fontSize: 28,
+    lineHeight: 31,
+    letterSpacing: -0.2,
   },
   subtitle: {
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   description: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 19,
     maxWidth: 340,
     marginTop: 2,
@@ -255,8 +255,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 16,
   },
-  search: { marginHorizontal: 20, marginTop: 12, maxWidth: 550 },
+  search: { marginHorizontal: 20, marginTop: 10, maxWidth: 550 },
   pressed: { opacity: 0.7 },
 });

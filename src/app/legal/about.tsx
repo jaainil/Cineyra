@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import ExpoConstants from 'expo-constants';
 import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -73,6 +74,7 @@ function Link({ label, onPress }: { label: string; onPress: () => void }) {
       onPress={onPress}
       style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
       <Text style={styles.linkText}>{label}</Text>
+      <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
     </Pressable>
   );
 }
@@ -80,15 +82,19 @@ function Link({ label, onPress }: { label: string; onPress: () => void }) {
 const styles = StyleSheet.create({
   links: { gap: 8 },
   link: {
-    height: 44,
+    height: 40,
     borderRadius: radius.md,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   linkText: {
+    flex: 1,
     color: colors.text,
     fontFamily: fonts.medium,
     fontSize: 12.5,

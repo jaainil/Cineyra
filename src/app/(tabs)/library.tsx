@@ -144,7 +144,7 @@ export default function LibraryScreen() {
               <Pressable
                 onPress={() => router.push('/profile')}
                 style={({ pressed }) => [pressed && styles.pressed]}>
-                <Avatar name={user.name || user.email} seed={user.id} size={36} />
+                <Avatar name={user.name || user.email} seed={user.id} size={34} />
               </Pressable>
             </View>
             <View style={styles.segments}>
@@ -304,10 +304,10 @@ function Stat({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingHorizontal: 20 },
-  header: { gap: 16, paddingBottom: 18 },
+  header: { gap: 14, paddingBottom: 16 },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
   eyebrow: {
@@ -319,8 +319,9 @@ const styles = StyleSheet.create({
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 42,
-    lineHeight: 44,
+    fontSize: 28,
+    lineHeight: 31,
+    letterSpacing: -0.2,
   },
   stats: {
     flexDirection: 'row',
@@ -329,26 +330,26 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  stat: { flex: 1, alignItems: 'center', gap: 1 },
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 24,
-    lineHeight: 26,
+    fontSize: 20,
+    lineHeight: 22,
   },
   statValueAccent: { color: colors.gold },
   statValueActive: { color: colors.gold },
   statLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 10,
   },
   statLabelActive: { color: colors.textSecondary },
   statDivider: {
     width: StyleSheet.hairlineWidth,
-    height: 24,
+    height: 22,
     backgroundColor: colors.border,
   },
   segments: {
@@ -359,7 +360,7 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
-    height: 36,
+    height: 32,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -381,7 +382,7 @@ const styles = StyleSheet.create({
   count: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   pressed: { opacity: 0.75 },
 });

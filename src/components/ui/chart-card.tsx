@@ -44,8 +44,8 @@ const styles = StyleSheet.create({
   label: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 1.8,
+    fontSize: 10,
+    letterSpacing: 1.6,
   },
   meta: {
     color: colors.textFaint,

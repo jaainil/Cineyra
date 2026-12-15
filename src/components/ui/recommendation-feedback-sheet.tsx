@@ -89,21 +89,21 @@ const styles = StyleSheet.create({
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 8.5,
-    letterSpacing: 1.5,
+    fontSize: 10,
+    letterSpacing: 1.4,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 25,
-    lineHeight: 27,
+    fontSize: 21,
+    lineHeight: 24,
     marginTop: -4,
   },
   hint: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
-    lineHeight: 15,
+    fontSize: 11.5,
+    lineHeight: 16,
     marginBottom: 2,
   },
   option: {
@@ -128,23 +128,23 @@ const styles = StyleSheet.create({
   optionLabel: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   optionHint: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 11,
   },
   cancel: {
-    height: 42,
-    borderRadius: radius.md,
+    height: 40,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   disabled: { opacity: 0.55 },
   errorText: {

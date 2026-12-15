@@ -24,22 +24,25 @@ export function DiscoveryScreen({ title, children }: PropsWithChildren<{ title: 
 }
 
 export const discoveryStyles = StyleSheet.create({
-  body: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 14, lineHeight: 21 },
-  heading: { color: colors.text, fontFamily: fonts.display, fontSize: 27 },
+  body: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 20 },
+  heading: { color: colors.text, fontFamily: fonts.display, fontSize: 20, lineHeight: 24 },
   input: {
-    color: colors.text, backgroundColor: colors.panel, borderColor: colors.borderStrong,
-    borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 14, minHeight: 48,
-    fontFamily: fonts.body, fontSize: 15,
+    color: colors.text, backgroundColor: colors.panel, borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: 12, minHeight: 44,
+    fontFamily: fonts.body, fontSize: 14,
   },
-  row: { flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' },
+  row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   item: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong,
+    flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
   },
-  itemText: { flex: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 15 },
-  action: { backgroundColor: colors.gold, padding: 14, borderRadius: radius.md, alignItems: 'center' },
-  actionText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 14 },
-  error: { color: colors.danger, fontFamily: fonts.medium, fontSize: 14 },
+  itemText: { flex: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 13.5 },
+  action: {
+    backgroundColor: colors.gold, paddingHorizontal: 16, paddingVertical: 11,
+    borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
+  },
+  actionText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 13 },
+  error: { color: colors.danger, fontFamily: fonts.medium, fontSize: 12.5 },
 });
 
 export function DiscoveryInput({ label, value, onChangeText, editable }: {
@@ -55,8 +58,11 @@ export function DiscoveryInput({ label, value, onChangeText, editable }: {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
-  content: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, paddingBottom: 44, gap: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  back: { minHeight: 44, width: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, color: colors.text, fontFamily: fonts.display, fontSize: 37 },
+  content: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, paddingBottom: 40, gap: 14 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  back: {
+    height: 38, width: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.panel, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+  },
+  title: { flex: 1, color: colors.text, fontFamily: fonts.display, fontSize: 26, lineHeight: 30 },
 });

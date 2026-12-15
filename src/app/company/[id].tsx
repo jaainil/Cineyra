@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { PosterCard } from '@/components/ui/poster-card';
-import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { useLibrary } from '@/lib/library-context';
 import type { CompanyDetail } from '@/types/movie';
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   content: { paddingHorizontal: 20 },
-  header: { gap: spacing.xl, paddingBottom: spacing.xl },
+  header: { gap: 18, paddingBottom: 18 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -211,8 +211,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logoWrap: {
-    width: 88,
-    height: 88,
+    width: 76,
+    height: 76,
     borderRadius: radius.lg,
     backgroundColor: 'rgba(255,255,255,0.92)',
     alignItems: 'center',
@@ -225,8 +225,8 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 31,
+    fontSize: 24,
+    lineHeight: 27,
   },
   meta: {
     color: colors.textFaint,
@@ -248,13 +248,13 @@ const styles = StyleSheet.create({
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 1.8,
+    fontSize: 9.5,
+    letterSpacing: 1.6,
   },
   description: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 20,
   },
   sectionHead: {
@@ -266,8 +266,8 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 27,
-    lineHeight: 31,
+    fontSize: 20,
+    lineHeight: 24,
   },
   count: {
     color: colors.textFaint,

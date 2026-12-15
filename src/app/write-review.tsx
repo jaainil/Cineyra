@@ -253,7 +253,7 @@ export default function WriteReviewScreen() {
               onPress={() => router.back()}
               disabled={publishing}
               style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-              <Ionicons name="close" size={21} color={colors.text} />
+              <Ionicons name="close" size={19} color={colors.text} />
             </Pressable>
             <Text style={styles.headerTitle}>{initialBody ? 'Edit review' : 'New review'}</Text>
             <Pressable
@@ -537,11 +537,11 @@ const styles = StyleSheet.create({
   headerTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 23,
+    fontSize: 20,
   },
   publishTop: {
-    minWidth: 74,
-    height: 36,
+    minWidth: 66,
+    height: 32,
     paddingHorizontal: 12,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
@@ -566,15 +566,15 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   content: {
-    padding: spacing.xl,
-    gap: spacing.xl,
+    padding: 20,
+    gap: 18,
     paddingBottom: spacing.xxl,
   },
   movieCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 10,
+    gap: 10,
+    padding: 9,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -604,8 +604,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: 14,
-    gap: 10,
+    padding: 12,
+    gap: 8,
   },
   craftHeader: {
     flexDirection: 'row',
@@ -615,19 +615,19 @@ const styles = StyleSheet.create({
   craftTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   craftHint: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   hint: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
-    lineHeight: 15,
-    marginTop: -3,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: -2,
   },
   verdictRow: {
     flexDirection: 'row',
@@ -638,8 +638,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: radius.pill,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
   verdictLabel: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   verdictLabelActive: {
     color: colors.ink,
@@ -667,7 +667,7 @@ const styles = StyleSheet.create({
     width: 76,
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   craftSegments: {
     flex: 1,
@@ -676,7 +676,7 @@ const styles = StyleSheet.create({
   },
   craftSegment: {
     flex: 1,
-    height: 28,
+    height: 26,
     borderRadius: 6,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -691,7 +691,7 @@ const styles = StyleSheet.create({
   craftSegmentText: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 8.5,
+    fontSize: 9,
   },
   craftSegmentTextActive: {
     color: colors.ink,
@@ -724,7 +724,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 10,
-    height: 40,
+    height: 38,
     borderRadius: radius.md,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -772,15 +772,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: 14,
-    minHeight: 220,
+    padding: 12,
+    minHeight: 210,
   },
   input: {
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 14.5,
+    fontSize: 14,
     lineHeight: 22,
-    minHeight: 170,
+    minHeight: 160,
     textAlignVertical: 'top',
   },
   inputFooter: {

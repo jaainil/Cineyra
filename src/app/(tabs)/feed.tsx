@@ -139,7 +139,7 @@ function FeedContent() {
                     accessibilityLabel="Notifications"
                     onPress={() => router.push('/notifications')}
                     style={({ pressed }) => [styles.refresh, pressed && styles.pressed]}>
-                    <Ionicons name="notifications-outline" size={17} color={colors.gold} />
+                    <Ionicons name="notifications-outline" size={16} color={colors.gold} />
                     {unread > 0 ? <View style={styles.unreadDot} /> : null}
                   </Pressable>
                 ) : null}
@@ -148,7 +148,7 @@ function FeedContent() {
                   accessibilityLabel="Refresh reviews"
                   onPress={() => feed.refresh()}
                   style={({ pressed }) => [styles.refresh, pressed && styles.pressed]}>
-                  <Ionicons name="refresh" size={17} color={colors.gold} />
+                  <Ionicons name="refresh" size={16} color={colors.gold} />
                 </Pressable>
               </View>
             </View>
@@ -161,7 +161,7 @@ function FeedContent() {
                 onPress={() => router.push('/sign-in')}
                 style={({ pressed }) => [styles.joinCard, pressed && styles.pressed]}>
                 <View style={styles.joinIcon}>
-                  <Ionicons name="sparkles" size={18} color={colors.gold} />
+                  <Ionicons name="sparkles" size={16} color={colors.gold} />
                 </View>
                 <View style={styles.joinText}>
                   <Text style={styles.joinTitle}>Have something to say?</Text>
@@ -169,13 +169,13 @@ function FeedContent() {
                     Join the community and put your take on the record.
                   </Text>
                 </View>
-                <Ionicons name="arrow-forward" size={16} color={colors.gold} />
+                <Ionicons name="chevron-forward" size={15} color={colors.gold} />
               </Pressable>
             ) : (
               <Pressable
                 onPress={() => router.push('/discover')}
                 style={({ pressed }) => [styles.writeButton, pressed && styles.pressed]}>
-                <Ionicons name="create-outline" size={16} color={colors.ink} />
+                <Ionicons name="create-outline" size={14} color={colors.ink} />
                 <Text style={styles.writeText}>Find a film to review</Text>
               </Pressable>
             )}
@@ -246,30 +246,31 @@ function FeedContent() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingHorizontal: 20 },
-  header: { gap: 14, paddingBottom: 18 },
+  header: { gap: 12, paddingBottom: 16 },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 1.7,
+    fontSize: 10.5,
+    letterSpacing: 1.5,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 42,
-    lineHeight: 44,
+    fontSize: 28,
+    lineHeight: 31,
+    letterSpacing: -0.2,
   },
   subtitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-    maxWidth: 350,
+    fontSize: 12.5,
+    lineHeight: 18,
+    maxWidth: 340,
   },
   headerActions: {
     flexDirection: 'row',
@@ -278,17 +279,17 @@ const styles = StyleSheet.create({
   },
   unreadDot: {
     position: 'absolute',
-    top: 9,
-    right: 10,
+    top: 8,
+    right: 9,
     width: 7,
     height: 7,
     borderRadius: 4,
     backgroundColor: colors.crimson,
   },
   refresh: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -298,17 +299,17 @@ const styles = StyleSheet.create({
   joinCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
+    gap: 10,
+    padding: 11,
     borderRadius: radius.lg,
     backgroundColor: 'rgba(233,182,76,0.07)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(233,182,76,0.25)',
   },
   joinIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(233,182,76,0.12)',
@@ -328,16 +329,18 @@ const styles = StyleSheet.create({
   writeButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     justifyContent: 'center',
-    gap: 7,
-    height: 46,
-    borderRadius: radius.md,
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
     backgroundColor: colors.gold,
   },
   writeText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 12,
   },
   listLabelRow: {
     flexDirection: 'row',
@@ -369,8 +372,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   retryButton: {
-    minHeight: 44,
-    paddingHorizontal: 22,
+    minHeight: 38,
+    paddingHorizontal: 18,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
     borderWidth: StyleSheet.hairlineWidth,
@@ -381,7 +384,7 @@ const styles = StyleSheet.create({
   retryButtonText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: 12.5,
   },
   loading: { paddingVertical: 60, alignItems: 'center' },
   pressed: { opacity: 0.7 },

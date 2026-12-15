@@ -51,8 +51,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primary: {
-    height: 42,
-    paddingHorizontal: 22,
+    height: 40,
+    paddingHorizontal: 18,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
     alignItems: 'center',
@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
   primaryText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 12.5,
   },
   pressed: {
     opacity: 0.75,

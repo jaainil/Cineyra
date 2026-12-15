@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, fonts, radius, spacing, typeSize } from '@/constants/tokens';
+import { colors, fonts, radius, spacing } from '@/constants/tokens';
 
 const POSTERS = [
   'https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg',
@@ -50,7 +50,7 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
           showsVerticalScrollIndicator={false}>
           <View style={styles.brandRow}>
             <View style={styles.mark}>
-              <Ionicons name="film" size={15} color={colors.ink} />
+              <Ionicons name="film" size={14} color={colors.ink} />
             </View>
             <Text style={styles.brand}>CINEYRA</Text>
           </View>
@@ -77,7 +77,7 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
               onPress={() => router.push('/sign-in')}
               style={({ pressed }) => [styles.cta, pressed && styles.pressed]}>
               <Text style={styles.ctaText}>Create your account</Text>
-              <Ionicons name="arrow-forward" size={18} color={colors.ink} />
+              <Ionicons name="arrow-forward" size={16} color={colors.ink} />
             </Pressable>
 
             <Pressable
@@ -146,9 +146,9 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   mark: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 7,
     backgroundColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   brand: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 12,
   },
   hero: {
     flex: 1,
@@ -165,22 +165,23 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxxl,
   },
   eyebrow: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: typeSize.caption,
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+    letterSpacing: 0.3,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 46,
-    lineHeight: 48,
-    letterSpacing: -0.4,
+    fontSize: 34,
+    lineHeight: 37,
+    letterSpacing: -0.3,
   },
   subtitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 22,
+    fontSize: 13.5,
+    lineHeight: 21,
     maxWidth: 340,
   },
   bullets: {
@@ -193,9 +194,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   bulletDot: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
@@ -209,25 +210,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 7,
     backgroundColor: colors.gold,
-    height: 54,
-    borderRadius: radius.md,
+    height: 46,
+    borderRadius: radius.pill,
     marginTop: spacing.sm,
   },
   ctaText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 14.5,
+    fontSize: 14,
   },
   secondary: {
     alignSelf: 'center',
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   secondaryText: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   legalRow: {
     flexDirection: 'row',

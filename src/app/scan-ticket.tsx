@@ -144,8 +144,8 @@ export default function ScanTicketScreen() {
         be sent to our AI provider to read the text.
       </Text>
       <View style={s.row}>
-        <Chip label="Choose screenshot" disabled={busy} onPress={() => void scan(false)} />
-        <Chip label="Take photo" disabled={busy} onPress={() => void scan(true)} />
+        <Chip icon="image-outline" label="Choose screenshot" disabled={busy} onPress={() => void scan(false)} />
+        <Chip icon="camera-outline" label="Take photo" disabled={busy} onPress={() => void scan(true)} />
       </View>
       {!!image && <Image source={image} style={{ height: 140 }} contentFit="contain" />}
       {operation === 'scan' && (
@@ -184,7 +184,7 @@ export default function ScanTicketScreen() {
               accessibilityLabel={`${item.title}, ${releaseYear(item.releaseDate)}`}
               style={s.item}
               onPress={() => setMovie(item)}>
-              <Image source={posterUrl(item.posterPath, 'w185')} style={{ width: 36, height: 54 }} />
+              <Image source={posterUrl(item.posterPath, 'w185')} style={{ width: 36, height: 54, borderRadius: 5 }} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={s.itemText}>{item.title}</Text>
                 <Text style={s.body}>
@@ -204,7 +204,7 @@ export default function ScanTicketScreen() {
       )}
       <Text style={s.heading}>Screening details</Text>
       {ticketFields.map(([key, label]) => (
-        <View key={key} style={{ gap: 5 }}>
+        <View key={key} style={{ gap: 4 }}>
           <Text style={s.body}>{label}</Text>
           <DiscoveryInput label={label} value={ticket[key]} editable={!busy}
             onChangeText={(value) => setTicket((previous) => ({ ...previous, [key]: value }))} />
@@ -212,7 +212,10 @@ export default function ScanTicketScreen() {
       ))}
       <Pressable accessibilityRole="button" disabled={!movie || busy}
         style={[s.action, (!movie || busy) && { opacity: 0.5 }]} onPress={() => void save()}>
-        <Text style={s.actionText}>{operation === 'save' ? 'Saving…' : 'Confirm and mark watched'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="checkmark-circle-outline" size={15} color={colors.ink} />
+          <Text style={s.actionText}>{operation === 'save' ? 'Saving…' : 'Confirm and mark watched'}</Text>
+        </View>
       </Pressable>
     </DiscoveryScreen>
   );

@@ -18,7 +18,7 @@ import { DiscoveryScreen, discoveryStyles } from '@/components/ui/discovery-scre
 import { LibraryCard } from '@/components/ui/library-card';
 import { ReviewCard } from '@/components/ui/review-card';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
-import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, radius } from '@/constants/tokens';
 import { useLibrary } from '@/lib/library-context';
 import { useAccountData } from '@/lib/account-data';
 import { api } from '@/lib/api';
@@ -219,11 +219,11 @@ const styles = StyleSheet.create({
   },
   handle: {
     alignSelf: 'center',
-    width: 40,
+    width: 38,
     height: 4,
     borderRadius: 2,
     backgroundColor: colors.borderStrong,
-    marginBottom: spacing.lg,
+    marginBottom: 12,
   },
   topBar: {
     flexDirection: 'row',
@@ -235,14 +235,15 @@ const styles = StyleSheet.create({
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 1.8,
+    fontSize: 9.5,
+    letterSpacing: 1.6,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 36,
-    lineHeight: 39,
+    fontSize: 28,
+    lineHeight: 31,
+    letterSpacing: -0.2,
   },
   close: {
     width: 38,
@@ -258,10 +259,10 @@ const styles = StyleSheet.create({
   count: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
-    marginTop: 6,
-    marginBottom: 16,
+    fontSize: 11.5,
+    marginTop: 4,
+    marginBottom: 12,
   },
-  list: { gap: 18 },
+  list: { gap: 14 },
   pressed: { opacity: 0.7 },
 });

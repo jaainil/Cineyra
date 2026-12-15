@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/ui/empty-state';
 import { MovieRail } from '@/components/ui/movie-rail';
 import { Skeleton } from '@/components/ui/skeleton';
-import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { releaseYear } from '@/lib/format';
 import type { PersonDetail } from '@/types/movie';
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  content: { paddingHorizontal: 20, gap: spacing.xl },
+  content: { paddingHorizontal: 20, gap: 18 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -295,8 +295,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   photo: {
-    width: 104,
-    height: 140,
+    width: 92,
+    height: 124,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
   },
@@ -308,8 +308,8 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 30,
-    lineHeight: 32,
+    fontSize: 26,
+    lineHeight: 29,
   },
   knownFor: {
     color: colors.gold,
@@ -331,13 +331,13 @@ const styles = StyleSheet.create({
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 1.8,
+    fontSize: 9.5,
+    letterSpacing: 1.6,
   },
   bio: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 20,
   },
   more: {
@@ -356,8 +356,8 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 27,
-    lineHeight: 31,
+    fontSize: 20,
+    lineHeight: 24,
   },
   count: {
     color: colors.textFaint,
@@ -377,8 +377,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   creditPoster: {
-    width: 44,
-    height: 64,
+    width: 40,
+    height: 58,
     borderRadius: 8,
     backgroundColor: colors.panelRaised,
   },
@@ -390,7 +390,7 @@ const styles = StyleSheet.create({
   creditTitle: {
     color: colors.text,
     fontFamily: fonts.medium,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 16,
   },
   creditMeta: {

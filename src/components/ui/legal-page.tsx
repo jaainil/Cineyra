@@ -57,7 +57,7 @@ export function LegalText({ children }: PropsWithChildren) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
-  content: { paddingHorizontal: spacing.xl, gap: spacing.lg },
+  content: { paddingHorizontal: 20, gap: spacing.lg },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -83,8 +83,8 @@ const styles = StyleSheet.create({
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 40,
-    lineHeight: 43,
+    fontSize: 30,
+    lineHeight: 34,
     marginTop: spacing.sm,
   },
   updated: {
@@ -110,8 +110,8 @@ const styles = StyleSheet.create({
   body: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 21,
   },
   pressed: { opacity: 0.7 },
 });

@@ -241,8 +241,8 @@ const styles = StyleSheet.create({
   wordmark: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 38,
-    lineHeight: 42,
+    fontSize: 34,
+    lineHeight: 38,
   },
   rule: {
     width: 24,

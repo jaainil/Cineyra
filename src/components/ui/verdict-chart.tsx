@@ -171,15 +171,15 @@ const styles = StyleSheet.create({
   },
   percent: {
     fontFamily: fonts.display,
-    fontSize: 44,
-    lineHeight: 45,
+    fontSize: 36,
+    lineHeight: 37,
     letterSpacing: -0.6,
     fontVariant: ['tabular-nums'],
     includeFontPadding: false,
   },
   percentMark: {
     fontFamily: fonts.semibold,
-    fontSize: 17,
+    fontSize: 14,
     letterSpacing: 0,
   },
   votes: {

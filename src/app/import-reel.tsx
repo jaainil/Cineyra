@@ -1,13 +1,14 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryScreen, discoveryStyles as s } from '@/components/ui/discovery-screen';
-import { colors, posterUrl } from '@/constants/tokens';
+import { colors, fonts, posterUrl } from '@/constants/tokens';
 import { AI_MEDIA_LIMIT_LABEL, AI_MEDIA_REQUEST_TIMEOUT_MS } from '@/constants/uploads';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -145,8 +146,8 @@ export default function ImportReelScreen() {
       </Text>
 
       <View style={s.row}>
-        <Chip label="Upload screenshot" disabled={busy || addingId !== null} onPress={() => void chooseScreenshot()} />
-        <Chip label="Upload recording" disabled={busy || addingId !== null} onPress={() => void chooseRecording()} />
+        <Chip icon="image-outline" label="Upload screenshot" disabled={busy || addingId !== null} onPress={() => void chooseScreenshot()} />
+        <Chip icon="videocam-outline" label="Upload recording" disabled={busy || addingId !== null} onPress={() => void chooseRecording()} />
       </View>
       {!canCompressReelVideo && (
         <Text style={s.body}>
@@ -180,9 +181,12 @@ export default function ImportReelScreen() {
             disabled={busy || addingId !== null || movies.every((movie) => getEntry(movie.id))}
             onPress={() => void addAll()}
             style={[s.action, (busy || addingId !== null || movies.every((movie) => getEntry(movie.id))) && { opacity: 0.5 }]}>
-            <Text style={s.actionText}>
-              {movies.every((movie) => getEntry(movie.id)) ? 'All in your library' : 'Add all to watchlist'}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="add-circle-outline" size={15} color={colors.ink} />
+              <Text style={s.actionText}>
+                {movies.every((movie) => getEntry(movie.id)) ? 'All in your library' : 'Add all to watchlist'}
+              </Text>
+            </View>
           </Pressable>
           {movies.map((movie) => {
             const state = getEntry(movie.id)?.status;
@@ -192,47 +196,69 @@ export default function ImportReelScreen() {
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
-                  gap: 11,
-                  padding: 9,
-                  borderRadius: 14,
+                  gap: 10,
+                  padding: 8,
+                  borderRadius: 12,
                   backgroundColor: colors.panel,
-                  borderWidth: 1,
+                  borderWidth: StyleSheet.hairlineWidth,
                   borderColor: colors.border,
                 }}>
                 <Pressable onPress={() => router.push(`/movie/${movie.id}`)}>
                   <Image
                     source={posterUrl(movie.posterPath, 'w185')}
-                    style={{ width: 42, height: 63, borderRadius: 6 }}
+                    style={{ width: 38, height: 57, borderRadius: 6 }}
                   />
                 </Pressable>
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, gap: 1 }}>
                   <Text
                     onPress={() => router.push(`/movie/${movie.id}`)}
-                    style={{ color: colors.text, fontWeight: '600', fontSize: 12.5 }}
+                    style={{ color: colors.text, fontFamily: fonts.semibold, fontSize: 13 }}
                     numberOfLines={2}>
                     {movie.title}
                   </Text>
-                  <Text style={{ color: colors.textFaint, fontSize: 10 }}>
+                  <Text style={{ color: colors.textFaint, fontFamily: fonts.body, fontSize: 10.5 }}>
                     {releaseYear(movie.releaseDate)}
                     {movie.voteAverage ? ` · ★ ${movie.voteAverage.toFixed(1)}` : ''}
                   </Text>
                   {state ? (
-                    <Text style={{ color: colors.gold, fontSize: 9.5 }}>
+                    <Text style={{ color: colors.gold, fontFamily: fonts.medium, fontSize: 10 }}>
                       {state === 'watchlist' ? 'In your watchlist' : 'Marked watched'}
                     </Text>
                   ) : null}
                 </View>
                 {state !== 'watched' ? (
-                  <View style={{ gap: 5 }}>
-                    {!state && <Pressable disabled={busy || addingId !== null} onPress={() => void add(movie, 'watchlist')}>
-                      <Text style={{ color: colors.gold, fontSize: 10, fontWeight: '600' }}>
-                        Watchlist
-                      </Text>
-                    </Pressable>}
-                    <Pressable disabled={busy || addingId !== null} onPress={() => void add(movie, 'watched')}>
-                      <Text style={{ color: colors.textSecondary, fontSize: 10 }}>
-                        Watched
-                      </Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {!state && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Add ${movie.title} to watchlist`}
+                        hitSlop={6}
+                        disabled={busy || addingId !== null}
+                        onPress={() => void add(movie, 'watchlist')}
+                        style={{
+                          width: 30, height: 30, borderRadius: 15,
+                          alignItems: 'center', justifyContent: 'center',
+                          backgroundColor: 'rgba(233,182,76,0.12)',
+                          borderWidth: StyleSheet.hairlineWidth,
+                          borderColor: 'rgba(233,182,76,0.35)',
+                        }}>
+                        <Ionicons name="bookmark-outline" size={15} color={colors.gold} />
+                      </Pressable>
+                    )}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Mark ${movie.title} watched`}
+                      hitSlop={6}
+                      disabled={busy || addingId !== null}
+                      onPress={() => void add(movie, 'watched')}
+                      style={{
+                        width: 30, height: 30, borderRadius: 15,
+                        alignItems: 'center', justifyContent: 'center',
+                        backgroundColor: colors.panelRaised,
+                        borderWidth: StyleSheet.hairlineWidth,
+                        borderColor: colors.border,
+                      }}>
+                      <Ionicons name="checkmark" size={15} color={colors.textSecondary} />
                     </Pressable>
                   </View>
                 ) : null}
@@ -260,7 +286,7 @@ export default function ImportReelScreen() {
                       ? previous : [...previous, candidate]);
                     setUnresolved((previous) => previous.filter((entry) => entry !== item));
                   }}>
-                  <Image source={posterUrl(candidate.posterPath, 'w185')} style={{ width: 36, height: 54 }} />
+                  <Image source={posterUrl(candidate.posterPath, 'w185')} style={{ width: 36, height: 54, borderRadius: 5 }} />
                   <Text style={s.itemText}>{candidate.title} · {releaseYear(candidate.releaseDate)}</Text>
                 </Pressable>
               )) : <Text style={s.body}>No TMDB match found for this title.</Text>}

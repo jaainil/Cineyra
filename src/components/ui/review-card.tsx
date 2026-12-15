@@ -315,15 +315,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: 14,
-    gap: 12,
+    padding: 12,
+    gap: 10,
   },
   cardCompact: {
     backgroundColor: 'rgba(18,18,23,0.86)',
   },
   menuBackdrop: { flex: 1, padding: 24, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.62)' },
-  menuPanel: { alignSelf: 'center', width: '100%', maxWidth: 420, backgroundColor: colors.panel, borderRadius: radius.lg, padding: 20 },
-  menuAction: { minHeight: 48, justifyContent: 'center' },
+  menuPanel: { alignSelf: 'center', width: '100%', maxWidth: 420, backgroundColor: colors.panel, borderRadius: radius.xl, padding: 18 },
+  menuAction: { minHeight: 46, justifyContent: 'center' },
   menuDanger: { color: colors.danger, fontFamily: fonts.semibold },
   header: {
     flexDirection: 'row',
@@ -356,21 +356,21 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   handle: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   body: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
   },
   poster: {
-    width: 58,
-    height: 87,
-    borderRadius: 9,
+    width: 56,
+    height: 84,
+    borderRadius: 8,
     backgroundColor: colors.panelRaised,
   },
   posterFallback: {
@@ -384,19 +384,19 @@ const styles = StyleSheet.create({
   movieTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: 13.5,
   },
   movieMeta: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 11,
     marginBottom: 3,
   },
   reviewBody: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 19,
+    fontSize: 13,
+    lineHeight: 20,
   },
   verdict: {
     flexDirection: 'row',
