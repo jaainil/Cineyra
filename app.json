@@ -101,6 +101,7 @@
           "imageWidth": 220
         }
       ],
+      "./plugins/with-android-splash-fix.js",
       "expo-secure-store",
       [
         "expo-location",

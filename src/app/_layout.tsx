@@ -9,6 +9,7 @@ import {
   Manrope_700Bold,
   Manrope_800ExtraBold,
 } from '@expo-google-fonts/manrope';
+import { isRunningInExpoGo } from 'expo';
 import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -28,6 +29,13 @@ import { LibraryProvider } from '@/lib/library-context';
 const hasNativeSplash = Platform.OS !== 'web';
 if (hasNativeSplash) {
   void SplashScreen.preventAutoHideAsync().catch(() => {});
+  if (!isRunningInExpoGo()) {
+    try {
+      SplashScreen.setOptions({ duration: 0, fade: false });
+    } catch {
+      // Older dev clients without setOptions still fall back cleanly.
+    }
+  }
 }
 void startErrorTracking();
 
