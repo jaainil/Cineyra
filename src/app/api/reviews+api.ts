@@ -14,7 +14,9 @@ import {
 } from '@/server/community';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
-import { parseBoundedInt, readMediaType, readPosterPath, readReleaseDate, readTitle } from '@/server/validation';
+import {
+  parseBoundedInt, readMediaType, readPosterPath, readReleaseDate, readTitle, readWatchDate,
+} from '@/server/validation';
 import { resolveCatalogTitle } from '@/server/tmdb';
 
 export async function GET(request: Request) {
@@ -141,6 +143,18 @@ export async function POST(request: Request) {
     return Response.json({ error: 'mediaType must be movie or tv' }, { status: 400 });
   }
 
+  let watchedAt: string | undefined;
+  if (body.watchedOn !== undefined && body.watchedOn !== null && body.watchedOn !== '') {
+    const watchDate = readWatchDate(body.watchedOn, new Date());
+    if (!watchDate) {
+      return Response.json(
+        { error: 'Use a valid watch date no later than today (YYYY-MM-DD).' },
+        { status: 400 }
+      );
+    }
+    watchedAt = watchDate.watchedAt;
+  }
+
   const canonical = await resolveCatalogTitle(mediaType, movieId);
   let review: Awaited<ReturnType<typeof saveReview>>;
   try {
@@ -150,6 +164,7 @@ export async function POST(request: Request) {
       title: canonical?.title ?? title,
       rating,
       body: text,
+      watchedAt,
       genreRatings,
       vibes: body.vibes === undefined ? undefined : readVibes(body.vibes),
       verdict: body.verdict === undefined ? undefined : readVerdict(body.verdict),

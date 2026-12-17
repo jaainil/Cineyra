@@ -8,6 +8,7 @@ import {
   readPosterPath,
   readReleaseDate,
   readTitle,
+  readWatchDate,
 } from '@/server/validation';
 
 describe('request validation', () => {
@@ -27,6 +28,21 @@ describe('request validation', () => {
     expect(readReleaseDate('2024-02-29')).toBe('2024-02-29');
     expect(readReleaseDate('2024-02-30')).toBeNull();
     expect(readReleaseDate('2024-2-1')).toBeNull();
+  });
+
+  it('accepts UTC+14 watch dates but never stores a future timestamp', () => {
+    const now = new Date('2026-12-16T20:00:00.000Z');
+    expect(readWatchDate('2026-12-17', now)).toEqual({
+      date: '2026-12-17',
+      watchedAt: '2026-12-16T20:00:00.000Z',
+    });
+    expect(readWatchDate('2026-12-15', now)).toEqual({
+      date: '2026-12-15',
+      watchedAt: '2026-12-15T12:00:00.000Z',
+    });
+    expect(readWatchDate('2026-12-18', now)).toBeNull();
+    expect(readWatchDate('2026-02-30', now)).toBeNull();
+    expect(readWatchDate('', now)).toBeNull();
   });
 
   it('allows only https avatars', () => {

@@ -42,6 +42,27 @@ export function readReleaseDate(value: unknown): string | null {
 }
 
 /**
+ * Validates a date-only watch date (YYYY-MM-DD) and returns the timestamp to
+ * persist. A viewer's local "today" can be up to UTC+14, so dates up to 14
+ * hours ahead of UTC are accepted, but the stored timestamp is clamped so it
+ * never lies in the future.
+ */
+export function readWatchDate(value: unknown, now = new Date()): { date: string; watchedAt: string } | null {
+  if (typeof value !== 'string') return null;
+  const date = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < '1900-01-01') return null;
+  const parsed = Date.parse(`${date}T00:00:00Z`);
+  if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== date) return null;
+  const latestWatchDate = new Date(now.getTime() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (date > latestWatchDate) return null;
+  const noon = Date.parse(`${date}T12:00:00Z`);
+  return {
+    date,
+    watchedAt: new Date(Math.min(noon, now.getTime())).toISOString(),
+  };
+}
+
+/**
  * Avatars must be remote HTTPS images; never store javascript: or data: URLs.
  * Embedded credentials and IP-literal/localhost hosts are also rejected: the
  * URL is loaded by every viewer's client, so it must not be able to point at

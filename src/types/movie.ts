@@ -217,6 +217,8 @@ export type Review = {
   title: string;
   posterPath: string | null;
   releaseDate: string | null;
+  /** Present only on the viewer's own review, from their library watch date. */
+  watchedAt?: string | null;
   rating: number;
   body: string;
   genreRatings: Record<string, number>;

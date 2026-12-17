@@ -91,8 +91,8 @@ export function CommunityPulse({ stats }: { stats?: CommunityStats | null }) {
       />
 
       <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.eyebrow}>
-          COMMUNITY PULSE
+        <Text accessibilityRole="header" style={styles.title}>
+          Community pulse
         </Text>
         {meta ? <Text style={styles.meta}>{meta}</Text> : null}
       </View>
@@ -106,7 +106,7 @@ export function CommunityPulse({ stats }: { stats?: CommunityStats | null }) {
       {totalVibePicks ? (
         <View style={styles.block}>
           <View style={styles.blockHeader}>
-            <Text style={styles.blockLabel}>THE VIBE</Text>
+            <Text style={styles.blockLabel}>The vibe</Text>
             <Text style={styles.blockMeta}>Each review picks up to three</Text>
           </View>
           <View style={styles.vibeList}>
@@ -186,7 +186,7 @@ function VerdictBreakdown({
         style={styles.leadRow}>
         <View style={styles.leadText}>
           <Text style={styles.blockLabel}>
-            {leaders.length === 1 ? 'THE VERDICT' : 'TOP VERDICTS'}
+            {leaders.length === 1 ? 'The verdict' : 'Top verdicts'}
           </Text>
           <Text
             style={[styles.leadName, leaders.length > 1 && styles.leadNameCompact]}
@@ -280,11 +280,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.7,
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 19,
+    lineHeight: 23,
+    letterSpacing: -0.1,
   },
   meta: {
     color: colors.textFaint,
@@ -301,10 +302,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   blockLabel: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.4,
+    fontSize: 12,
+    letterSpacing: 0.1,
   },
   blockMeta: {
     color: colors.textFaint,

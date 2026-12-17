@@ -11,7 +11,6 @@ import {
   Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import Animated, {
@@ -34,10 +33,9 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { MovieRail } from '@/components/ui/movie-rail';
 import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
-import { RatingBar, StarRating } from '@/components/ui/rating';
+import { StarRating } from '@/components/ui/rating';
 import { Reveal } from '@/components/ui/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
-import { TmdbAttribution } from '@/components/ui/tmdb-attribution';
 import { CSS_EASE_OUT, DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
@@ -161,7 +159,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const movieId = id;
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { getEntryFor, toggleWatchlist, toggleWatched, toggleFavorite, rate, refresh } = useLibrary();
+  const { getEntryFor, toggleWatchlist, toggleWatched, toggleFavorite, refresh } = useLibrary();
   const isMovie = mediaType === 'movie';
 
   const movieQuery = useApi<MovieDetail>(
@@ -218,11 +216,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     episodesExpanded || !episodesCollapsible
       ? seasonEpisodes
       : seasonEpisodes.slice(0, EPISODE_PREVIEW_COUNT);
-  const [watchDate, setWatchDate] = useState('');
   const [episodeBusy, setEpisodeBusy] = useState(false);
   const [episodeError, setEpisodeError] = useState('');
-  const [optimisticRating, setOptimisticRating] = useState<number | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [reviewPrompt, setReviewPrompt] = useState(false);
@@ -233,8 +228,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     scrollY.set(event.contentOffset.y);
   });
 
-  const shownRating =
-    optimisticRating !== undefined ? optimisticRating : (entry?.rating ?? null);
   const manuallyWatched = entry?.tvManuallyWatched ?? (entry?.status === 'watched');
 
   useRefreshOnFocus(() => {
@@ -260,7 +253,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
           watched,
           episode,
           season: episode || wholeSeason ? selectedSeason?.number : undefined,
-          watchedOn: watched && (episode || wholeSeason) ? watchDate.trim() || undefined : undefined,
         },
       }));
       void refresh();
@@ -335,22 +327,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     }
   }
 
-  async function onRate(value: number) {
-    if (!detail || !requireAuth()) return;
-    setOptimisticRating(value);
-    setBusy(true);
-    const result = await rate(detail, value);
-    setBusy(false);
-    if (!result.ok) {
-      setOptimisticRating(undefined);
-      setActionError(result.error ?? 'Could not save your rating.');
-      triggerHaptic('error');
-    } else {
-      setOptimisticRating(undefined);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }
-  }
-
   function openReview() {
     if (!detail || !requireAuth()) return;
     router.push({
@@ -361,7 +337,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
         title: detail.title,
         posterPath: detail.posterPath ?? '',
         releaseDate: detail.releaseDate ?? '',
-        rating: String(myReview?.rating ?? shownRating ?? 0),
+        watchedOn: entry?.watchedAt ? entry.watchedAt.slice(0, 10) : '',
+        rating: String(myReview?.rating ?? 0),
         initialBody: myReview?.body ?? '',
         genres: detail.genres
           .slice(0, 4)
@@ -645,7 +622,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
           ) : null}
           {scheduledRelease.kind === 'upcoming' ? (
             <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>RELEASE REMINDER</Text>
+              <Text style={styles.sectionTitle}>Release reminder</Text>
               <View style={styles.reminderRow}>
                 {reminderOptions.map((option) => {
                   const active = releaseReminder.reminder?.leadDays === option.days;
@@ -713,14 +690,19 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   disabled={actionBusy}
                   onPress={() => void onWatched()}
                 />
-                <ActionButton icon="create-outline" label="Review" onPress={openReview} />
+                <ActionButton
+                  icon={myReview ? 'document-text' : 'create-outline'}
+                  label={myReview ? 'Edit review' : 'Review'}
+                  active={!!myReview}
+                  onPress={openReview}
+                />
               </>
             )}
           </View>
 
           <View style={styles.communityCard}>
             <View style={styles.communityLeft}>
-              <Text style={styles.sectionEyebrow}>CINEYRA COMMUNITY</Text>
+              <Text style={styles.communityLabel}>Community</Text>
               <View style={styles.communityScoreRow}>
                 <Text style={styles.communityScore}>
                   {communityCount ? communityRating.toFixed(1) : '—'}
@@ -739,12 +721,12 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionEyebrow}>THE STORY</Text>
+            <Text style={styles.sectionTitle}>Story</Text>
             <Text style={styles.overview}>{detail.overview || 'No synopsis available yet.'}</Text>
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionEyebrow}>{isMovie ? 'AT A GLANCE' : 'SERIES FACTS'}</Text>
+            <Text style={styles.sectionTitle}>{isMovie ? 'At a glance' : 'Series facts'}</Text>
             <View style={styles.factGrid}>
               <Fact label="Status" value={detail.status} />
               {isMovie ? (
@@ -792,7 +774,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
           {isMovie && detail.collection ? (
             <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>PART OF THE COLLECTION</Text>
+              <Text style={styles.sectionTitle}>Part of the collection</Text>
               <View style={styles.collectionCard}>
                 {collectionArtwork ? (
                   <Image
@@ -821,7 +803,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
           {!isMovie && detail.networks?.length ? (
             <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>NETWORK</Text>
+              <Text style={styles.sectionTitle}>Network</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -855,19 +837,19 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
           {!isMovie && (detail.lastEpisodeToAir || detail.nextEpisodeToAir) ? (
             <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>EPISODE TRACKER</Text>
+              <Text style={styles.sectionTitle}>Episode tracker</Text>
               {detail.nextEpisodeToAir ? (
-                <EpisodeCallout label="NEXT EPISODE" episode={detail.nextEpisodeToAir} />
+                <EpisodeCallout label="Next episode" episode={detail.nextEpisodeToAir} />
               ) : null}
               {detail.lastEpisodeToAir ? (
-                <EpisodeCallout label="LAST AIRED" episode={detail.lastEpisodeToAir} />
+                <EpisodeCallout label="Last aired" episode={detail.lastEpisodeToAir} />
               ) : null}
             </View>
           ) : null}
 
           {!isMovie ? (
             <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>EPISODES</Text>
+              <Text style={styles.sectionTitle}>Episodes</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -910,19 +892,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 </Text>
               ) : null}
 
-              <TextInput
-                accessibilityLabel="Watch date"
-                value={watchDate}
-                onChangeText={setWatchDate}
-                placeholder="Watch date · YYYY-MM-DD (optional)"
-                placeholderTextColor={colors.textFaint}
-                selectionColor={colors.gold}
-                style={styles.episodeInput}
-                maxLength={10}
-                autoCorrect={false}
-                returnKeyType="done"
-                clearButtonMode="while-editing"
-              />
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Mark aired episodes watched"
@@ -937,7 +906,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 </Text>
               </PressScale>
               <Text style={styles.episodeHint}>
-                Tap an episode below. Leave the date blank to log today.
+                Tap an episode below to log it. You can adjust the watch date in your review.
               </Text>
 
               {(episodeError || progressQuery.error) ? (
@@ -1057,51 +1026,9 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             </View>
           ) : null}
 
-          <View style={styles.ratingCard}>
-            {user ? (
-              <>
-                <RatingBar value={shownRating} onChange={(value) => void onRate(value)} disabled={busy} />
-                {entry?.status === 'watched' ? (
-                  <Text accessibilityLiveRegion="polite" style={styles.ratingHint}>{entry.watchedAt
-                    ? `Watched ${new Date(entry.watchedAt).toLocaleDateString('en-IN')}`
-                    : 'Saved to your watched titles.'}</Text>
-                ) : shownRating ? (
-                  <Text accessibilityLiveRegion="polite" style={styles.ratingHint}>
-                    This {noun} has been marked watched.
-                  </Text>
-                ) : (
-                  <Text accessibilityLiveRegion="polite" style={styles.ratingHint}>
-                    Your rating and review are shared on your profile.
-                  </Text>
-                )}
-              </>
-            ) : (
-              <View style={styles.signInRate}>
-                <View style={styles.signInRateIcon}>
-                  <Ionicons name="star-outline" size={18} color={colors.gold} />
-                </View>
-                <View style={styles.signInRateText}>
-                  <Text style={styles.signInRateTitle}>Rate this {noun} out of 10</Text>
-                  <Text style={styles.signInRateBody}>
-                    Sign in to save your rating and build your diary.
-                  </Text>
-                </View>
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Sign in to rate"
-                  haptic="selection"
-                  hitSlop={4}
-                  onPress={() => router.push('/sign-in')}
-                  style={styles.signInRateButton}>
-                  <Text style={styles.signInRateButtonText}>Sign in</Text>
-                </PressScale>
-              </View>
-            )}
-          </View>
-
           {detail.providers.length ? (
             <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>WHERE TO WATCH</Text>
+              <Text style={styles.sectionTitle}>Where to watch</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1132,7 +1059,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
           {detail.cast.length ? (
             <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>THE CAST</Text>
+              <Text style={styles.sectionTitle}>Cast</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1171,7 +1098,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
           {keyCrew.length ? (
             <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>KEY CREW</Text>
+              <Text style={styles.sectionTitle}>Key crew</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1210,7 +1137,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
           {detail.productionCompanies.length ? (
             <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>PRODUCTION</Text>
+              <Text style={styles.sectionTitle}>Production</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1262,8 +1189,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
           {detail.similar.length ? (
             <View style={styles.similarWrap}>
               <MovieRail
-                title="If you liked this"
-                eyebrow="More like it"
+                title="More like this"
                 movies={detail.similar}
                 mediaType={mediaType}
                 cardWidth={124}
@@ -1271,8 +1197,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             </View>
           ) : null}
         </Reveal>
-
-        <TmdbAttribution compact />
       </Animated.ScrollView>
 
       {reviewPrompt ? (
@@ -1672,12 +1596,13 @@ const styles = StyleSheet.create({
   actionLabelActive: { color: colors.gold },
   actionButtonDisabled: { opacity: 0.38 },
   actionPressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
-  section: { gap: 8 },
-  sectionEyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.6,
+  section: { gap: 10 },
+  sectionTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 19,
+    lineHeight: 23,
+    letterSpacing: -0.1,
   },
   overview: {
     color: colors.textSecondary,
@@ -1811,9 +1736,9 @@ const styles = StyleSheet.create({
   },
   episodeCalloutBadgeText: {
     color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 8,
-    letterSpacing: 0.8,
+    fontFamily: fonts.semibold,
+    fontSize: 9,
+    letterSpacing: 0.2,
   },
   episodeCalloutBody: { flex: 1, gap: 2 },
   episodeCalloutTitle: {
@@ -1889,6 +1814,12 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   communityLeft: { gap: 3 },
+  communityLabel: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    letterSpacing: 0.1,
+  },
   communityScoreRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   communityScore: {
     color: colors.text,
@@ -1905,57 +1836,6 @@ const styles = StyleSheet.create({
   communityMeta: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
-  },
-  ratingCard: {
-    backgroundColor: colors.panel,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: 12,
-  },
-  ratingHint: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 10.5,
-    marginTop: 8,
-  },
-  signInRate: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-  },
-  signInRateIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(233,182,76,0.09)',
-  },
-  signInRateText: { flex: 1, gap: 2 },
-  signInRateTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 12.5,
-  },
-  signInRateBody: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 10.5,
-    lineHeight: 15,
-  },
-  signInRateButton: {
-    paddingHorizontal: 12,
-    minHeight: 40,
-    borderRadius: radius.pill,
-    backgroundColor: colors.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  signInRateButtonText: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
     fontSize: 10.5,
   },
   providerRow: { gap: 12, paddingRight: 20 },
@@ -2121,17 +2001,6 @@ const styles = StyleSheet.create({
     lineHeight: 15,
   },
   seasonNameActive: { color: colors.gold },
-  episodeInput: {
-    color: colors.text,
-    backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    minHeight: 46,
-    fontFamily: fonts.body,
-    fontSize: 13,
-  },
   episodeAction: {
     flexDirection: 'row',
     alignItems: 'center',

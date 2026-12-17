@@ -32,6 +32,17 @@ function param(value: string | string[] | undefined) {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
 }
 
+function isValidWatchDate(value: string) {
+  if (!value) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '1900-01-01') return false;
+  const parsed = Date.parse(`${value}T00:00:00Z`);
+  if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== value) {
+    return false;
+  }
+  const latest = new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return value <= latest;
+}
+
 function readTagged(value: string): ReviewAuthor[] {
   if (!value) return [];
   try {
@@ -60,6 +71,7 @@ export default function WriteReviewScreen() {
   const title = param(params.title);
   const posterPath = param(params.posterPath);
   const releaseDate = param(params.releaseDate);
+  const initialWatchedOn = param(params.watchedOn);
   const initialBody = param(params.initialBody);
   const initialRating = Number(param(params.rating)) || 0;
   const genres = [...new Set(param(params.genres)
@@ -68,6 +80,7 @@ export default function WriteReviewScreen() {
     .filter(Boolean))].slice(0, 8);
 
   const [rating, setRating] = useState(initialRating);
+  const [watchDate, setWatchDate] = useState(initialWatchedOn);
   const [body, setBody] = useState(initialBody);
   const [initialGenreRatings] = useState<Record<string, number>>(() => {
     try {
@@ -94,6 +107,7 @@ export default function WriteReviewScreen() {
 
   const isDirty =
     rating !== initialRating ||
+    watchDate.trim() !== initialWatchedOn.trim() ||
     body.trim() !== initialBody.trim() ||
     JSON.stringify(genreRatings) !== JSON.stringify(initialGenreRatings) ||
     JSON.stringify(vibes) !== JSON.stringify(initialVibes) ||
@@ -121,8 +135,11 @@ export default function WriteReviewScreen() {
   });
 
   const poster = posterUrl(posterPath || null, 'w185');
+  const trimmedWatchDate = watchDate.trim();
+  const watchDateValid = isValidWatchDate(trimmedWatchDate);
   const canPublish = Number.isInteger(movieId) && movieId > 0 && !!title &&
-    Number.isInteger(rating) && rating >= 1 && rating <= 10 && body.trim().length >= 10 && !publishing;
+    Number.isInteger(rating) && rating >= 1 && rating <= 10 && body.trim().length >= 10 &&
+    watchDateValid && !publishing;
 
   useEffect(() => {
     const query = tagQuery.trim();
@@ -197,6 +214,7 @@ export default function WriteReviewScreen() {
           releaseDate: releaseDate || null,
           rating,
           body: body.trim(),
+          watchedOn: trimmedWatchDate || undefined,
           genreRatings,
           vibes,
           verdict,
@@ -318,6 +336,33 @@ export default function WriteReviewScreen() {
             </View>
 
             <RatingBar value={rating >= 1 ? rating : null} onChange={setRating} />
+
+            <View style={styles.craftCard}>
+              <View style={styles.craftHeader}>
+                <Text style={styles.craftTitle}>Watch date</Text>
+                <Text style={styles.craftHint}>Optional</Text>
+              </View>
+              <View style={[styles.dateRow, !watchDateValid && styles.dateRowInvalid]}>
+                <Ionicons name="calendar-outline" size={16} color={colors.textFaint} />
+                <TextInput
+                  accessibilityLabel="Watch date"
+                  value={watchDate}
+                  onChangeText={setWatchDate}
+                  placeholder="Today · YYYY-MM-DD"
+                  placeholderTextColor={colors.textFaint}
+                  selectionColor={colors.gold}
+                  style={styles.dateInput}
+                  maxLength={10}
+                  autoCorrect={false}
+                  returnKeyType="done"
+                />
+              </View>
+              <Text style={[styles.hint, !watchDateValid && styles.hintError]}>
+                {watchDateValid
+                  ? 'Leave blank to use today’s date.'
+                  : 'Use a valid date in YYYY-MM-DD format, no later than today.'}
+              </Text>
+            </View>
 
             <View style={styles.craftCard}>
               <Text style={styles.craftTitle}>Your verdict</Text>
@@ -673,6 +718,30 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     marginTop: -2,
+  },
+  hintError: {
+    color: colors.danger,
+  },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    backgroundColor: colors.panelInset,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  dateRowInvalid: {
+    borderColor: colors.danger,
+  },
+  dateInput: {
+    flex: 1,
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    paddingVertical: 0,
   },
   verdictRow: {
     flexDirection: 'row',

@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { VerdictBadge } from '@/components/ui/verdict-badge';
 import { VERDICT_COLORS, colorWithAlpha } from '@/components/ui/community-palette';
 import { colors, fonts, radius } from '@/constants/tokens';
+import { formatDate } from '@/lib/format';
 import { VERDICTS, type Verdict } from '@/lib/verdict';
 import type { Review } from '@/types/movie';
 
@@ -87,9 +88,6 @@ export function ReviewsSection({
     <View style={styles.section}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text style={styles.eyebrow} numberOfLines={1}>
-            FROM THE COMMUNITY
-          </Text>
           <Text accessibilityRole="header" style={styles.title}>
             Reviews
           </Text>
@@ -274,10 +272,15 @@ function MyReviewCard({ review }: { review: Review }) {
       <View style={styles.myHeader}>
         <View style={styles.myLabelRow}>
           <View style={styles.myDot} />
-          <Text style={styles.myLabel}>YOUR REVIEW</Text>
+          <Text style={styles.myLabel}>Your review</Text>
         </View>
         <StarRating value={review.rating} size={12} showValue />
       </View>
+      {review.watchedAt ? (
+        <Text style={styles.myWatched}>
+          Watched {formatDate(review.watchedAt.slice(0, 10))}
+        </Text>
+      ) : null}
       <Text style={styles.myBody} numberOfLines={expanded ? undefined : 5}>
         {review.body}
       </Text>
@@ -358,18 +361,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerText: { flex: 1, minWidth: 0, gap: 2 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.6,
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 27,
-    lineHeight: 30,
-    letterSpacing: -0.2,
+    fontSize: 22,
+    lineHeight: 26,
+    letterSpacing: -0.1,
   },
   subtitle: {
     color: colors.textFaint,
@@ -425,9 +422,15 @@ const styles = StyleSheet.create({
   },
   myLabel: {
     color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 9.5,
-    letterSpacing: 1.2,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    letterSpacing: 0.1,
+  },
+  myWatched: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    marginTop: -4,
   },
   myBody: {
     color: colors.text,

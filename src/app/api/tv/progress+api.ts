@@ -9,7 +9,7 @@ import {
   removeTvEpisodes,
   saveTvProgress,
 } from '@/server/tv-progress';
-import { readBoundedInt } from '@/server/validation';
+import { readBoundedInt, readWatchDate } from '@/server/validation';
 
 const DEFAULT_PROGRESS_LIMIT = 500;
 const MAX_PROGRESS_LIMIT = 2000;
@@ -85,15 +85,11 @@ export async function POST(request: Request) {
 
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
-  // A viewer's local "today" can be up to UTC+14, so accept date-only input
-  // up to tomorrow UTC while ensuring the stored timestamp never lies ahead.
-  const latestWatchDate = new Date(now.getTime() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const date = body.watchedOn;
-  if (date !== undefined && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-      date < '1900-01-01' || !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0, 10) !== date || date > latestWatchDate)) {
+  const watchDate = body.watchedOn === undefined ? null : readWatchDate(body.watchedOn, now);
+  if (body.watchedOn !== undefined && !watchDate) {
     return Response.json({ error: 'Use a valid watch date no later than today (YYYY-MM-DD).' }, { status: 400 });
   }
+  const date = watchDate?.date;
   try {
     if (watched) {
       const episodes = isSeason ? await getSeason(id, season) : [];
@@ -116,10 +112,7 @@ export async function POST(request: Request) {
           { status: 404, headers: { 'Cache-Control': 'no-store' } }
         );
       }
-      const watchedAt = date
-        ? new Date(Math.min(Date.parse(`${date}T12:00:00Z`), now.getTime())).toISOString()
-        : null;
-      await saveTvProgress(userId, show, watchedAt, season, available);
+      await saveTvProgress(userId, show, watchDate?.watchedAt ?? null, season, available);
     } else if (isSeason) {
       await removeTvEpisodes(userId, id, season, episode);
     } else {

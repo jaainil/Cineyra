@@ -411,6 +411,46 @@ describe('P1 database integrity', () => {
     expect(await searchProfiles('%%', null)).toEqual([]);
   });
 
+  it('stores the review watch date and returns it only to its author', async () => {
+    const reviewUser = '00000000-0000-4000-8000-000000000207';
+    await createFixtureUser(reviewUser, 'Dated reviewer');
+    const watchedAt = '2024-05-06T12:00:00.000Z';
+    const created = await saveReview(reviewUser, {
+      movieId: 303,
+      title: 'Dated film',
+      rating: 8,
+      body: 'Watched on a rainy afternoon.',
+      watchedAt,
+    });
+    expect(created.watchedAt).toBe(watchedAt);
+    const entry = (await db.query(`
+      select watched_at from public.entries where user_id = $1 and movie_id = 303
+    `, [reviewUser])).rows[0] as { watched_at: Date | string };
+    expect(new Date(entry.watched_at).toISOString()).toBe(watchedAt);
+
+    expect((await getMovieReviews(303, reviewUser))[0]?.watchedAt).toBe(watchedAt);
+    expect((await getMovieReviews(303, viewer))[0]?.watchedAt).toBeNull();
+
+    const nextWatchedAt = '2024-05-07T12:00:00.000Z';
+    const updated = await saveReview(reviewUser, {
+      movieId: 303,
+      title: 'Dated film',
+      rating: 9,
+      body: 'Rewatched on a rainy afternoon.',
+      watchedAt: nextWatchedAt,
+    });
+    expect(updated.watchedAt).toBe(nextWatchedAt);
+
+    // Editing a review without touching the date keeps the stored date.
+    const preserved = await saveReview(reviewUser, {
+      movieId: 303,
+      title: 'Dated film',
+      rating: 9,
+      body: 'Still great on a rainy afternoon.',
+    });
+    expect(preserved.watchedAt).toBe(nextWatchedAt);
+  });
+
   it('preserves stored posters and release dates when later saves omit them', async () => {
     const metadataUser = '00000000-0000-4000-8000-000000000205';
     await createFixtureUser(metadataUser, 'Metadata fixture');

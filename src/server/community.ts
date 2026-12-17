@@ -102,6 +102,10 @@ function mapReview(row: Row, viewerId: string | null): Review {
     title: row.title,
     posterPath: row.poster_path ?? null,
     releaseDate: row.release_date ?? null,
+    watchedAt:
+      viewerId !== null && String(row.author_id) === viewerId && row.watched_at
+        ? toIso(row.watched_at)
+        : null,
     rating: Number(row.rating),
     body: row.body,
     genreRatings: parseGenreRatings(row.genre_ratings),
@@ -349,6 +353,7 @@ export async function getMovieReviews(movieId: number, viewerId: string | null, 
   const rows = await sql`
     select r.id, r.movie_id, r.title, r.poster_path, r.release_date, r.rating, r.body,
            r.created_at, r.updated_at, r.genre_ratings, r.media_type, r.vibes, r.verdict,
+           e.watched_at,
            p.id as author_id, p.username, p.display_name, p.avatar_url,
            coalesce((
              select json_agg(json_build_object(
@@ -367,6 +372,8 @@ export async function getMovieReviews(movieId: number, viewerId: string | null, 
            ) as liked_by_me
     from public.reviews r
     join public.profiles p on p.id = r.user_id
+    left join public.entries e
+      on e.user_id = r.user_id and e.movie_id = r.movie_id and e.media_type = r.media_type
     where r.movie_id = ${movieId} and r.media_type = ${mediaType}
       and public.can_view_community_review(r.user_id, ${viewerId}::uuid, r.status)
     order by r.created_at desc
@@ -380,6 +387,7 @@ export async function getFeedReviews(viewerId: string | null, limit = 30, offset
   const rows = await sql`
     select r.id, r.movie_id, r.title, r.poster_path, r.release_date, r.rating, r.body,
            r.created_at, r.updated_at, r.genre_ratings, r.media_type, r.vibes, r.verdict,
+           e.watched_at,
            p.id as author_id, p.username, p.display_name, p.avatar_url,
            coalesce((
              select json_agg(json_build_object(
@@ -398,6 +406,8 @@ export async function getFeedReviews(viewerId: string | null, limit = 30, offset
            ) as liked_by_me
     from public.reviews r
     join public.profiles p on p.id = r.user_id
+    left join public.entries e
+      on e.user_id = r.user_id and e.movie_id = r.movie_id and e.media_type = r.media_type
     where public.can_view_community_review(r.user_id, ${viewerId}::uuid, r.status)
     order by r.created_at desc, r.id desc
     limit ${limit} offset ${offset}
@@ -414,6 +424,7 @@ export async function getMyReview(
   const rows = await sql`
     select r.id, r.movie_id, r.title, r.poster_path, r.release_date, r.rating, r.body,
            r.created_at, r.updated_at, r.genre_ratings, r.media_type, r.vibes, r.verdict,
+           e.watched_at,
            p.id as author_id, p.username, p.display_name, p.avatar_url,
            coalesce((
              select json_agg(json_build_object(
@@ -431,6 +442,8 @@ export async function getMyReview(
            ) as liked_by_me
     from public.reviews r
     join public.profiles p on p.id = r.user_id
+    left join public.entries e
+      on e.user_id = r.user_id and e.movie_id = r.movie_id and e.media_type = r.media_type
     where r.movie_id = ${movieId} and r.user_id = ${userId}::uuid and r.media_type = ${mediaType}
     limit 1
   `;
@@ -448,6 +461,7 @@ export async function getReviewsByAuthor(
   const rows = await sql`
     select r.id, r.movie_id, r.title, r.poster_path, r.release_date, r.rating, r.body,
            r.created_at, r.updated_at, r.genre_ratings, r.media_type, r.vibes, r.verdict,
+           e.watched_at,
            p.id as author_id, p.username, p.display_name, p.avatar_url,
            coalesce((
              select json_agg(json_build_object(
@@ -466,6 +480,8 @@ export async function getReviewsByAuthor(
            ) as liked_by_me
     from public.reviews r
     join public.profiles p on p.id = r.user_id
+    left join public.entries e
+      on e.user_id = r.user_id and e.movie_id = r.movie_id and e.media_type = r.media_type
     where r.user_id = ${authorId}::uuid
       and (
         r.user_id = ${viewerId}::uuid
@@ -485,6 +501,8 @@ export type SaveReviewInput = {
   releaseDate?: string | null;
   rating: number;
   body: string;
+  /** ISO timestamp for the entry's watched_at; omitted preserves the existing date. */
+  watchedAt?: string | null;
   genreRatings?: Record<string, number>;
   vibes?: Vibe[];
   verdict?: Verdict | null;
@@ -498,6 +516,8 @@ export async function saveReview(userId: string, input: SaveReviewInput): Promis
   await ensureProfile(userId);
   const genreRatings = input.genreRatings ?? {};
   const mediaType = input.mediaType ?? 'movie';
+  const watchedAtProvided = input.watchedAt !== undefined && input.watchedAt !== null;
+  const watchedAt = watchedAtProvided ? input.watchedAt : null;
   const syncTags = input.taggedUserIds !== undefined;
   const tagged = [...new Set((input.taggedUserIds ?? []).map((id) => id.toLowerCase()))]
     .filter((id) => UUID_PATTERN.test(id) && id !== userId)
@@ -574,7 +594,7 @@ export async function saveReview(userId: string, input: SaveReviewInput): Promis
       values (
         ${userId}::uuid, ${input.movieId}, ${mediaType}, ${input.title},
         ${input.posterPath ?? null}, ${input.releaseDate ?? null}, 'watched', ${input.rating},
-        now(), now(), ${mediaType === 'tv'}
+        ${watchedAt ?? new Date().toISOString()}, now(), ${mediaType === 'tv'}
       )
       on conflict (user_id, movie_id, media_type) do update set
         title = excluded.title,
@@ -583,7 +603,10 @@ export async function saveReview(userId: string, input: SaveReviewInput): Promis
         status = 'watched',
         tv_manually_watched = excluded.tv_manually_watched,
         rating = excluded.rating,
-        watched_at = coalesce(public.entries.watched_at, now()),
+        watched_at = case
+          when ${watchedAtProvided} then excluded.watched_at
+          else coalesce(public.entries.watched_at, now())
+        end,
         updated_at = now()
     )
     select id from review
