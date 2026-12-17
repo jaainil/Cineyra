@@ -111,10 +111,23 @@ export default function HomeScreen() {
   const countryParam = selectedCountry ? `country=${encodeURIComponent(selectedCountry)}` : '';
   const regionalScope = { scope: user?.id, enabled: !authLoading };
   const feed = useApi<HomeFeed>(`/api/movies/home?${countryParam}`, regionalScope);
-  const reviews = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=4', regionalScope);
+  // Fetch the main feed immediately. Secondary rails are staggered after
+  // auth so they do not compete with the first usable Home frame.
+  const viewerKey = user?.id ?? 'guest';
+  const [startup, setStartup] = useState({ viewerKey, stage: 0 });
+  const stage = startup.viewerKey === viewerKey ? startup.stage : 0;
+  useEffect(() => {
+    if (authLoading) return;
+    const secondary = setTimeout(() => setStartup({ viewerKey, stage: 1 }), 350);
+    const community = setTimeout(() => setStartup({ viewerKey, stage: 2 }), 900);
+    return () => { clearTimeout(secondary); clearTimeout(community); };
+  }, [authLoading, viewerKey]);
+  const secondaryScope = { ...regionalScope, enabled: !authLoading && stage >= 1 };
+  const communityScope = { ...regionalScope, enabled: !authLoading && stage >= 2 };
+  const reviews = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=4', communityScope);
   const [interestWindow, setInterestWindow] = useState<InterestWindow>('week');
-  const interest = useApi<InterestFeed>(`/api/movies/interest?window=${interestWindow}&${countryParam}`, regionalScope);
-  const providersQuery = useApi<ProvidersPayload>(`/api/movies/providers?${countryParam}`, regionalScope);
+  const interest = useApi<InterestFeed>(`/api/movies/interest?window=${interestWindow}&${countryParam}`, communityScope);
+  const providersQuery = useApi<ProvidersPayload>(`/api/movies/providers?${countryParam}`, secondaryScope);
   const providers = providersQuery.data?.providers ?? (
     (selectedCountry ?? feed.data?.country ?? DEFAULT_COUNTRY_CODE) === DEFAULT_COUNTRY_CODE ? OTT_PROVIDERS : []
   );
@@ -122,12 +135,12 @@ export default function HomeScreen() {
   const selectedProvider =
     providers.find((item) => item.id === provider) ?? providers[0] ?? null;
   const streaming = useApi<SearchResults>(
-    selectedProvider
+    selectedProvider && (providersQuery.data || providersQuery.error)
       ? `/api/movies/discover?provider=${selectedProvider.id}&sort=popular&${countryParam}`
       : null,
-    regionalScope
+    secondaryScope
   );
-  const newReleases = useApi<NewTvReleasesPayload>(`/api/tv/new-releases?${countryParam}`, regionalScope);
+  const newReleases = useApi<NewTvReleasesPayload>(`/api/tv/new-releases?${countryParam}`, secondaryScope);
 
   const [refreshing, setRefreshing] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
@@ -180,7 +193,7 @@ export default function HomeScreen() {
         : []),
     [interest.data, interest.error, data.trending],
   );
-  const talkLoading = interest.isLoading && !talkMovies.length;
+  const talkLoading = (stage < 2 || interest.isLoading) && !talkMovies.length;
   const communityCounts = useMemo(
     () => Object.fromEntries(talkMovies.map((movie) => [movie.id, movie.communityCount])),
     [talkMovies],
@@ -189,7 +202,7 @@ export default function HomeScreen() {
     INTEREST_WINDOWS.find((item) => item.key === interestWindow) ?? INTEREST_WINDOWS[0];
 
   const streamingMovies = streaming.data?.source === 'tmdb' ? streaming.data.results : [];
-  const streamingLoading = streaming.isLoading && !streamingMovies.length;
+  const streamingLoading = (stage < 1 || providersQuery.isLoading || streaming.isLoading) && !streamingMovies.length;
 
   const countryCode =
     feed.data?.country ?? providersQuery.data?.country ?? selectedCountry ?? DEFAULT_COUNTRY_CODE;
@@ -410,7 +423,7 @@ export default function HomeScreen() {
     feedLoading
   );
   const talkVisible = talkMovies.length > 0 || talkLoading || !!interest.error;
-  const tvReleasesVisible = tvReleaseMovies.length > 0 || newReleases.isLoading;
+  const tvReleasesVisible = tvReleaseMovies.length > 0 || stage < 1 || newReleases.isLoading;
 
   const detailsButton = (
     <PressScale
@@ -541,7 +554,7 @@ export default function HomeScreen() {
             badgeLabels={tvReleaseBadges}
             subtitles={tvReleaseNotes}
             cardWidth={136}
-            loading={newReleases.isLoading}
+            loading={stage < 1 || newReleases.isLoading}
           />
     ) : null },
     { key: 'regional', node: regionalVisible ? (
@@ -595,7 +608,7 @@ export default function HomeScreen() {
                 loading={streamingLoading}
               />
               <Text style={styles.providerNote}>
-                {streaming.isLoading
+                {streamingLoading
                   ? 'Checking availability…'
                   : streaming.error
                     ? `Availability for ${selectedProvider.name} is temporarily unavailable.`

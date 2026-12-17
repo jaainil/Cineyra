@@ -223,6 +223,18 @@ export function decodeLibraryCursor(cursor: string | null | undefined) {
   }
 }
 
+/** A viewer-scoped fingerprint of the full entry snapshot, including deletions.
+ * Compute only on opt-in first-page requests, never on subsequent pages. */
+export async function getLibraryRevision(userId: string): Promise<string> {
+  const sql = getSql();
+  const rows = await sql`
+    select md5(coalesce(string_agg(to_jsonb(e)::text, E'\\n' order by e.id), '')) as revision
+    from public.entries e
+    where e.user_id = ${userId}::uuid
+  `;
+  return String(rows[0].revision);
+}
+
 /** Cursor-paginated library read for large accounts (newest updated first). */
 export async function getLibraryPage(
   userId: string,

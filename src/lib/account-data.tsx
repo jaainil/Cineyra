@@ -233,18 +233,19 @@ function createAccountStore(userId?: string) {
       stage(baseFeed);
     }
     void refreshProfile();
-    void refreshRecommendations();
+    const startupRecommendations = setTimeout(() => void refreshRecommendations(), 650);
     // Owner-only runtime backfill; public profile reads never trigger TMDB work.
     // Once per day per device: previously this fired on every cold start and
     // the server ran aggregate reads even when nothing was missing.
-    if (!backfillDoneToday()) {
+    const startupBackfill = setTimeout(() => {
+      if (!active || backfillDoneToday()) return;
       void api('/api/account/backfill', { method: 'POST' })
         .then(() => {
           markBackfillDone();
           if (active) void refreshProfile();
         })
         .catch(() => undefined);
-    }
+    }, 3500);
 
     const unsubscribe = subscribeToApiMutations((path, result) => {
       if (!active) return;
@@ -309,6 +310,8 @@ function createAccountStore(userId?: string) {
     });
     return () => {
       active = false;
+      clearTimeout(startupRecommendations);
+      clearTimeout(startupBackfill);
       clearStoredFeed();
       profileVersion++;
       feedVersion++;
