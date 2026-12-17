@@ -29,6 +29,7 @@ import { VibeChart } from '@/components/ui/vibe-chart';
 import { VerdictChart } from '@/components/ui/verdict-chart';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
+import { sharedUrl } from '@/lib/shared-links';
 import { useApi } from '@/hooks/use-api';
 import { REMINDER_OPTIONS, useReleaseReminder } from '@/lib/release-reminder';
 import { useAuth } from '@/lib/auth-context';
@@ -310,7 +311,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     if (!detail) return;
     try {
       await Share.share({
-        message: `${detail.title} (${releaseYear(detail.releaseDate)}) — tracked on Cineyra. https://www.themoviedb.org/${mediaType}/${detail.id}`,
+        message: `${detail.title} (${releaseYear(detail.releaseDate)}) — tracked on Cineyra. ${sharedUrl({ kind: mediaType, id: detail.id })}`,
       });
     } catch {
       // Sharing was dismissed.

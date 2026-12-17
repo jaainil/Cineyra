@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.cineyrainstallreferrer'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.cineyrainstallreferrer"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  implementation 'com.android.installreferrer:installreferrer:2.2'
+}

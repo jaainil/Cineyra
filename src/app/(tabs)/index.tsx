@@ -611,6 +611,13 @@ export default function HomeScreen() {
             </View>
 
             <View style={styles.headerActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open a shared Cineyra link"
+                onPress={() => router.push('/open-shared-link')}
+                style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}>
+                <Ionicons name="link-outline" size={18} color={colors.text} />
+              </Pressable>
               {user ? (
                 <Pressable
                   accessibilityRole="button"

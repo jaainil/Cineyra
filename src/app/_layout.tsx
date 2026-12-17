@@ -25,6 +25,7 @@ import { captureError, startErrorTracking } from '@/lib/telemetry';
 import { AccountDataProvider } from '@/lib/account-data';
 import { AuthProvider } from '@/lib/auth-context';
 import { LibraryProvider } from '@/lib/library-context';
+import { DeferredShareLink } from '@/components/deferred-share-link';
 
 const hasNativeSplash = Platform.OS !== 'web';
 if (hasNativeSplash) {
@@ -137,6 +138,7 @@ export default function RootLayout() {
                 />
               </Stack>
             </View>
+            <DeferredShareLink />
             {showSplash ? <AnimatedSplash onFinish={handleSplashFinish} /> : null}
           </View>
         </ThemeProvider>

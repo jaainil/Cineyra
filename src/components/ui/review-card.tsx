@@ -3,12 +3,13 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/ui/avatar';
 import { StarRating } from '@/components/ui/rating';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
+import { sharedUrl } from '@/lib/shared-links';
 import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/lib/auth-context';
 import { releaseYear, timeAgo } from '@/lib/format';
@@ -296,6 +297,17 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
           <Text style={[styles.likeCount, liked && styles.likeCountActive]}>
             {likeCount > 0 ? likeCount : 'Like'}
           </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share review"
+          onPress={() => {
+            void Share.share({ message: 'Read this review on Cineyra. ' + sharedUrl({ kind: 'review', id: review.id }) })
+              .catch(() => setMessage('Could not share this review.'));
+          }}
+          style={({ pressed }) => [styles.filmButton, pressed && styles.pressed]}>
+          <Ionicons name="share-outline" size={16} color={colors.textFaint} />
+          <Text style={styles.filmButtonText}>Share</Text>
         </Pressable>
         <Pressable
           onPress={openTitle}
