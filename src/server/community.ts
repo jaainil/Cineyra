@@ -297,8 +297,8 @@ export async function saveEntry(userId: string, input: SaveEntryInput): Promise<
     )
     on conflict (user_id, movie_id, media_type) do update set
       title = excluded.title,
-      poster_path = excluded.poster_path,
-      release_date = excluded.release_date,
+      poster_path = coalesce(excluded.poster_path, public.entries.poster_path),
+      release_date = coalesce(excluded.release_date, public.entries.release_date),
       status = case
         when excluded.media_type = 'tv' and ${keepTvManualStatus} then entries.status
         when ${!!input.preserveWatched} and public.entries.status = 'watched'
@@ -518,8 +518,8 @@ export async function saveReview(userId: string, input: SaveReviewInput): Promis
       )
       on conflict (user_id, movie_id, media_type) do update set
         title = excluded.title,
-        poster_path = excluded.poster_path,
-        release_date = excluded.release_date,
+        poster_path = coalesce(excluded.poster_path, public.reviews.poster_path),
+        release_date = coalesce(excluded.release_date, public.reviews.release_date),
         rating = excluded.rating,
         body = excluded.body,
         genre_ratings = excluded.genre_ratings,
@@ -831,11 +831,13 @@ export async function searchProfiles(
   const sql = getSql();
   // Escape LIKE wildcards so `%`/`_` in the query match literally instead of
   // enumerating every public profile (this endpoint is unauthenticated).
-  const pattern = `%${trimmed.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  // Use '!' as the escape character: a backslash inside the SQL template
+  // literal is dropped by JS before Postgres sees it.
+  const pattern = `%${trimmed.replace(/[!%_]/g, (char) => `!${char}`)}%`;
   const rows = await sql`
     select id, username, display_name, avatar_url
     from public.profiles
-    where (username ilike ${pattern} escape '\' or display_name ilike ${pattern} escape '\')
+    where (username ilike ${pattern} escape '!' or display_name ilike ${pattern} escape '!')
       and (${excludeId}::uuid is null or id <> ${excludeId}::uuid)
       and public.can_view_community_profile(id, ${excludeId}::uuid)
     order by (lower(username) = lower(${trimmed})) desc, display_name

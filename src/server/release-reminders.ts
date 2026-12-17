@@ -121,30 +121,37 @@ export async function materializeReleaseReminders(userId: string) {
   if (!settings.releaseReminders) return;
 
   const sql = getSql();
-  // Serialize per user: this runs on (read) notification polls, and two
-  // concurrent polls would otherwise both pass the NOT EXISTS check and
-  // insert duplicate reminders.
+  // Serialize per user and claim each reminder by stamping the release date
+  // and lead time it is being notified for. Clearing the inbox no longer
+  // triggers a resend, while a changed release date notifies again.
   await sql.transaction([lockWrite(sql, `release-reminders:${userId}`), sql`
     with due as (
-      select r.movie_id, r.media_type, r.title, r.release_date, r.lead_days
+      select r.user_id, r.movie_id, r.media_type, r.title, r.release_date, r.lead_days
       from public.release_reminders r
       where r.user_id = ${userId}::uuid
         and r.release_date - r.lead_days <= current_date
         and r.release_date >= current_date
-        and not exists (
-          select 1 from public.notifications n
-          where n.user_id = r.user_id and n.type = 'release_reminder'
-            and n.movie_id = r.movie_id and n.media_type = r.media_type
-        )
+        and (r.notified_release_date is distinct from r.release_date
+          or r.notified_lead_days is distinct from r.lead_days)
+    ), claimed as (
+      update public.release_reminders r
+      set notified_release_date = r.release_date,
+          notified_lead_days = r.lead_days
+      from due d
+      where r.user_id = d.user_id
+        and r.movie_id = d.movie_id
+        and r.media_type = d.media_type
+        and (r.notified_release_date is distinct from r.release_date
+          or r.notified_lead_days is distinct from r.lead_days)
+      returning r.user_id, r.movie_id, r.media_type, r.title, r.release_date, r.lead_days
     )
     insert into public.notifications (user_id, type, movie_id, media_type, title, body)
-    select ${userId}::uuid, 'release_reminder', movie_id, media_type, title,
+    select user_id, 'release_reminder', movie_id, media_type, title,
       case
         when release_date = current_date then title || ' is out today.'
         when lead_days = 0 then title || ' is out in ' || (release_date - current_date)::text || ' days.'
         else title || ' releases on ' || to_char(release_date, 'DD Mon YYYY') || '.'
       end
-    from due
-    on conflict (user_id, movie_id, media_type) where type = 'release_reminder' do nothing
+    from claimed
   `]);
 }

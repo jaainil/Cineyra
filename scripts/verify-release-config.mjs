@@ -68,6 +68,7 @@ for (const key of [
 for (const migration of [
   '0009_deletion_retries_and_hardening.sql',
   '0010_runtime_role.sql',
+  '0011_release_reminder_notified.sql',
 ]) {
   try {
     await access(path.join('db', 'migrations', migration));

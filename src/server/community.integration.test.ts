@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { deleteAccount, exportAccount } from '@/server/account';
 import {
   clearNotifications, deleteEntry, getLibrary, getMovieReviews, getMovieStats, getNotifications,
-  respondToTag, saveEntry, saveReview, setReviewLike,
+  respondToTag, saveEntry, saveReview, searchProfiles, setReviewLike,
 } from '@/server/community';
 import { reportContent, setBlock } from '@/server/moderation';
 import { getCommunityFeatures, getRecommendationExclusions, getRecommendationInputs } from '@/server/recommendation-data';
@@ -39,6 +39,13 @@ vi.mock('@/server/db', async (importOriginal) => {
 
 const users = Array.from({ length: 6 }, (_, i) => `00000000-0000-4000-8000-00000000000${i + 1}`);
 const [author, viewer] = users as [string, string, ...string[]];
+
+async function createFixtureUser(id: string, name: string) {
+  await db.query(
+    'insert into neon_auth."user" (id, name, email) values ($1, $2, $3) on conflict (id) do nothing',
+    [id, name, `${id.slice(-6)}@example.test`]
+  );
+}
 
 beforeAll(async () => {
   // The managed auth schema is represented by just the columns the app reads.
@@ -308,5 +315,160 @@ describe('P1 database integrity', () => {
     expect((await exportAccount(author)).reminders).toEqual([expect.objectContaining({
       movie_id: 90, lead_days: 3,
     })]);
+  });
+
+  it('does not resend a release reminder after the inbox is cleared', async () => {
+    const reminderUser = '00000000-0000-4000-8000-000000000201';
+    await createFixtureUser(reminderUser, 'Reminder clear');
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    await db.query(`
+      insert into public.release_reminders (user_id, movie_id, media_type, title, release_date, lead_days)
+      values ($1, 201, 'movie', 'Clear test film', $2::date, 3)
+    `, [reminderUser, tomorrow]);
+
+    await materializeReleaseReminders(reminderUser);
+    expect(await getNotifications(reminderUser)).toEqual([expect.objectContaining({
+      type: 'release_reminder', title: 'Clear test film',
+    })]);
+    expect((await db.query(`
+      select notified_release_date::text as date, notified_lead_days as lead
+      from public.release_reminders where user_id = $1 and movie_id = 201
+    `, [reminderUser])).rows).toEqual([{ date: tomorrow, lead: 3 }]);
+
+    await clearNotifications(reminderUser);
+    expect(await getNotifications(reminderUser)).toEqual([]);
+    await materializeReleaseReminders(reminderUser);
+    expect(await getNotifications(reminderUser)).toEqual([]);
+  });
+
+  it('notifies again when a reminder moves to a new release date', async () => {
+    const reminderUser = '00000000-0000-4000-8000-000000000202';
+    await createFixtureUser(reminderUser, 'Reminder refire');
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const dayAfter = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    await db.query(`
+      insert into public.release_reminders (user_id, movie_id, media_type, title, release_date, lead_days)
+      values ($1, 202, 'movie', 'Refire test film', $2::date, 3)
+    `, [reminderUser, tomorrow]);
+
+    await materializeReleaseReminders(reminderUser);
+    expect(await getNotifications(reminderUser)).toHaveLength(1);
+
+    await db.query(`
+      update public.release_reminders set release_date = $2::date
+      where user_id = $1 and movie_id = 202
+    `, [reminderUser, dayAfter]);
+    await materializeReleaseReminders(reminderUser);
+    const notifications = await getNotifications(reminderUser);
+    expect(notifications).toHaveLength(2);
+    expect(new Set(notifications.map((item) => item.body)).size).toBe(2);
+  });
+
+  it('notifies scheduler reminders even when the user has no settings row', async () => {
+    const reminderUser = '00000000-0000-4000-8000-000000000203';
+    await createFixtureUser(reminderUser, 'Scheduler default');
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    await db.query(`
+      insert into public.release_reminders (user_id, movie_id, media_type, title, release_date, lead_days)
+      values ($1, 203, 'movie', 'Scheduler film', $2::date, 3)
+    `, [reminderUser, tomorrow]);
+    expect((await db.query('select 1 from public.user_settings where user_id = $1', [reminderUser])).rows)
+      .toEqual([]);
+
+    const script = await readFile('scripts/send-release-reminders.mjs', 'utf8');
+    const match = script.match(/const rows = await sql`([\s\S]*?)`;/);
+    expect(match).not.toBeNull();
+    await db.query(match![1]);
+
+    expect((await db.query(`
+      select title from public.notifications
+      where user_id = $1 and type = 'release_reminder'
+    `, [reminderUser])).rows).toEqual([{ title: 'Scheduler film' }]);
+    expect((await db.query(`
+      select notified_release_date::text as date, notified_lead_days as lead
+      from public.release_reminders where user_id = $1 and movie_id = 203
+    `, [reminderUser])).rows).toEqual([{ date: tomorrow, lead: 3 }]);
+
+    await db.query(match![1]);
+    expect((await db.query(`
+      select count(*)::int as count from public.notifications
+      where user_id = $1 and type = 'release_reminder'
+    `, [reminderUser])).rows).toEqual([{ count: 1 }]);
+  });
+
+  it('searches underscore usernames and treats LIKE wildcards literally', async () => {
+    const searchUser = '00000000-0000-4000-8000-000000000204';
+    await createFixtureUser(searchUser, 'Search fixture');
+    await db.query(`
+      insert into public.profiles (id, username, display_name)
+      values ($1, 'jainil_p', 'Jainil P')
+    `, [searchUser]);
+
+    expect((await searchProfiles('jainil_p', null)).map((profile) => profile.username))
+      .toContain('jainil_p');
+    expect(await searchProfiles('jainil_%', null)).toEqual([]);
+    expect(await searchProfiles('__', null)).toEqual([]);
+    expect(await searchProfiles('%%', null)).toEqual([]);
+  });
+
+  it('preserves stored posters and release dates when later saves omit them', async () => {
+    const metadataUser = '00000000-0000-4000-8000-000000000205';
+    await createFixtureUser(metadataUser, 'Metadata fixture');
+
+    const savedEntry = await saveEntry(metadataUser, {
+      movieId: 301,
+      title: 'Art film',
+      posterPath: '/art.jpg',
+      releaseDate: '2024-02-03',
+      status: 'watchlist',
+    });
+    expect(savedEntry).toMatchObject({ posterPath: '/art.jpg', releaseDate: '2024-02-03' });
+    const updatedEntry = await saveEntry(metadataUser, {
+      movieId: 301,
+      title: 'Art film',
+      posterPath: null,
+      releaseDate: null,
+      status: 'watched',
+    });
+    expect(updatedEntry).toMatchObject({ posterPath: '/art.jpg', releaseDate: '2024-02-03' });
+
+    const savedReview = await saveReview(metadataUser, {
+      movieId: 302,
+      title: 'Review film',
+      posterPath: '/review.jpg',
+      releaseDate: '2024-03-04',
+      rating: 8,
+      body: 'Good film',
+    });
+    expect(savedReview).toMatchObject({ posterPath: '/review.jpg', releaseDate: '2024-03-04' });
+    const updatedReview = await saveReview(metadataUser, {
+      movieId: 302,
+      title: 'Review film',
+      posterPath: null,
+      releaseDate: null,
+      rating: 9,
+      body: 'Better film',
+    });
+    expect(updatedReview).toMatchObject({ posterPath: '/review.jpg', releaseDate: '2024-03-04' });
+  });
+
+  it('backfills reminder delivery markers for notifications that already exist', async () => {
+    const reminderUser = '00000000-0000-4000-8000-000000000206';
+    await createFixtureUser(reminderUser, 'Reminder backfill');
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    await db.query(`
+      insert into public.release_reminders (user_id, movie_id, media_type, title, release_date, lead_days)
+      values ($1, 204, 'movie', 'Backfill film', $2::date, 3)
+    `, [reminderUser, tomorrow]);
+    await db.query(`
+      insert into public.notifications (user_id, type, movie_id, media_type, title, body)
+      values ($1, 'release_reminder', 204, 'movie', 'Backfill film', 'Already sent')
+    `, [reminderUser]);
+
+    await db.exec(await readFile('db/migrations/0011_release_reminder_notified.sql', 'utf8'));
+    expect((await db.query(`
+      select notified_release_date::text as date, notified_lead_days as lead
+      from public.release_reminders where user_id = $1 and movie_id = 204
+    `, [reminderUser])).rows).toEqual([{ date: tomorrow, lead: 3 }]);
   });
 });

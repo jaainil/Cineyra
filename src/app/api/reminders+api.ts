@@ -20,7 +20,11 @@ export async function GET(request: Request) {
     name: 'reminders-read', limit: 120, windowSeconds: 60, userId,
   });
   if (limited) return limited;
-  return Response.json({ reminders: await getReleaseReminders(userId) }, { headers: NO_STORE });
+  try {
+    return Response.json({ reminders: await getReleaseReminders(userId) }, { headers: NO_STORE });
+  } catch (error) {
+    return apiError(request, 'reminders.read', error);
+  }
 }
 
 export async function POST(request: Request) {
@@ -84,6 +88,10 @@ export async function DELETE(request: Request) {
   if (!mediaType) {
     return Response.json({ error: 'mediaType must be movie or tv' }, { status: 400 });
   }
-  const removed = await deleteReleaseReminder(userId, movieId, mediaType);
-  return Response.json({ removed }, { headers: NO_STORE });
+  try {
+    const removed = await deleteReleaseReminder(userId, movieId, mediaType);
+    return Response.json({ removed }, { headers: NO_STORE });
+  } catch (error) {
+    return apiError(request, 'reminders.delete', error);
+  }
 }

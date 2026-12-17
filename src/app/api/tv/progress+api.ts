@@ -83,11 +83,15 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Invalid season or episode' }, { status: 400 });
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  // A viewer's local "today" can be up to UTC+14, so accept date-only input
+  // up to tomorrow UTC while ensuring the stored timestamp never lies ahead.
+  const latestWatchDate = new Date(now.getTime() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const date = body.watchedOn;
   if (date !== undefined && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
       date < '1900-01-01' || !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0, 10) !== date || date > today)) {
+      new Date(date).toISOString().slice(0, 10) !== date || date > latestWatchDate)) {
     return Response.json({ error: 'Use a valid watch date no later than today (YYYY-MM-DD).' }, { status: 400 });
   }
   try {
@@ -112,7 +116,9 @@ export async function POST(request: Request) {
           { status: 404, headers: { 'Cache-Control': 'no-store' } }
         );
       }
-      const watchedAt = date ? `${date}T12:00:00Z` : null;
+      const watchedAt = date
+        ? new Date(Math.min(Date.parse(`${date}T12:00:00Z`), now.getTime())).toISOString()
+        : null;
       await saveTvProgress(userId, show, watchedAt, season, available);
     } else if (isSeason) {
       await removeTvEpisodes(userId, id, season, episode);

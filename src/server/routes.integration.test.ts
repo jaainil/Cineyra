@@ -200,6 +200,43 @@ describe('TV progress scoping and pagination', () => {
     expect(outage.status).toBe(503);
     expect(outage.headers.get('retry-after')).toBe('5');
   });
+
+  it('accepts a UTC+14 local watch date but never stores a future timestamp', async () => {
+    await seedTvProgress();
+    const now = new Date('2026-12-16T20:00:00.000Z'); // 01:30 on 17 Dec in IST
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(now);
+      tmdb.getSeason.mockResolvedValueOnce([
+        { number: 1, title: 'E1', airDate: '2026-12-17', overview: '', stillPath: null },
+      ]);
+      tmdb.getShow.mockResolvedValueOnce({
+        id: 101, title: 'Show 101', posterPath: '/101.jpg', releaseDate: '2020-01-01',
+      });
+
+      const response = await postProgress(new Request('https://example.test/api/tv/progress', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-user': viewer },
+        body: JSON.stringify({ id: 101, watched: true, season: 3, episode: 1, watchedOn: '2026-12-17' }),
+      }));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      const logged = body.episodes.find(
+        (episode: { season: number; episode: number }) => episode.season === 3 && episode.episode === 1
+      );
+      expect(logged).toBeTruthy();
+      expect(Date.parse(logged.watchedAt)).toBeLessThanOrEqual(now.getTime());
+
+      const beyond = await postProgress(new Request('https://example.test/api/tv/progress', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-user': viewer },
+        body: JSON.stringify({ id: 101, watched: true, season: 3, episode: 1, watchedOn: '2026-12-18' }),
+      }));
+      expect(beyond.status).toBe(400);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 function movie(id: number): RecommendationMovie {
