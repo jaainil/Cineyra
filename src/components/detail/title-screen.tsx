@@ -42,7 +42,7 @@ import { CSS_EASE_OUT, DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
 import { useApi } from '@/hooks/use-api';
-import { REMINDER_OPTIONS, useReleaseReminder } from '@/lib/release-reminder';
+import { availableReminderOptions, useReleaseReminder } from '@/lib/release-reminder';
 import { useAuth } from '@/lib/auth-context';
 import { compactNumber, countryName, formatDate, formatRuntime, formatUsd, releaseYear } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
@@ -123,6 +123,17 @@ const seasonMotion = css.create({
 
 /** Episodes shown before the list is expanded, so sections below stay reachable. */
 const EPISODE_PREVIEW_COUNT = 2;
+
+/** Next dated release to follow: film release, series premiere, episode, or season. */
+function nextReleaseDate(detail: Detail): string | null {
+  if (detail.mediaType !== 'tv') return detail.releaseDate;
+  const candidates = [
+    detail.releaseDate,
+    detail.nextEpisodeToAir?.airDate,
+    ...(detail.seasons ?? []).map((season) => season.airDate),
+  ].filter((date): date is string => !!date && getReleaseStatus(date).kind === 'upcoming');
+  return candidates.sort()[0] ?? detail.releaseDate;
+}
 
 function showAsMovie(show: ShowDetail['similar'][number]): MovieSummary {
   return {
@@ -456,6 +467,14 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
       ? `${detail.numberOfSeasons} ${detail.numberOfSeasons === 1 ? 'season' : 'seasons'}`
       : null;
   const release = getReleaseStatus(detail.releaseDate);
+  const isAnnounced =
+    !detail.releaseDate && ['Planned', 'In Production', 'Post Production'].includes(detail.status);
+  const unreleased = release.kind === 'upcoming' || isAnnounced;
+  const scheduledRelease = getReleaseStatus(nextReleaseDate(detail));
+  const reminderOptions =
+    scheduledRelease.kind === 'upcoming' && scheduledRelease.days !== null
+      ? availableReminderOptions(scheduledRelease.days, releaseReminder.reminder?.leadDays)
+      : [];
   const community = detail.community;
   const communityCount = community?.ratingCount ?? 0;
   const communityRating = community?.averageRating ?? 0;
@@ -623,11 +642,11 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               <Text style={styles.releaseBannerText}>Announced · Release date to be confirmed</Text>
             </View>
           ) : null}
-          {user && release.kind === 'upcoming' ? (
+          {scheduledRelease.kind === 'upcoming' ? (
             <View style={styles.section}>
               <Text style={styles.sectionEyebrow}>RELEASE REMINDER</Text>
               <View style={styles.reminderRow}>
-                {REMINDER_OPTIONS.map((option) => {
+                {reminderOptions.map((option) => {
                   const active = releaseReminder.reminder?.leadDays === option.days;
                   return (
                     <PressScale
@@ -636,7 +655,10 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                       accessibilityState={{ selected: active, disabled: releaseReminder.busy }}
                       disabled={releaseReminder.busy}
                       haptic="selection"
-                      onPress={() => void releaseReminder.setLeadDays(option.days)}
+                      onPress={() => {
+                        if (!requireAuth()) return;
+                        void releaseReminder.setLeadDays(option.days);
+                      }}
                       style={[styles.reminderChip, active && styles.reminderChipActive]}>
                       <Text style={[styles.reminderText, active && styles.reminderTextActive]}>
                         {option.label}
@@ -666,14 +688,33 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               disabled={entry?.status === 'watched' || actionBusy}
               onPress={() => void onWatchlist()}
             />
-            <ActionButton
-              icon={manuallyWatched ? 'checkmark-circle' : 'checkmark-circle-outline'}
-              label={isMovie ? 'Watched' : 'Whole show'}
-              active={manuallyWatched}
-              disabled={actionBusy}
-              onPress={() => void onWatched()}
-            />
-            <ActionButton icon="create-outline" label="Review" onPress={openReview} />
+            {unreleased ? (
+              scheduledRelease.kind === 'upcoming' ? (
+                <ActionButton
+                  icon={releaseReminder.reminder ? 'notifications' : 'notifications-outline'}
+                  label={releaseReminder.reminder ? 'Reminder set' : 'Remind me'}
+                  active={!!releaseReminder.reminder}
+                  disabled={releaseReminder.busy}
+                  onPress={() => {
+                    if (!requireAuth()) return;
+                    const lead =
+                      releaseReminder.reminder?.leadDays ?? reminderOptions[0]?.days ?? 0;
+                    void releaseReminder.setLeadDays(lead);
+                  }}
+                />
+              ) : null
+            ) : (
+              <>
+                <ActionButton
+                  icon={manuallyWatched ? 'checkmark-circle' : 'checkmark-circle-outline'}
+                  label={isMovie ? 'Watched' : 'Whole show'}
+                  active={manuallyWatched}
+                  disabled={actionBusy}
+                  onPress={() => void onWatched()}
+                />
+                <ActionButton icon="create-outline" label="Review" onPress={openReview} />
+              </>
+            )}
           </View>
 
           <View style={styles.communityCard}>
@@ -1213,6 +1254,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               onRetry={reviewsQuery.refresh}
               onWrite={openReview}
               noun={noun}
+              canWrite={!unreleased}
             />
           </View>
 

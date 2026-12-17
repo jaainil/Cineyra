@@ -37,14 +37,53 @@ export async function getReleaseReminders(userId: string): Promise<ReleaseRemind
   return rows.map(mapReminder);
 }
 
+function daysBetween(from: string, to: string) {
+  return Math.round(
+    (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000
+  );
+}
+
+/** The next dated release for a series: premiere, next episode, or upcoming season. */
+function nextShowReleaseDate(show: NonNullable<Awaited<ReturnType<typeof getShow>>>, today: string) {
+  return [
+    show.releaseDate,
+    show.nextEpisodeToAir?.airDate ?? null,
+    ...show.seasons.map((season) => season.airDate),
+  ]
+    .filter((date): date is string => !!date && date > today)
+    .sort()[0] ?? null;
+}
+
 export async function saveReleaseReminder(
   userId: string,
   input: { movieId: number; mediaType: MediaKind; leadDays: ReminderLead },
 ): Promise<ReleaseReminder | null> {
-  const summary = input.mediaType === 'tv'
-    ? await getShow(input.movieId)
-    : await getMovieSummary(input.movieId);
-  if (!summary?.releaseDate || summary.releaseDate <= new Date().toISOString().slice(0, 10)) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  let releaseDate: string | null = null;
+  let title = '';
+  let posterPath: string | null = null;
+
+  if (input.mediaType === 'tv') {
+    const show = await getShow(input.movieId);
+    if (show) {
+      releaseDate = nextShowReleaseDate(show, today);
+      title = show.title;
+      posterPath = show.posterPath ?? null;
+    }
+  } else {
+    const movie = await getMovieSummary(input.movieId);
+    releaseDate = movie?.releaseDate && movie.releaseDate > today ? movie.releaseDate : null;
+    title = movie?.title ?? '';
+    posterPath = movie?.posterPath ?? null;
+  }
+
+  if (
+    !releaseDate ||
+    !title ||
+    input.leadDays >= daysBetween(today, releaseDate)
+  ) return null;
+
+  const summary = { title, posterPath, releaseDate };
 
   const rows = await getSql()`
     insert into public.release_reminders (

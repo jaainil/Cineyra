@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   }
   if (!reminder) {
     return Response.json(
-      { error: 'Only upcoming releases with a confirmed date can be followed.' },
+      { error: 'Choose an upcoming release and a reminder time that is still in the future.' },
       { status: 422 },
     );
   }

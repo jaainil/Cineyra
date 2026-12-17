@@ -24,6 +24,7 @@ type ReviewsSectionProps = {
   onRetry: () => void;
   onWrite: () => void;
   noun: string;
+  canWrite?: boolean;
 };
 
 export function ReviewsSection({
@@ -33,6 +34,7 @@ export function ReviewsSection({
   onRetry,
   onWrite,
   noun,
+  canWrite = true,
 }: ReviewsSectionProps) {
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<number>>(() => new Set());
   const [filter, setFilter] = useState<ReviewFilter>('all');
@@ -93,22 +95,24 @@ export function ReviewsSection({
           </Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
         </View>
-        <PressScale
-          accessibilityRole="button"
-          accessibilityLabel={myReview ? 'Edit your review' : 'Write a review'}
-          haptic="light"
-          hitSlop={4}
-          onPress={onWrite}
-          style={styles.writeButton}>
-          <Ionicons
-            name={myReview ? 'create-outline' : 'pencil'}
-            size={14}
-            color={colors.ink}
-          />
-          <Text style={styles.writeButtonText}>
-            {myReview ? 'Edit review' : 'Write review'}
-          </Text>
-        </PressScale>
+        {canWrite ? (
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={myReview ? 'Edit your review' : 'Write a review'}
+            haptic="light"
+            hitSlop={4}
+            onPress={onWrite}
+            style={styles.writeButton}>
+            <Ionicons
+              name={myReview ? 'create-outline' : 'pencil'}
+              size={14}
+              color={colors.ink}
+            />
+            <Text style={styles.writeButtonText}>
+              {myReview ? 'Edit review' : 'Write review'}
+            </Text>
+          </PressScale>
+        ) : null}
       </View>
 
       {myReview ? <MyReviewCard review={myReview} /> : null}

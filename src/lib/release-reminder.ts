@@ -12,6 +12,17 @@ export const REMINDER_OPTIONS = [
   { days: 14, label: '2 weeks before' },
 ] as const;
 
+/**
+ * A reminder option is only useful when its lead time still lands in the
+ * future. If a title is 8 days away, "2 weeks before" has already passed, so
+ * hide it. Keep the currently selected lead visible so it can be removed.
+ */
+export function availableReminderOptions(daysUntilRelease: number, activeLeadDays?: number | null) {
+  return REMINDER_OPTIONS.filter(
+    (option) => option.days < daysUntilRelease || option.days === activeLeadDays
+  );
+}
+
 export type Reminder = {
   movieId: number;
   mediaType: MediaKind;
