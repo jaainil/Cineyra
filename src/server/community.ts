@@ -382,6 +382,39 @@ export async function getMovieReviews(movieId: number, viewerId: string | null, 
   return (rows as Row[]).map((row) => mapReview(row, viewerId));
 }
 
+export async function getReviewById(reviewId: number, viewerId: string | null): Promise<Review | null> {
+  const sql = getSql();
+  const rows = await sql`
+    select r.id, r.movie_id, r.title, r.poster_path, r.release_date, r.rating, r.body,
+           r.created_at, r.updated_at, r.genre_ratings, r.media_type, r.vibes, r.verdict,
+           e.watched_at,
+           p.id as author_id, p.username, p.display_name, p.avatar_url,
+           coalesce((
+             select json_agg(json_build_object(
+               'id', tp.id, 'username', tp.username,
+               'displayName', tp.display_name, 'avatarUrl', tp.avatar_url
+             ) order by tp.display_name)
+             from public.review_tags rt
+             join public.profiles tp on tp.id = rt.user_id
+              where rt.review_id = r.id and rt.status = 'accepted'
+                and public.can_view_community_profile(tp.id, ${viewerId}::uuid)
+           ), '[]'::json) as tagged,
+           (select count(*)::int from public.review_likes l where l.review_id = r.id) as like_count,
+           exists(
+             select 1 from public.review_likes l
+             where l.review_id = r.id and l.user_id = ${viewerId}::uuid
+           ) as liked_by_me
+    from public.reviews r
+    join public.profiles p on p.id = r.user_id
+    left join public.entries e
+      on e.user_id = r.user_id and e.movie_id = r.movie_id and e.media_type = r.media_type
+    where r.id = ${reviewId}
+      and public.can_view_community_review(r.user_id, ${viewerId}::uuid, r.status)
+    limit 1
+  `;
+  return rows[0] ? mapReview(rows[0] as Row, viewerId) : null;
+}
+
 export async function getFeedReviews(viewerId: string | null, limit = 30, offset = 0): Promise<Review[]> {
   const sql = getSql();
   const rows = await sql`

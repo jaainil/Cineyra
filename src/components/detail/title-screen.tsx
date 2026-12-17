@@ -39,6 +39,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CSS_EASE_OUT, DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
+import { sharedLink } from '@/lib/shared-links';
 import { useApi } from '@/hooks/use-api';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { availableReminderOptions, useReleaseReminder } from '@/lib/release-reminder';
@@ -364,7 +365,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     if (!detail) return;
     try {
       await Share.share({
-        message: `${detail.title} (${releaseYear(detail.releaseDate)}) — tracked on Cineyra. https://www.themoviedb.org/${mediaType}/${detail.id}`,
+        message: `${detail.title} (${releaseYear(detail.releaseDate)}) — tracked on Cineyra. ${sharedLink(mediaType, detail.id)}`,
       });
     } catch {
       // Sharing was dismissed.

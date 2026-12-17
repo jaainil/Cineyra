@@ -9,6 +9,18 @@
   },
   "rewrites": [
     {
+      "source": "/.well-known/apple-app-site-association",
+      "destination": "/api/apple-association"
+    },
+    {
+      "source": "/apple-app-site-association",
+      "destination": "/api/apple-association"
+    },
+    {
+      "source": "/s/:kind/:id",
+      "destination": "/api/share-landing?kind=:kind&id=:id"
+    },
+    {
       "source": "/(.*)",
       "destination": "/api/index"
     }

@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -18,6 +18,7 @@ import { StarRating } from '@/components/ui/rating';
 import { VerdictBadge } from '@/components/ui/verdict-badge';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
+import { sharedLink } from '@/lib/shared-links';
 import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/lib/auth-context';
 import { releaseYear, timeAgo } from '@/lib/format';
@@ -259,6 +260,17 @@ export function ReviewCard({
         </PressScale>
         <View style={styles.headerRight}>
           <StarRating value={review.rating} size={11} showValue />
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Share review link"
+            hitSlop={6}
+            style={styles.menuButton}
+            onPress={() => {
+              // No review body, author information or private watch data in the share payload.
+              void Share.share({ message: 'Read a review on Cineyra. ' + sharedLink('review', review.id) }).catch(() => {});
+            }}>
+            <Ionicons name="share-outline" size={15} color={colors.textFaint} />
+          </PressScale>
           <PressScale
             accessibilityRole="button"
             accessibilityLabel="Review options"
