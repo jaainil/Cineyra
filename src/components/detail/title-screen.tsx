@@ -480,7 +480,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
           {backdrop ? (
             <DetailBackdrop
               uri={backdrop}
-              recyclingKey={`backdrop:${detail.id}`}
+              recyclingKey={`backdrop:${mediaType}:${detail.id}:${backdrop}`}
               scrollY={scrollY}
             />
           ) : null}
@@ -559,8 +559,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   style={styles.poster}
                   contentFit="cover"
                   cachePolicy="memory-disk"
-                  recyclingKey={`poster:${detail.id}`}
-                  transition={200}
+                  recyclingKey={`poster:${mediaType}:${detail.id}:${poster}`}
+                  transition={reducedMotion ? 0 : 200}
                 />
               ) : (
                 <View style={[styles.poster, styles.posterFallback]}>
@@ -1301,7 +1301,7 @@ function DetailBackdrop({
         contentFit="cover"
         cachePolicy="memory-disk"
         recyclingKey={recyclingKey}
-        transition={300}
+        transition={reducedMotion ? 0 : 300}
       />
     </Animated.View>
   );

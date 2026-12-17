@@ -152,7 +152,7 @@ export default function HomeScreen() {
   );
   useTabScrollToTop('index', listRef);
 
-  const data = resolveHomeFeed(feed.data);
+  const data = useMemo(() => resolveHomeFeed(feed.data), [feed.data]);
   const feedReviews = Array.isArray(reviews.data?.reviews) ? reviews.data.reviews : [];
   const personalized = user && recommendations?.personalized ? recommendations : null;
   const [firstRecommendation, ...moreRecommendations] = personalized?.rails ?? [];
@@ -301,9 +301,9 @@ export default function HomeScreen() {
     if (!hero) return;
     const urls = [
       posterUrl(hero.posterPath, 'w500'),
-      backdropUrl(hero.backdropPath, 'w1280'),
+      hero.backdropPath ? backdropUrl(hero.backdropPath, 'w1280') : posterUrl(hero.posterPath, 'w780'),
     ].filter((url): url is string => !!url);
-    if (urls.length) void Image.prefetch(urls, 'memory-disk');
+    if (urls.length) void Image.prefetch(urls, 'memory-disk').catch(() => {});
     router.push(`/movie/${hero.id}`);
   }
 
