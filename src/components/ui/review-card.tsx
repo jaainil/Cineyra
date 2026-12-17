@@ -28,6 +28,8 @@ type ReviewCardProps = {
   compact?: boolean;
   /** Set false when the surrounding screen already shows the title. */
   showTitle?: boolean;
+  /** `reel` is the editorial layout used on The Reel feed. */
+  variant?: 'card' | 'reel';
   onLikeChange?: (reviewId: number, liked: boolean, likeCount: number) => void;
   onHidden?: (reviewId: number) => void;
 };
@@ -36,6 +38,7 @@ export const ReviewCard = memo(function ReviewCard({
   review,
   compact,
   showTitle = true,
+  variant = 'card',
   onLikeChange,
   onHidden,
 }: ReviewCardProps) {
@@ -168,8 +171,9 @@ export const ReviewCard = memo(function ReviewCard({
     }
   }
 
+  const isReel = variant === 'reel';
   const poster = posterUrl(review.posterPath, 'w185');
-  const canExpand = !showTitle && review.body.length > 150;
+  const canExpand = isReel ? review.body.length > 170 : !showTitle && review.body.length > 150;
   const hasTags =
     !!review.verdict ||
     !!review.vibes?.length ||
@@ -182,56 +186,255 @@ export const ReviewCard = memo(function ReviewCard({
   };
 
   if (hidden) return null;
-  return (
-    <View style={[styles.card, compact && styles.cardCompact, !showTitle && styles.cardInline]}>
-      <Modal
-        visible={menuOpen}
-        transparent
-        statusBarTranslucent
-        animationType="fade"
-        onRequestClose={() => setMenuOpen(false)}>
-        <View style={styles.menuBackdrop}>
-          <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
-          <View accessibilityViewIsModal style={styles.menuPanel}>
-            <Text accessibilityRole="header" style={styles.name}>
-              {review.isMine ? 'Delete this review permanently?' : 'Review options'}
-            </Text>
-            {review.isMine ? (
-              <PressScale
-                accessibilityRole="button"
-                haptic="selection"
-                style={styles.menuAction}
-                onPress={() => runMenuAction(remove)}>
-                <Text style={styles.menuDanger}>Delete review</Text>
-              </PressScale>
-            ) : (
-              <>
-                <PressScale
-                  accessibilityRole="button"
-                  haptic="selection"
-                  style={styles.menuAction}
-                  onPress={() => runMenuAction(report)}>
-                  <Text style={styles.name}>Report review</Text>
-                </PressScale>
-                <PressScale
-                  accessibilityRole="button"
-                  haptic="selection"
-                  style={styles.menuAction}
-                  onPress={() => runMenuAction(block)}>
-                  <Text style={styles.menuDanger}>Block @{review.author.username}</Text>
-                </PressScale>
-              </>
-            )}
+  const menuModal = (
+    <Modal
+      visible={menuOpen}
+      transparent
+      statusBarTranslucent
+      animationType="fade"
+      onRequestClose={() => setMenuOpen(false)}>
+      <View style={styles.menuBackdrop}>
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+        <View accessibilityViewIsModal style={styles.menuPanel}>
+          <Text accessibilityRole="header" style={styles.name}>
+            {review.isMine ? 'Delete this review permanently?' : 'Review options'}
+          </Text>
+          {review.isMine ? (
             <PressScale
               accessibilityRole="button"
               haptic="selection"
               style={styles.menuAction}
-              onPress={() => setMenuOpen(false)}>
-              <Text style={styles.name}>Cancel</Text>
+              onPress={() => runMenuAction(remove)}>
+              <Text style={styles.menuDanger}>Delete review</Text>
+            </PressScale>
+          ) : (
+            <>
+              <PressScale
+                accessibilityRole="button"
+                haptic="selection"
+                style={styles.menuAction}
+                onPress={() => runMenuAction(report)}>
+                <Text style={styles.name}>Report review</Text>
+              </PressScale>
+              <PressScale
+                accessibilityRole="button"
+                haptic="selection"
+                style={styles.menuAction}
+                onPress={() => runMenuAction(block)}>
+                <Text style={styles.menuDanger}>Block @{review.author.username}</Text>
+              </PressScale>
+            </>
+          )}
+          <PressScale
+            accessibilityRole="button"
+            haptic="selection"
+            style={styles.menuAction}
+            onPress={() => setMenuOpen(false)}>
+            <Text style={styles.name}>Cancel</Text>
+          </PressScale>
+        </View>
+      </View>
+    </Modal>
+  );
+
+  if (isReel) {
+    return (
+      <View style={[styles.card, styles.reelCard]}>
+        {menuModal}
+        <View style={styles.reelHeader}>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={`View ${review.author.displayName}'s profile`}
+            haptic="selection"
+            hitSlop={6}
+            scaleTo={0.98}
+            containerStyle={styles.authorContainer}
+            style={styles.author}
+            onPress={() => router.push(`/user/${review.author.username}`)}>
+            <Avatar
+              name={review.author.displayName}
+              uri={review.author.avatarUrl}
+              seed={review.author.id}
+              size={34}
+            />
+            <View style={styles.authorText}>
+              <Text style={styles.reelAuthorName} numberOfLines={1}>
+                {review.author.displayName}
+              </Text>
+              <Text style={styles.handle} numberOfLines={1}>
+                @{review.author.username} · {timeAgo(review.createdAt)}
+              </Text>
+            </View>
+          </PressScale>
+          <View style={styles.reelHeaderRight}>
+            <View
+              accessibilityLabel={`Rated ${review.rating.toFixed(1)} out of 10`}
+              style={styles.reelRating}>
+              <Ionicons name="star" size={10} color={colors.gold} />
+              <Text style={styles.reelRatingText}>{review.rating.toFixed(1)}</Text>
+            </View>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Review options"
+              haptic="selection"
+              hitSlop={10}
+              onPress={openMenu}
+              style={styles.menuButton}>
+              <Ionicons name="ellipsis-horizontal" size={15} color={colors.textFaint} />
             </PressScale>
           </View>
         </View>
-      </Modal>
+
+        <View style={styles.reelBody}>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${review.title}`}
+            haptic="selection"
+            scaleTo={0.96}
+            onPress={openTitle}>
+            {poster ? (
+              <Image
+                source={{ uri: poster }}
+                style={styles.reelPoster}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                recyclingKey={`review:${review.id}`}
+                transition={200}
+              />
+            ) : (
+              <View style={[styles.reelPoster, styles.posterFallback]}>
+                <Ionicons name="film-outline" size={20} color={colors.textFaint} />
+              </View>
+            )}
+          </PressScale>
+          <View style={styles.reelBodyText}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${review.title}`}
+              haptic="selection"
+              scaleTo={0.98}
+              onPress={openTitle}>
+              <Text style={styles.reelKind}>
+                {review.mediaType === 'tv' ? 'Series' : 'Film'} · {releaseYear(review.releaseDate)}
+              </Text>
+              <Text style={styles.reelMovieTitle} numberOfLines={2}>
+                {review.title}
+              </Text>
+            </PressScale>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={expanded ? 'Collapse review' : 'Expand review'}
+              accessibilityHint={expanded ? undefined : 'Shows the full review'}
+              scaleTo={0.99}
+              onPress={() => setExpanded((value) => !value)}>
+              <Text style={styles.reelReviewBody} numberOfLines={expanded ? undefined : 5}>
+                {review.body}
+              </Text>
+            </PressScale>
+            {canExpand ? (
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel={expanded ? 'Show less' : 'Read more'}
+                accessibilityState={{ expanded }}
+                haptic="selection"
+                hitSlop={6}
+                scaleTo={0.97}
+                onPress={() => setExpanded((value) => !value)}
+                style={styles.readMore}>
+                <Text style={styles.readMoreText}>{expanded ? 'Show less' : 'Read more'}</Text>
+                <Ionicons
+                  name={expanded ? 'chevron-up' : 'chevron-down'}
+                  size={12}
+                  color={colors.gold}
+                />
+              </PressScale>
+            ) : null}
+          </View>
+        </View>
+
+        {hasTags ? (
+          <View style={styles.tags}>
+            {review.verdict ? <VerdictBadge verdict={review.verdict} /> : null}
+            {review.vibes?.map((vibe) => (
+              <View key={vibe} style={styles.tag}>
+                <Text style={styles.tagText}>{vibe}</Text>
+              </View>
+            ))}
+            {Object.entries(review.genreRatings)
+              .slice(0, 4)
+              .map(([genre, score]) => (
+                <View key={genre} style={styles.tag}>
+                  <Text style={styles.tagText}>
+                    {genre} <Text style={styles.genreRatingScore}>{score}</Text>
+                  </Text>
+                </View>
+              ))}
+          </View>
+        ) : null}
+
+        {review.tagged?.length ? (
+          <View style={styles.taggedRow}>
+            <Text style={styles.tagged}>With </Text>
+            {review.tagged.map((person, index) => (
+              <PressScale
+                key={person.id}
+                accessibilityRole="button"
+                accessibilityLabel={`View ${person.displayName}'s profile`}
+                haptic="selection"
+                scaleTo={0.95}
+                hitSlop={6}
+                onPress={() => router.push(`/user/${person.username}`)}>
+                <Text style={styles.taggedHandle}>
+                  @{person.username}{index < review.tagged.length - 1 ? ', ' : ''}
+                </Text>
+              </PressScale>
+            ))}
+          </View>
+        ) : null}
+
+        <View style={styles.reelFooter}>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={liked ? 'Unlike review' : 'Like review'}
+            accessibilityState={{ selected: liked, disabled: busy }}
+            disabled={busy}
+            hitSlop={6}
+            onPress={() => void toggleLike()}
+            style={[styles.reelLikeButton, liked && styles.reelLikeButtonActive]}>
+            <Animated.View style={heartStyle}>
+              <Ionicons
+                name={liked ? 'heart' : 'heart-outline'}
+                size={14}
+                color={liked ? colors.crimson : colors.textSecondary}
+              />
+            </Animated.View>
+            <Text style={[styles.reelLikeText, liked && styles.likeCountActive]}>
+              {likeCount > 0 ? likeCount : 'Like'}
+            </Text>
+          </PressScale>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={review.mediaType === 'tv' ? 'View series' : 'View film'}
+            haptic="selection"
+            hitSlop={6}
+            onPress={openTitle}
+            style={styles.reelFilmButton}>
+            <Text style={styles.reelFilmButtonText}>
+              {review.mediaType === 'tv' ? 'View series' : 'View film'}
+            </Text>
+            <Ionicons name="arrow-forward" size={12} color={colors.gold} />
+          </PressScale>
+        </View>
+        {message ? (
+          <Text accessibilityLiveRegion="polite" style={styles.handle}>{message}</Text>
+        ) : null}
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.card, compact && styles.cardCompact, !showTitle && styles.cardInline]}>
+      {menuModal}
       <View style={styles.header}>
         <PressScale
           accessibilityRole="button"
@@ -445,6 +648,129 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(246,243,234,0.11)',
     padding: 14,
     gap: 11,
+  },
+  reelCard: {
+    backgroundColor: colors.panel,
+    borderRadius: radius.xl,
+    borderColor: colors.border,
+    padding: 16,
+    gap: 13,
+    shadowColor: '#000',
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
+  },
+  reelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  reelHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  reelAuthorName: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13.5,
+  },
+  reelRating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.goldTint,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+  },
+  reelRatingText: {
+    color: colors.goldBright,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    letterSpacing: 0.1,
+  },
+  reelBody: {
+    flexDirection: 'row',
+    gap: 13,
+    alignItems: 'flex-start',
+  },
+  reelPoster: {
+    width: 82,
+    height: 122,
+    borderRadius: 11,
+    backgroundColor: colors.panelRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(246,243,234,0.12)',
+  },
+  reelBodyText: {
+    flex: 1,
+    gap: 4,
+  },
+  reelKind: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  reelMovieTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 21,
+    lineHeight: 24,
+    letterSpacing: -0.1,
+  },
+  reelReviewBody: {
+    color: colors.textSecondary,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 2,
+  },
+  reelFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  reelLikeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(246,243,234,0.04)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  reelLikeButtonActive: {
+    backgroundColor: 'rgba(217,83,54,0.10)',
+    borderColor: 'rgba(217,83,54,0.3)',
+  },
+  reelLikeText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+  },
+  reelFilmButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingLeft: 8,
+  },
+  reelFilmButtonText: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
   },
   menuBackdrop: { flex: 1, padding: 24, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.62)' },
   menuPanel: { alignSelf: 'center', width: '100%', maxWidth: 420, backgroundColor: colors.panel, borderRadius: radius.xl, padding: 18 },

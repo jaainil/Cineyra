@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -13,9 +14,11 @@ import {
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressScale } from '@/components/ui/press-scale';
 import { ReviewCard } from '@/components/ui/review-card';
+import { SegmentedTabs, type SegmentedTab } from '@/components/ui/segmented-tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
@@ -29,6 +32,27 @@ import type { Review } from '@/types/movie';
 
 const FEED_LAYOUT = LinearTransition.duration(DURATION.move).easing(EASE_OUT);
 
+type ReelView = 'latest' | 'loved' | 'rated';
+
+const REEL_VIEWS: SegmentedTab<ReelView>[] = [
+  { key: 'latest', label: 'Latest' },
+  { key: 'loved', label: 'Most loved' },
+  { key: 'rated', label: 'Top rated' },
+];
+
+const VIEW_TITLES: Record<ReelView, string> = {
+  latest: 'Fresh takes',
+  loved: 'Most loved',
+  rated: 'Top rated',
+};
+
+function compactCount(value: number) {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}m`;
+  if (value >= 10_000) return `${Math.round(value / 1000)}k`;
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+  return String(value);
+}
+
 function FeedSeparator() {
   return <View style={styles.separator} />;
 }
@@ -39,25 +63,30 @@ function FeedSkeleton() {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={styles.skeletonList}>
-      {[0, 1, 2].map((index) => (
+      {[0, 1].map((index) => (
         <View key={index} style={styles.skeletonCard}>
           <View style={styles.skeletonHeader}>
-            <Skeleton width={30} height={30} radius={15} />
+            <Skeleton width={34} height={34} radius={17} />
             <View style={styles.skeletonHeaderText}>
-              <Skeleton width="42%" height={11} />
+              <Skeleton width="40%" height={11} />
               <Skeleton width="30%" height={9} />
             </View>
-            <Skeleton width={52} height={10} />
+            <Skeleton width={46} height={22} radius={11} />
           </View>
           <View style={styles.skeletonBody}>
-            <Skeleton width={56} height={84} radius={8} />
+            <Skeleton width={82} height={122} radius={11} />
             <View style={styles.skeletonBodyText}>
-              <Skeleton width="64%" height={12} />
-              <Skeleton width="38%" height={9} />
+              <Skeleton width="34%" height={9} />
+              <Skeleton width="70%" height={20} />
               <Skeleton width="100%" height={10} />
-              <Skeleton width="92%" height={10} />
-              <Skeleton width="68%" height={10} />
+              <Skeleton width="94%" height={10} />
+              <Skeleton width="76%" height={10} />
+              <Skeleton width="58%" height={10} />
             </View>
+          </View>
+          <View style={styles.skeletonFooter}>
+            <Skeleton width={68} height={30} radius={15} />
+            <Skeleton width={72} height={10} />
           </View>
         </View>
       ))}
@@ -80,6 +109,7 @@ function FeedContent() {
   const listRef = useRef<React.ComponentRef<typeof FlatList<Review>>>(null);
   useTabScrollToTop('feed', listRef);
   const [refreshing, setRefreshing] = useState(false);
+  const [view, setView] = useState<ReelView>('latest');
   const [extraReviews, setExtraReviews] = useState<Review[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState('');
@@ -147,6 +177,33 @@ function FeedContent() {
     });
   }, [baseReviews, extraReviews, hidden]);
 
+  const visibleReviews = useMemo(() => {
+    if (view === 'latest') return reviews;
+    const sorted = [...reviews];
+    if (view === 'loved') {
+      sorted.sort(
+        (a, b) =>
+          b.likeCount - a.likeCount ||
+          Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
+          b.id - a.id,
+      );
+    } else {
+      sorted.sort(
+        (a, b) => b.rating - a.rating || b.likeCount - a.likeCount || b.id - a.id,
+      );
+    }
+    return sorted;
+  }, [reviews, view]);
+
+  const stats = useMemo(
+    () => ({
+      reviews: reviews.length,
+      titles: new Set(reviews.map((review) => `${review.mediaType}:${review.movieId}`)).size,
+      likes: reviews.reduce((sum, review) => sum + review.likeCount, 0),
+    }),
+    [reviews],
+  );
+
   const hideReview = useCallback((id: number) => {
     setHidden((previous) => new Set(previous).add(id));
   }, []);
@@ -192,14 +249,14 @@ function FeedContent() {
     <View style={styles.root}>
       <Animated.FlatList
         ref={listRef}
-        data={reviews}
+        data={visibleReviews}
         itemLayoutAnimation={reducedMotion ? undefined : FEED_LAYOUT}
         keyExtractor={(review) => String(review.id)}
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
-            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
+            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 12,
+            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl + 24,
           },
         ]}
         contentInsetAdjustmentBehavior="always"
@@ -215,21 +272,35 @@ function FeedContent() {
         }
         ListHeaderComponent={
           <View style={styles.header}>
+            <LinearGradient
+              pointerEvents="none"
+              colors={['rgba(227,179,65,0.10)', 'rgba(227,179,65,0.03)', 'rgba(11,10,8,0)']}
+              locations={[0, 0.45, 1]}
+              style={styles.headerWash}
+            />
             <View style={styles.titleRow}>
-              <View>
-                <Text accessibilityRole="header" style={styles.title}>The Reel</Text>
-              </View>
+              <Text accessibilityRole="header" style={styles.title}>
+                The <Text style={styles.titleAccent}>Reel</Text>
+              </Text>
               <View style={styles.headerActions}>
                 {user ? (
                   <PressScale
                     accessibilityRole="button"
-                    accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+                    accessibilityLabel={
+                      unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
+                    }
                     haptic="selection"
                     hitSlop={4}
                     onPress={() => router.push('/notifications')}
-                    style={styles.refresh}>
-                    <Ionicons name="notifications-outline" size={16} color={colors.gold} />
-                    {unread > 0 ? <View style={styles.unreadDot} /> : null}
+                    style={styles.iconButton}>
+                    <Ionicons name="notifications-outline" size={17} color={colors.text} />
+                    {unread > 0 ? (
+                      <View style={styles.unreadBadge}>
+                        <Text style={styles.unreadBadgeText}>
+                          {unread > 9 ? '9+' : unread}
+                        </Text>
+                      </View>
+                    ) : null}
                   </PressScale>
                 ) : null}
                 <PressScale
@@ -240,11 +311,11 @@ function FeedContent() {
                   hitSlop={4}
                   disabled={refreshing}
                   onPress={() => void onRefresh()}
-                  style={styles.refresh}>
+                  style={styles.iconButton}>
                   {refreshing ? (
                     <ActivityIndicator size="small" color={colors.gold} />
                   ) : (
-                    <Ionicons name="refresh" size={16} color={colors.gold} />
+                    <Ionicons name="refresh" size={16} color={colors.text} />
                   )}
                 </PressScale>
               </View>
@@ -252,6 +323,25 @@ function FeedContent() {
             <Text style={styles.subtitle}>
               Honest takes, quiet favourites and the films people can’t stop thinking about.
             </Text>
+
+            {reviews.length > 0 ? (
+              <View style={styles.pulseStrip}>
+                <View style={styles.pulseItem}>
+                  <Text style={styles.pulseValue}>{compactCount(stats.reviews)}</Text>
+                  <Text style={styles.pulseLabel}>Reviews</Text>
+                </View>
+                <View style={styles.pulseDivider} />
+                <View style={styles.pulseItem}>
+                  <Text style={styles.pulseValue}>{compactCount(stats.titles)}</Text>
+                  <Text style={styles.pulseLabel}>Titles</Text>
+                </View>
+                <View style={styles.pulseDivider} />
+                <View style={styles.pulseItem}>
+                  <Text style={styles.pulseValue}>{compactCount(stats.likes)}</Text>
+                  <Text style={styles.pulseLabel}>Likes</Text>
+                </View>
+              </View>
+            ) : null}
 
             {!user ? (
               <PressScale
@@ -261,7 +351,7 @@ function FeedContent() {
                 onPress={() => router.push('/sign-in')}
                 style={styles.joinCard}>
                 <View style={styles.joinIcon}>
-                  <Ionicons name="sparkles" size={16} color={colors.gold} />
+                  <Ionicons name="sparkles" size={17} color={colors.gold} />
                 </View>
                 <View style={styles.joinText}>
                   <Text style={styles.joinTitle}>Have something to say?</Text>
@@ -269,33 +359,50 @@ function FeedContent() {
                     Join the community and put your take on the record.
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={15} color={colors.gold} />
+                <View style={styles.joinArrow}>
+                  <Ionicons name="arrow-forward" size={14} color={colors.ink} />
+                </View>
               </PressScale>
             ) : (
               <PressScale
                 accessibilityRole="button"
-                accessibilityLabel="Find a film to review"
+                accessibilityLabel="Write a review. Find a film to review"
                 haptic="selection"
-                hitSlop={4}
                 onPress={() => router.push('/discover')}
-                containerStyle={styles.writeButtonWrap}
-                style={styles.writeButton}>
-                <Ionicons name="create-outline" size={14} color={colors.ink} />
-                <Text style={styles.writeText}>Find a film to review</Text>
+                style={styles.composeCard}>
+                <Avatar name={user.name || user.email} seed={user.id} size={36} />
+                <View style={styles.joinText}>
+                  <Text style={styles.joinTitle}>What did you watch?</Text>
+                  <Text style={styles.joinBody}>Put your take on the record in the Reel.</Text>
+                </View>
+                <View style={styles.composeIcon}>
+                  <Ionicons name="create-outline" size={16} color={colors.ink} />
+                </View>
               </PressScale>
             )}
 
             {reviews.length > 0 ? (
-              <View style={styles.listLabelRow}>
-                <Text style={styles.listLabel}>Latest reviews</Text>
-                <Text style={styles.listCount}>{reviews.length}</Text>
-              </View>
+              <>
+                <SegmentedTabs
+                  tabs={REEL_VIEWS}
+                  active={view}
+                  onChange={setView}
+                  style={styles.tabs}
+                />
+                <View style={styles.listLabelRow}>
+                  <Text style={styles.listLabel}>{VIEW_TITLES[view]}</Text>
+                  <View style={styles.listCountPill}>
+                    <Text style={styles.listCount}>{visibleReviews.length}</Text>
+                  </View>
+                </View>
+              </>
             ) : null}
           </View>
         }
         renderItem={({ item }) => (
           <ReviewCard
             review={item}
+            variant="reel"
             onHidden={hideReview}
           />
         )}
@@ -309,7 +416,9 @@ function FeedContent() {
             </View>
           ) : moreError ? (
             <View style={styles.moreErrorWrap}>
-              <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>{moreError}</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>
+                {moreError}
+              </Text>
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading more reviews"
@@ -319,6 +428,12 @@ function FeedContent() {
                 style={styles.retryButton}>
                 <Text style={styles.retryButtonText}>Try again</Text>
               </PressScale>
+            </View>
+          ) : reachedEnd && reviews.length > 0 ? (
+            <View style={styles.endCap}>
+              <View style={styles.endLine} />
+              <Text style={styles.endText}>You’re all caught up</Text>
+              <View style={styles.endLine} />
             </View>
           ) : undefined
         }
@@ -336,7 +451,7 @@ function FeedContent() {
           ) : (
             <EmptyState
               icon="chatbubble-ellipses-outline"
-              title="No reviews yet"
+              title="The Reel is quiet"
               body="Reviews from people you follow will appear here."
               actionLabel="Find a film"
               onAction={() => router.push('/discover')}
@@ -351,73 +466,153 @@ function FeedContent() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingHorizontal: 20 },
-  header: { gap: 12, paddingBottom: 16 },
+  header: { gap: 14, paddingBottom: 18, overflow: 'visible' },
+  headerWash: {
+    position: 'absolute',
+    top: -90,
+    left: -20,
+    right: -20,
+    height: 280,
+  },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 46,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 31,
-    letterSpacing: -0.2,
+    fontSize: 42,
+    lineHeight: 46,
+    letterSpacing: -0.4,
+  },
+  titleAccent: {
+    color: colors.gold,
+    fontFamily: fonts.displayItalic,
   },
   subtitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 19,
     maxWidth: 340,
+    marginTop: -6,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  unreadDot: {
-    position: 'absolute',
-    top: 8,
-    right: 9,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.crimson,
-  },
-  refresh: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
+  unreadBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.crimson,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+  },
+  unreadBadgeText: {
+    color: colors.white,
+    fontFamily: fonts.bold,
+    fontSize: 8.5,
+  },
+  pulseStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderRadius: radius.xl,
+    backgroundColor: colors.panelInset,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  pulseItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  pulseValue: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 23,
+    lineHeight: 25,
+  },
+  pulseLabel: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 10.5,
+    letterSpacing: 0.2,
+  },
+  pulseDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 26,
+    backgroundColor: colors.border,
+  },
   joinCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 11,
-    borderRadius: radius.lg,
-    backgroundColor: 'rgba(233,182,76,0.07)',
+    gap: 11,
+    padding: 12,
+    borderRadius: radius.xl,
+    backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.25)',
+    borderColor: colors.goldBorder,
+  },
+  composeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 12,
+    borderRadius: radius.xl,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
   joinIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.goldTint,
+  },
+  composeIcon: {
     width: 34,
     height: 34,
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(233,182,76,0.12)',
+    backgroundColor: colors.gold,
+  },
+  joinArrow: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
   },
   joinText: { flex: 1, gap: 2 },
   joinTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   joinBody: {
     color: colors.textSecondary,
@@ -425,40 +620,34 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 16,
   },
-  writeButtonWrap: { alignSelf: 'flex-start' },
-  writeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    minHeight: 40,
-    paddingHorizontal: 14,
-    borderRadius: radius.pill,
-    backgroundColor: colors.gold,
-  },
-  writeText: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
-    fontSize: 12,
-  },
+  tabs: { marginTop: 2 },
   listLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingTop: spacing.sm,
+    paddingTop: 2,
   },
   listLabel: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 16,
-    lineHeight: 20,
+    fontSize: 20,
+    lineHeight: 24,
+  },
+  listCountPill: {
+    minWidth: 22,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.goldTint,
   },
   listCount: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 11,
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
   },
-  separator: { height: 12 },
+  separator: { height: 14 },
   moreErrorWrap: {
     alignItems: 'center',
     gap: 10,
@@ -485,12 +674,29 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 12.5,
   },
-  loading: { paddingVertical: 60, alignItems: 'center' },
-  skeletonList: { gap: 12 },
+  loading: { paddingVertical: 40, alignItems: 'center' },
+  endCap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 26,
+    paddingHorizontal: 8,
+  },
+  endLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+  },
+  endText: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
+  skeletonList: { gap: 14 },
   skeletonCard: {
-    padding: 12,
-    gap: 10,
-    borderRadius: radius.lg,
+    padding: 16,
+    gap: 13,
+    borderRadius: radius.xl,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -498,12 +704,20 @@ const styles = StyleSheet.create({
   skeletonHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    gap: 10,
   },
   skeletonHeaderText: { flex: 1, gap: 5 },
   skeletonBody: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 13,
   },
-  skeletonBodyText: { flex: 1, gap: 6, paddingTop: 2 },
+  skeletonBodyText: { flex: 1, gap: 7, paddingTop: 2 },
+  skeletonFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
 });
