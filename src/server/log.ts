@@ -1,11 +1,52 @@
 type LogFields = Record<string, unknown>;
 
+const SENSITIVE_KEY =
+  /^(?:.*(?:password|passwd|secret|authorization|cookie|jwt|email|apikey|api_key))$|^(?:token|access[_-]?token|refresh[_-]?token|session[_-]?token|id[_-]?token|auth[_-]?token)$/i;
+const MAX_STRING = 4000;
+
+const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
+const BEARER_PATTERN = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/gi;
+const QUERY_SECRET_PATTERN =
+  /([?&](?:token|key|api_key|apikey|password|secret|auth|code|access_token)=)[^&#\s]+/gi;
+const CONNECTION_STRING_PATTERN =
+  /\b((?:postgres(?:ql)?|redis(?:s)?|https?):\/\/)([^:@/\s]+):([^@/\s]+)@/gi;
+
+export function redactString(value: string): string {
+  const redacted = value
+    .replace(CONNECTION_STRING_PATTERN, '$1[redacted]@')
+    .replace(EMAIL_PATTERN, '[redacted-email]')
+    .replace(JWT_PATTERN, '[redacted-token]')
+    .replace(BEARER_PATTERN, '$1 [redacted]')
+    .replace(QUERY_SECRET_PATTERN, '$1[redacted]');
+  return redacted.length > MAX_STRING ? `${redacted.slice(0, MAX_STRING)}…` : redacted;
+}
+
+/** Recursively removes credentials and personal identifiers before logging. */
+export function redact(value: unknown, depth = 0, seen?: WeakSet<object>): unknown {
+  if (value === null || value === undefined) return value;
+  if (typeof value === 'string') return redactString(value);
+  if (typeof value !== 'object') return value;
+  if (depth > 5) return '[truncated]';
+  const visited = seen ?? new WeakSet<object>();
+  if (visited.has(value as object)) return '[circular]';
+  visited.add(value as object);
+  if (Array.isArray(value)) {
+    return value.slice(0, 50).map((item) => redact(item, depth + 1, visited));
+  }
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    result[key] = SENSITIVE_KEY.test(key) ? '[redacted]' : redact(item, depth + 1, visited);
+  }
+  return result;
+}
+
 function write(level: 'info' | 'warn' | 'error', event: string, fields: LogFields = {}) {
   const line = JSON.stringify({
     ts: new Date().toISOString(),
     level,
     event,
-    ...fields,
+    ...(redact(fields) as LogFields),
   });
   if (level === 'error') console.error(line);
   else if (level === 'warn') console.warn(line);

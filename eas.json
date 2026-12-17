@@ -1,6 +1,6 @@
 {
   "cli": {
-    "version": ">= 16.0.0",
+    "version": "28.5.0",
     "appVersionSource": "remote"
   },
   "build": {
@@ -24,14 +24,14 @@
       "channel": "preview",
       "node": "22.23.3",
       "env": {
-        "EXPO_PUBLIC_APP_ORIGIN": "https://cineyar.altctrlai.com",
-        "EXPO_PUBLIC_API_URL": "https://cineyar.altctrlai.com",
-        "OPENROUTER_SITE_URL": "https://cineyar.altctrlai.com",
-        "EXPO_PUBLIC_NEON_AUTH_URL": "https://ep-snowy-heart-bij9uh5l.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth"
+        "EXPO_PUBLIC_APP_ORIGIN": "https://staging.cineyar.altctrlai.com",
+        "EXPO_PUBLIC_API_URL": "https://staging.cineyar.altctrlai.com",
+        "OPENROUTER_SITE_URL": "https://staging.cineyar.altctrlai.com"
       },
       "android": {
         "buildType": "apk"
-      }
+      },
+      "environment": "preview"
     },
     "production": {
       "autoIncrement": true,

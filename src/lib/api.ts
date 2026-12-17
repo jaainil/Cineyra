@@ -37,6 +37,8 @@ type ApiOptions = {
   /** Per-request override (the recommendations build can legitimately take >15s). */
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Force a freshly minted session JWT (required by step-up account routes). */
+  freshAuth?: boolean;
 };
 
 type MutationListener = (path: string, result: unknown) => void;
@@ -95,11 +97,18 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   // one counter and giving up.
   let authRetried = false;
   let transientRetried = false;
+  let forceFresh = options.freshAuth === true;
 
   while (true) {
     if (options.auth !== false && !options.signal?.aborted) {
       checkSession();
-      const token = await getAuthToken();
+      let token: string | null;
+      if (forceFresh) {
+        forceFresh = false;
+        token = (await refreshAuthToken()) ?? (await getAuthToken());
+      } else {
+        token = await getAuthToken();
+      }
       checkSession();
       if (token) headers.authorization = `Bearer ${token}`;
       else delete headers.authorization;

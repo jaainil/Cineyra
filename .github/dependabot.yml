@@ -1,0 +1,35 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '04:00'
+    open-pull-requests-limit: 10
+    groups:
+      expo:
+        patterns:
+          - expo
+          - expo-*
+          - '@expo/*'
+      react-native:
+        patterns:
+          - react-native
+          - react-native-*
+          - '@react-native*'
+      sentry:
+        patterns:
+          - '@sentry/*'
+      dev-dependencies:
+        dependency-type: development
+    ignore:
+      - dependency-name: react-native-svg
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '04:30'
+    open-pull-requests-limit: 5

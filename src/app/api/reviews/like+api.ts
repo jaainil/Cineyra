@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   try {
     const result = await setReviewLike(userId, reviewId, body.liked);
     if (!result) return Response.json({ error: 'Review not found' }, { status: 404 });
-    invalidateRecommendations(userId);
+    await invalidateRecommendations(userId);
     return Response.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return apiError(request, 'reviews.like', error);

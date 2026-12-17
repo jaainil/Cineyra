@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   });
 
   try {
-    const result = await getContextualRecommendations(userId, context);
+    const result = await getContextualRecommendations(userId, context, request.signal);
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return apiError(request, 'recommendations.contextual', error);

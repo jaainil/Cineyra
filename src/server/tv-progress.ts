@@ -1,4 +1,5 @@
 import { getSql, lockWrite, type Sql } from '@/server/db';
+import { invalidateProfile } from '@/server/profile-cache';
 import type { Episode, Show } from '@/types/tv';
 
 export function lockTvEntry(sql: Sql, userId: string, showId: number) {
@@ -12,6 +13,7 @@ export async function deleteTvEntry(userId: string, showId: number) {
     sql`delete from public.tv_episodes_watched where user_id = ${userId}::uuid and show_id = ${showId}`,
     sql`delete from public.entries where user_id = ${userId}::uuid and movie_id = ${showId} and media_type = 'tv'`,
   ]);
+  await invalidateProfile(userId);
 }
 
 export async function saveTvProgress(
@@ -50,6 +52,7 @@ export async function saveTvProgress(
       on conflict do nothing
     `]),
   ]);
+  await invalidateProfile(userId);
 }
 
 export async function removeTvEpisodes(userId: string, showId: number, season: number, episode?: number) {
@@ -69,4 +72,5 @@ export async function removeTvEpisodes(userId: string, showId: number, season: n
         )
     `,
   ]);
+  await invalidateProfile(userId);
 }

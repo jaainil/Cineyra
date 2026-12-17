@@ -75,7 +75,7 @@ export default function SettingsScreen() {
     setSaving(true);
     setExportError('');
     try {
-      const data = await api<Record<string, unknown>>('/api/account/export');
+      const data = await api<Record<string, unknown>>('/api/account/export', { freshAuth: true });
       await saveAccountExport(JSON.stringify(data, null, 2));
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Could not export. Try again in a moment.');
@@ -100,7 +100,7 @@ export default function SettingsScreen() {
     if (deleting) return;
     setDeleting(true);
     try {
-      const result = await api<{ authDeleted: boolean }>('/api/account', { method: 'DELETE' });
+      const result = await api<{ authDeleted: boolean }>('/api/account', { method: 'DELETE', freshAuth: true });
       await signOut();
       router.replace({
         pathname: '/legal/delete-account',

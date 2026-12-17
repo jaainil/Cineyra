@@ -1,15 +1,50 @@
 import { getSql } from '@/server/db';
+import { logWarn, redactString } from '@/server/log';
+
+const RETRY_BASE_MS = 5 * 60 * 1000;
+const MAX_ERROR_LENGTH = 500;
+
+function nextAttemptIso(attempts: number) {
+  const delay = Math.min(RETRY_BASE_MS * 2 ** Math.min(attempts, 8), 24 * 60 * 60 * 1000);
+  return new Date(Date.now() + delay).toISOString();
+}
+
+function safeError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return redactString(message).slice(0, MAX_ERROR_LENGTH);
+}
 
 /** Deletes the app profile (cascading app data) and best-effort deletes the auth identity. */
 export async function deleteAccount(userId: string) {
   const sql = getSql();
-  const tombstone = (authDeleted: boolean) => sql`
-    insert into public.account_deletions (user_id, auth_deleted)
-    values (${userId}::uuid, ${authDeleted})
+  const tombstone = (
+    authDeleted: boolean,
+    lastError: string | null = null,
+    nextAttemptAt: string | null = null,
+  ) => sql`
+    insert into public.account_deletions (
+      user_id, auth_deleted, attempts, last_attempt_at, last_error,
+      next_attempt_at, auth_deleted_at
+    )
+    values (
+      ${userId}::uuid, ${authDeleted}, 1, now(), ${lastError},
+      ${nextAttemptAt}::timestamptz, case when ${authDeleted} then now() else null end
+    )
     on conflict (user_id) do update set
-      auth_deleted = public.account_deletions.auth_deleted or excluded.auth_deleted
+      auth_deleted = public.account_deletions.auth_deleted or excluded.auth_deleted,
+      attempts = public.account_deletions.attempts + 1,
+      last_attempt_at = now(),
+      last_error = case when excluded.auth_deleted then null else excluded.last_error end,
+      next_attempt_at = case when excluded.auth_deleted then null else excluded.next_attempt_at end,
+      auth_deleted_at = case
+        when excluded.auth_deleted then coalesce(public.account_deletions.auth_deleted_at, now())
+        else public.account_deletions.auth_deleted_at end,
+      deleted_at = case
+        when excluded.auth_deleted then public.account_deletions.deleted_at
+        else now() end
   `;
 
+  let lastError = 'Auth identity deletion failed; scheduled for retry.';
   try {
     // Managed Auth normally owns this schema. The identity delete is best effort.
     await sql.transaction([
@@ -18,9 +53,9 @@ export async function deleteAccount(userId: string) {
     ]);
     return { authDeleted: true };
   } catch (error) {
-    console.error('[account] auth identity delete failed; deleting app data only', error);
+    lastError = safeError(error) || lastError;
+    logWarn('account.delete.auth_pending', { reason: lastError });
   }
-
   // These rows reference the auth user directly. If the managed identity
   // cannot be removed, delete the app data and block further app access.
   await sql.transaction([
@@ -43,7 +78,7 @@ export async function deleteAccount(userId: string) {
     sql`delete from public.ai_usage where user_id = ${userId}::uuid`,
     sql`delete from public.rate_limits where bucket like ${`%:user:${userId}`}`,
     sql`delete from public.profiles where id = ${userId}::uuid`,
-    tombstone(false),
+    tombstone(false, lastError, nextAttemptIso(1)),
   ]);
 
   return { authDeleted: false };

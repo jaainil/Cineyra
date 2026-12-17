@@ -12,14 +12,22 @@ returned **200** on 6 Dec 2026. Production native builds use this origin.
 Repeat these checks against the version being released:
 
 1. Run `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run test:web`,
-   `npx expo-doctor` and `npm audit --omit=dev`.
-2. Validate migrations on a staging Neon branch using its direct
-   connection before applying them to production. Use the existing
-   `npm run migrate` command with the environment pointed at the intended
-   branch. Migration `0008_pending_account_deletions.sql` keeps incomplete
-   identity removals blocked when operational cleanup runs. The privacy
-   support owner should follow up on `public.account_deletions` records
-   where `auth_deleted = false`.
+   `npx expo-doctor`, `npm run verify:release` and
+   `npm audit --omit=dev --audit-level=high`.
+2. Validate migrations on a staging Neon branch using its direct/owner
+   connection (`MIGRATION_DATABASE_URL` or `DATABASE_URL_UNPOOLED`) before
+   applying them to production. Migrations `0009_deletion_retries_and_hardening.sql`
+   and `0010_runtime_role.sql` add deletion retry metadata, report/reminder
+   unique indexes, hot-path indexes and the least-privilege `cineyra_app`
+   runtime role. Point runtime `DATABASE_URL` at a login role in
+   `cineyra_app`; keep `schema_migrations` owner-only. Row-level security
+   policies in `db/rls.sql` are tested with `npm run rls:test` but remain
+   opt-in until every authenticated query sets `app.user_id` in the same
+   transaction. Migration `0008_pending_account_deletions.sql` keeps
+   incomplete identity removals blocked when operational cleanup runs. The
+   privacy support owner should follow up on `public.account_deletions`
+   records where `auth_deleted = false`; retry with
+   `npm run retry:deletions` (also scheduled in `maintenance.yml`).
 3. On signed preview builds, run through verified email sign-up,
    password reset, library changes, offline/reconnect, account export
    and account deletion with a disposable staging account. Check
@@ -53,8 +61,14 @@ locally that the Expo Vercel adapter serves the site and API routes):
    `OPENROUTER_SITE_URL=https://cineyar.altctrlai.com`,
    `TMDB_API_KEY`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`,
    `OPENROUTER_EMBED_MODEL`, `OPENROUTER_RERANK_MODEL`,
-   `ADMIN_USER_IDS`, plus optional `NEON_AI_GATEWAY_*`,
-   `EXPO_PUBLIC_SENTRY_DSN`.
+   `ADMIN_USER_IDS`, `MIGRATION_DATABASE_URL`,
+   `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`,
+   `RATE_LIMIT_HMAC_SECRET`, optional AI controls
+   (`AI_GLOBAL_DAILY_LIMIT`, `AI_MODEL_DAILY_LIMIT`, `AI_MAX_CONCURRENT`,
+   `AI_CIRCUIT_FAILURE_THRESHOLD`, `AI_CIRCUIT_COOLDOWN_SECONDS`),
+   optional `NEON_AI_GATEWAY_*`, and `EXPO_PUBLIC_SENTRY_DSN`.
+   Use a dedicated Upstash Redis database per environment (staging and
+   production must not share keys or budgets).
    (Inspect locally: `sed -E 's/=.*/=***/' .env.local`)
 3. Deploy:
    ```bash
@@ -84,9 +98,28 @@ Notes: the Expo Vercel adapter is marked experimental in Expo's docs
 + API routes). The web app and API share this origin, and native builds
 call the same host. Vercel function timeout is set to 60 s — the AI taste
 and review routes are the heaviest; raise/confirm on your plan if they time out.
-The daily scripts (`cleanup`, `send-release-reminders`) are plain Node
-scripts — run them from GitHub Actions/cron with `DATABASE_URL` as a
-secret; release reminders also materialize in-app on open.
+The daily jobs (`cleanup`, `send-release-reminders`,
+`retry-account-deletions`, `recommendation-metrics`) are plain Node
+scripts — run them from `.github/workflows/maintenance.yml` or cron with
+`DATABASE_URL` as a secret; release reminders also materialize in-app on
+open.
+
+### Rollback and incident response
+
+- Vercel keeps prior deployments: promote the last healthy deployment
+  instantly if a release regresses the web/API; native OTA rollback uses
+  `eas update --channel production --rollback-to <group>` (or ship a new
+  update for runtime-compatible fixes).
+- Neon branches support point-in-time restore; before destructive
+  migrations take a branch/snapshot. Migrations are additive and
+  idempotent (`if not exists`), so roll back application code first.
+- If Redis is unavailable, the API falls back to Postgres rate limits and
+  skips shared caches; paid AI calls fail closed while the breaker/budgets
+  cannot be checked. Check `/api/health`, structured JSON logs (5xx and
+  `ai.controls.blocked`) and Upstash metrics first.
+- Preview builds are isolated from production by
+  `npm run verify:release`; keep staging on its own Neon branch, Auth
+  origin/trusted domain, Upstash database and `staging.cineyar.altctrlai.com`.
 
 ## 1. ✅ EAS project linked
 
@@ -294,6 +327,9 @@ npx tsc --noEmit
 npm run lint
 npm test
 npm run test:web
+npm run verify:release
+npm run rls:test
+npm audit --omit=dev --audit-level=high
 npx expo-doctor
 npx expo export --platform ios --platform android
 npm run doctor        # alias of expo-doctor

@@ -3,6 +3,7 @@ import { GENRE_BY_ID } from '@/constants/genres';
 import { INDUSTRY_BY_KEY, languagesForIndustries } from '@/constants/industries';
 import { VIBES, type Vibe } from '@/lib/vibes';
 import { getSql } from '@/server/db';
+import { invalidateProfile } from '@/server/profile-cache';
 import { readPosterPath } from '@/server/validation';
 import type { Genre, TasteDirector, TasteProfile } from '@/types/movie';
 
@@ -150,6 +151,7 @@ export async function savePreferences(
     from saved
   `;
 
+  await invalidateProfile(userId);
   return {
     preferences: mapPreferences(rows[0] as Row),
     starterFilmsSaved: !!rows[0].starter_films_saved,

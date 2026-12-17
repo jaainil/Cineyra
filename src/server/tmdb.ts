@@ -1,6 +1,7 @@
 import catalogJson from '@/data/catalog.json';
 
 import { DEFAULT_COUNTRY_CODE, normalizeCountryCode, tmdbRegion } from '@/constants/countries';
+import { abortable, getRedis, redisKey } from '@/lib/redis';
 import { daysFromToday, pickTvRelease } from '@/lib/tv-release';
 
 import type {
@@ -50,11 +51,143 @@ function readTrailerKey(value: unknown): string | null {
 }
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
+/** Default TTL for search and short-lived catalog reads. */
 const CACHE_TTL = 5 * 60 * 1000;
 const MOVIE_POOL_TTL = 60 * 60 * 1000;
+const NEGATIVE_TTL = 2 * 60 * 1000;
+const FRESH_STALE_EXTRA = 30 * 60 * 1000;
+const MAX_CONCURRENT_FETCHES = 12;
 
-const cache = new Map<string, { at: number; data: unknown }>();
+type CacheEntry<T = unknown> = { at: number; data?: T; negative?: boolean };
+
+const cache = new Map<string, CacheEntry>();
 const pending = new Map<string, Promise<unknown>>();
+
+let activeFetches = 0;
+const fetchWaiters: (() => void)[] = [];
+
+async function withFetchSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (activeFetches >= MAX_CONCURRENT_FETCHES) {
+    await new Promise<void>((resolve) => fetchWaiters.push(resolve));
+  }
+  activeFetches += 1;
+  try {
+    return await work();
+  } finally {
+    activeFetches -= 1;
+    const next = fetchWaiters.shift();
+    if (next) next();
+  }
+}
+
+function rememberLocal(key: string, entry: CacheEntry) {
+  cache.delete(key);
+  cache.set(key, entry);
+  if (cache.size > 500) {
+    const oldest = cache.keys().next().value;
+    if (oldest) cache.delete(oldest);
+  }
+}
+
+function redisCacheKey(cacheKey: string) {
+  return `tmdb:v1:${cacheKey}`;
+}
+
+async function readRedisEntry<T>(cacheKey: string): Promise<CacheEntry<T> | null> {
+  const redis = getRedis();
+  if (!redis) return null;
+  try {
+    return (await redis.get<CacheEntry<T>>(redisKey(redisCacheKey(cacheKey)))) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeRedisEntry(cacheKey: string, entry: CacheEntry, ttlMs: number) {
+  const redis = getRedis();
+  if (!redis) return;
+  try {
+    const seconds = Math.max(1, Math.ceil(ttlMs / 1000));
+    await redis.set(redisKey(redisCacheKey(cacheKey)), entry, { ex: seconds });
+  } catch {
+    // Shared cache writes are best effort.
+  }
+}
+
+async function fetchTmdb<T>(
+  url: URL,
+  path: string,
+  cacheKey: string,
+  ttl: number,
+  freshOnly = false
+): Promise<T> {
+  const redis = getRedis();
+  const lockKey = redis ? redisKey(`${redisCacheKey(cacheKey)}:lock`) : null;
+  let hasLock = true;
+  if (redis && lockKey && !freshOnly) {
+    try {
+      hasLock = Boolean(
+        await redis.set(lockKey, '1', { nx: true, px: 8000 })
+      );
+      if (!hasLock) {
+        // Another instance is already refreshing this key. Give it a short
+        // moment to publish the fresh value before falling back to our fetch.
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 120));
+          const entry = await readRedisEntry<T>(cacheKey);
+          if (entry?.data !== undefined && entry.negative !== true && Date.now() - entry.at < ttl) {
+            rememberLocal(cacheKey, entry);
+            return entry.data;
+          }
+        }
+      }
+    } catch {
+      hasLock = true;
+    }
+  }
+
+  try {
+    return await withFetchSlot(async () => {
+      const response = await fetch(url, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) throw new Error(`TMDB ${response.status} for ${path}`);
+      const data = (await response.json()) as T;
+      const now = Date.now();
+      const entry: CacheEntry<T> = { at: now, data };
+      rememberLocal(cacheKey, entry);
+      if (!freshOnly) {
+        const staleExtra = ttl <= CACHE_TTL ? CACHE_TTL : FRESH_STALE_EXTRA;
+        await writeRedisEntry(cacheKey, entry, ttl + staleExtra);
+      }
+      return data;
+    });
+  } catch (error) {
+    const entry: CacheEntry = { at: Date.now(), negative: true };
+    rememberLocal(cacheKey, entry);
+    if (!freshOnly) await writeRedisEntry(cacheKey, entry, NEGATIVE_TTL);
+    throw error;
+  } finally {
+    if (redis && lockKey && !hasLock) void redis.del(lockKey).catch(() => undefined);
+  }
+}
+
+function scheduleShared<T>(
+  cacheKey: string,
+  url: URL,
+  path: string,
+  ttl: number,
+  freshOnly: boolean
+): Promise<T> {
+  const running = pending.get(cacheKey);
+  if (running) return running as Promise<T>;
+  const request = fetchTmdb<T>(url, path, cacheKey, ttl, freshOnly).finally(() => {
+    if (pending.get(cacheKey) === request) pending.delete(cacheKey);
+  });
+  pending.set(cacheKey, request);
+  return request;
+}
 
 async function tmdb<T>(
   path: string,
@@ -73,30 +206,37 @@ async function tmdb<T>(
   }
 
   const cacheKey = url.pathname + url.search;
-  const hit = cache.get(cacheKey);
-  if (hit && Date.now() - hit.at < ttl) return hit.data as T;
-  const running = signal ? undefined : pending.get(cacheKey);
-  if (running) return running as Promise<T>;
+  const now = Date.now();
+
+  const local = cache.get(cacheKey);
+  if (local && !local.negative && Date.now() - local.at < ttl) return local.data as T;
+  if (local?.negative && now - local.at < NEGATIVE_TTL) {
+    throw new Error(`TMDB negative cache for ${path}`);
+  }
+
+  const redisEntry = await readRedisEntry<T>(cacheKey);
+  if (redisEntry) {
+    if (redisEntry.negative && now - redisEntry.at < NEGATIVE_TTL) {
+      rememberLocal(cacheKey, redisEntry);
+      throw new Error(`TMDB negative cache for ${path}`);
+    }
+    if (redisEntry.data !== undefined) {
+      rememberLocal(cacheKey, redisEntry);
+      if (now - redisEntry.at < ttl) return redisEntry.data;
+      const staleWindow = ttl <= CACHE_TTL ? CACHE_TTL : FRESH_STALE_EXTRA;
+      if (now - redisEntry.at < ttl + staleWindow) {
+        url.searchParams.set('api_key', key);
+        // Stale-while-revalidate: serve immediately and refresh in the background.
+        void scheduleShared(cacheKey, new URL(url), path, ttl, false).catch(() => undefined);
+        return redisEntry.data;
+      }
+    }
+  }
 
   url.searchParams.set('api_key', key);
-  const request = fetch(url, {
-    headers: { accept: 'application/json' },
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
-  }).then(async (response) => {
-    if (!response.ok) throw new Error(`TMDB ${response.status} for ${path}`);
-    const data = (await response.json()) as T;
-    cache.delete(cacheKey);
-    cache.set(cacheKey, { at: Date.now(), data });
-    if (cache.size > 500) {
-      const oldest = cache.keys().next().value;
-      if (oldest) cache.delete(oldest);
-    }
-    return data;
-  }).finally(() => {
-    if (!signal) pending.delete(cacheKey);
-  });
-  if (!signal) pending.set(cacheKey, request);
-  return request;
+  const freshOnly = !getRedis();
+  const request = scheduleShared<T>(cacheKey, url, path, ttl, freshOnly);
+  return abortable(request, signal);
 }
 
 function normalizeSummary(raw: RawRecord): MovieSummary {
@@ -857,30 +997,31 @@ export { normalizeSummary };
 export async function discoverMoviePool(
   params: Record<string, string | number | undefined>,
   page = 1,
-  country: string = DEFAULT_COUNTRY_CODE
+  country: string = DEFAULT_COUNTRY_CODE,
+  signal?: AbortSignal,
 ): Promise<MovieSummary[]> {
   const data = await tmdb<RawRecord>('/discover/movie', {
     include_adult: 'false',
     region: tmdbRegion(country),
     ...params,
     page,
-  }, MOVIE_POOL_TTL);
+  }, MOVIE_POOL_TTL, signal);
   return ((data.results ?? []) as RawRecord[]).map(normalizeSummary);
 }
 
-export async function getTrendingMoviePool(): Promise<MovieSummary[]> {
-  const data = await tmdb<RawRecord>('/trending/movie/week');
+export async function getTrendingMoviePool(signal?: AbortSignal): Promise<MovieSummary[]> {
+  const data = await tmdb<RawRecord>('/trending/movie/week', {}, CACHE_TTL, signal);
   return ((data.results ?? []) as RawRecord[]).map(normalizeSummary);
 }
 
 /** Shared per-title pool: one cached TMDB read serves every user who liked the film. */
-export async function getMovieRecommendationPool(id: number): Promise<MovieSummary[]> {
-  const data = await tmdb<RawRecord>(`/movie/${id}/recommendations`, {}, MOVIE_POOL_TTL);
+export async function getMovieRecommendationPool(id: number, signal?: AbortSignal): Promise<MovieSummary[]> {
+  const data = await tmdb<RawRecord>(`/movie/${id}/recommendations`, {}, MOVIE_POOL_TTL, signal);
   return ((data.results ?? []) as RawRecord[]).map(normalizeSummary);
 }
 
-export async function getMovieSummary(id: number) {
-  const raw = await tmdb<RawRecord>(`/movie/${id}`, {}, MOVIE_POOL_TTL);
+export async function getMovieSummary(id: number, signal?: AbortSignal) {
+  const raw = await tmdb<RawRecord>(`/movie/${id}`, {}, MOVIE_POOL_TTL, signal);
   const movie = normalizeSummary(raw);
   if (!movie.originCountry?.length && Array.isArray(raw.production_countries)) {
     movie.originCountry = normalizeCountries(raw).map((country) => country.code);

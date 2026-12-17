@@ -2,9 +2,11 @@ import { neon } from '@neondatabase/serverless';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
+const url = process.env.MIGRATION_DATABASE_URL
+  ?? process.env.DATABASE_URL_UNPOOLED
+  ?? process.env.DATABASE_URL;
 if (!url) {
-  console.error('Set DATABASE_URL_UNPOOLED (preferred) or DATABASE_URL for the target branch.');
+  console.error('Set MIGRATION_DATABASE_URL (owner/admin, preferred), DATABASE_URL_UNPOOLED or DATABASE_URL.');
   process.exit(1);
 }
 

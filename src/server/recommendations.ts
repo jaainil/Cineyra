@@ -4,6 +4,7 @@ import { GENRE_BY_ID } from '@/constants/genres';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { COMPANY_GENRES, MOOD_GENRES } from '@/constants/taste';
 import { offlineMovies } from '@/lib/offline';
+import { cacheGet, cacheIncrement, cacheSet } from '@/lib/redis';
 import { VIBES, type Vibe } from '@/lib/vibes';
 import { cosine, embedMovie, embedText, tasteText, weightedAverageVectors } from '@/server/embeddings';
 import {
@@ -83,6 +84,9 @@ type Scored = {
 };
 
 const CANDIDATE_DEADLINE_MS = 3500;
+const MAX_POOL_CONCURRENCY = 8;
+const RECOMMENDATION_CACHE_TTL_SECONDS = 30 * 60;
+const RECOMMENDATION_REVISION_TTL_SECONDS = 30 * 24 * 60 * 60;
 const catalogById = new Map(offlineMovies.map((movie) => [movie.id, movie]));
 
 const GENRE_ID_BY_NAME = new Map(
@@ -122,18 +126,30 @@ function asRecommendation(movie: MovieSummary, reason?: string): RecommendationM
 }
 
 /**
- * Kept for the write routes, which call it after profile-changing activity.
- * The lineup is intentionally not cached in server memory: Expo Router serves
- * each API route from its own module instance, so an in-memory invalidation
- * cannot reach the recommendations route. Candidate pools still have a shared
- * one-hour cache; the client stages the assembled lineup for 30 minutes.
+ * Write routes call this after profile-changing activity. The assembled feed
+ * is cached in shared Redis keyed by a per-user revision counter, so bumping
+ * the revision invalidates every API instance at once (unlike per-route
+ * in-memory state, which Expo Router isolates per endpoint module).
  */
-export function invalidateRecommendations(_userId: string) {
-  // No shared server cache to clear.
+export async function invalidateRecommendations(userId: string) {
+  await cacheIncrement(`rec:rev:${userId}`, RECOMMENDATION_REVISION_TTL_SECONDS);
 }
 
-export function getPersonalizedRecommendations(userId: string): Promise<RecommendationFeed> {
-  return buildRecommendations(userId);
+async function recommendationCacheKey(userId: string, kind: string, suffix = '') {
+  const revision = (await cacheGet<number>(`rec:rev:${userId}`)) ?? 0;
+  return `rec:${kind}:v1:${userId}:${MODEL_VERSION}:${revision}${suffix}`;
+}
+
+export async function getPersonalizedRecommendations(
+  userId: string,
+  signal?: AbortSignal,
+): Promise<RecommendationFeed> {
+  const key = await recommendationCacheKey(userId, 'feed');
+  const cached = await cacheGet<RecommendationFeed>(key);
+  if (cached) return { ...cached, requestId: requestId() };
+  const feed = await buildRecommendations(userId, signal);
+  await cacheSet(key, feed, RECOMMENDATION_CACHE_TTL_SECONDS);
+  return feed;
 }
 
 function seedStrength(signal: ConsolidatedSignal) {
@@ -457,11 +473,34 @@ async function buildCandidates(input: {
   evidence: Promise<{ profile: TasteDnaProfile; liked: Seed[] }>;
   country: string;
   context?: RecommendationContext;
+  signal?: AbortSignal;
 }) {
-  const { taste, country, context, evidence, initialLiked } = input;
+  const { taste, country, context, evidence, initialLiked, signal } = input;
   const candidates = new Map<number, Candidate>();
   let poolDeadlinePassed = false;
   const runtime = runtimeParams(context);
+  const deadline = new AbortController();
+  const poolSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+
+  // Bound fan-out across every remote candidate source. TMDB has its own
+  // global cap, but a single feed also queues its optional pools so one user
+  // cannot occupy every upstream slot.
+  let active = 0;
+  const waiters: (() => void)[] = [];
+  async function limited<T>(work: () => Promise<T>): Promise<T> {
+    if (active >= MAX_POOL_CONCURRENCY) {
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    }
+    active += 1;
+    try {
+      return await work();
+    } finally {
+      active -= 1;
+      const next = waiters.shift();
+      if (next) next();
+    }
+  }
+  const remote = <T>(work: () => Promise<T>) => limited(work);
 
   function addPool(
     movies: MovieSummary[],
@@ -475,7 +514,7 @@ async function buildCandidates(input: {
   ) {
     const { industryKey, filmmakerName, seed, strength = 1, source } = options;
     const seedWeight = seed ? seedStrength(seed.signal) : 0;
-    if (poolDeadlinePassed) return;
+    if (poolDeadlinePassed || poolSignal.aborted) return;
     for (const movie of movies) {
       if (!Number.isInteger(movie.id) || movie.id < 1 || movie.id > 2_147_483_647 || !movie.posterPath) continue;
       if (movie.voteCount < 60 && !seed && !filmmakerName) continue;
@@ -510,12 +549,12 @@ async function buildCandidates(input: {
   const genrePool = (genre: number, strength: number, source: string) => {
     let pool = requestedGenres.get(genre);
     if (!pool) {
-      pool = discoverMoviePool({
+      pool = remote(() => discoverMoviePool({
         with_genres: genre,
         sort_by: 'vote_average.desc',
         'vote_count.gte': 150,
         ...runtime,
-      }, 1, country);
+      }, 1, country, poolSignal));
       requestedGenres.set(genre, pool);
     }
     return pool.then((movies) => addPool(movies, { strength, source }));
@@ -524,25 +563,25 @@ async function buildCandidates(input: {
   const industryPool = (key: string) => {
     const language = INDUSTRY_BY_KEY.get(key)?.language;
     if (!language) return Promise.resolve();
-    return discoverMoviePool({
+    return remote(() => discoverMoviePool({
       with_original_language: language,
       with_origin_country: INDUSTRY_COUNTRIES[key],
       sort_by: 'vote_average.desc',
       'vote_count.gte': 60,
       ...runtime,
-    }, 1, country).then((movies) =>
+    }, 1, country, poolSignal)).then((movies) =>
       addPool(movies, { industryKey: key, strength: 0.6, source: 'industry' })
     );
   };
 
   const languagePool = (language: string, genre?: number) =>
-    discoverMoviePool({
+    remote(() => discoverMoviePool({
       with_original_language: language,
       ...(genre ? { with_genres: genre } : {}),
       sort_by: 'vote_average.desc',
       'vote_count.gte': 120,
       ...runtime,
-    }, 1, country).then((movies) => addPool(movies, { strength: 0.42, source: 'language' }));
+    }, 1, country, poolSignal)).then((movies) => addPool(movies, { strength: 0.42, source: 'language' }));
 
   const requestedSeeds = new Set<number>();
   function similarPools(seeds: Seed[]) {
@@ -550,35 +589,35 @@ async function buildCandidates(input: {
     const remaining = seeds.filter((seed) => !requestedSeeds.has(seed.movie.id)).slice(0, 3 - requestedSeeds.size);
     return remaining.map((seed) => {
       requestedSeeds.add(seed.movie.id);
-      return getMovieRecommendationPool(seed.movie.id).then((movies) =>
+      return remote(() => getMovieRecommendationPool(seed.movie.id, poolSignal)).then((movies) =>
         addPool(movies, { seed, strength: 0.65, source: 'seed-similar' })
       );
     });
   }
 
   const tasks: Promise<void>[] = [
-    discoverMoviePool({ sort_by: 'vote_average.desc', 'vote_count.gte': 800, ...runtime }, 1, country)
+    remote(() => discoverMoviePool({ sort_by: 'vote_average.desc', 'vote_count.gte': 800, ...runtime }, 1, country, poolSignal))
       .then((movies) => addPool(movies, { strength: 0.38, source: 'quality' })),
     ...similarPools(initialLiked),
   ];
   // Add the bundled baseline before optional remote pools can hit their deadline.
   if (!context?.maxRuntime) {
     addPool(offlineMovies, { strength: 0.24, source: 'catalog' });
-    tasks.push(getTrendingMoviePool().then((movies) =>
+    tasks.push(remote(() => getTrendingMoviePool(poolSignal)).then((movies) =>
       addPool(movies, { strength: 0.3, source: 'trending' })
     ));
     // A controlled exploration pool, deliberately behind the main shelves.
-    tasks.push(discoverMoviePool({
+    tasks.push(remote(() => discoverMoviePool({
       sort_by: 'vote_average.desc',
       'vote_count.gte': 100,
-    }, 2, country).then((movies) => addPool(movies, { strength: 0.18, source: 'exploration' })));
+    }, 2, country, poolSignal)).then((movies) => addPool(movies, { strength: 0.18, source: 'exploration' })));
   }
-  tasks.push(discoverMoviePool({
+  tasks.push(remote(() => discoverMoviePool({
     with_origin_country: country,
     sort_by: 'popularity.desc',
     'vote_count.gte': 60,
     ...runtime,
-  }, 1, country).then((movies) => addPool(movies, { strength: 0.3, source: 'regional' })));
+  }, 1, country, poolSignal)).then((movies) => addPool(movies, { strength: 0.3, source: 'regional' })));
 
   const tasteGenres = [...new Set((taste?.genres ?? []).map((genre) => genre.id))]
     .filter((id) => Number.isInteger(id));
@@ -598,12 +637,12 @@ async function buildCandidates(input: {
 
   for (const director of (taste?.directors ?? []).slice(0, 3)) {
     if (!Number.isInteger(director.id) || director.id <= 0) continue;
-    tasks.push(discoverMoviePool({
+    tasks.push(remote(() => discoverMoviePool({
       with_crew: director.id,
       sort_by: 'popularity.desc',
       'vote_count.gte': 10,
       ...runtime,
-    }, 1, country).then((movies) =>
+    }, 1, country, poolSignal)).then((movies) =>
       addPool(movies, { filmmakerName: director.name, strength: 0.7, source: 'filmmaker' })
     ));
   }
@@ -620,12 +659,12 @@ async function buildCandidates(input: {
 
   if (context?.company && COMPANY_GENRES[context.company].length) {
     const genres = COMPANY_GENRES[context.company].slice(0, 4);
-    tasks.push(discoverMoviePool({
+    tasks.push(remote(() => discoverMoviePool({
       with_genres: genres.join('|'),
       sort_by: 'vote_average.desc',
       'vote_count.gte': 150,
       ...runtime,
-    }, 1, country).then((movies) => addPool(movies, { strength: 0.52, source: 'company' })));
+    }, 1, country, poolSignal)).then((movies) => addPool(movies, { strength: 0.52, source: 'company' })));
   }
 
   const dependent = (async () => {
@@ -672,15 +711,30 @@ async function buildCandidates(input: {
   tasks.push(dependent);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   try {
     await Promise.race([
       Promise.allSettled(tasks),
-      new Promise<void>((resolve) => { timer = setTimeout(resolve, CANDIDATE_DEADLINE_MS); }),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          deadline.abort(new Error('Candidate retrieval deadline reached'));
+          resolve();
+        }, CANDIDATE_DEADLINE_MS);
+      }),
+      new Promise<void>((resolve) => {
+        if (!signal) return;
+        onAbort = resolve;
+        if (signal.aborted) resolve();
+        else signal.addEventListener('abort', onAbort, { once: true });
+      }),
     ]);
   } finally {
     poolDeadlinePassed = true;
     clearTimeout(timer);
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    if (!deadline.signal.aborted) deadline.abort(new Error('Candidate retrieval finished'));
   }
+  if (signal?.aborted) signal.throwIfAborted();
   return candidates;
 }
 
@@ -768,7 +822,7 @@ function assembleRails(input: {
   };
 }
 
-async function buildRecommendations(userId: string): Promise<RecommendationFeed> {
+async function buildRecommendations(userId: string, signal?: AbortSignal): Promise<RecommendationFeed> {
   const input = await getRecommendationInputs(userId);
   const { taste } = input;
   const empty: RecommendationFeed = {
@@ -794,7 +848,7 @@ async function buildRecommendations(userId: string): Promise<RecommendationFeed>
   );
   if (!tasteSignals && !tastePreferences) return empty;
 
-  const { scored, profile, liked, watchlist } = await rankRecommendations(userId, input, signals);
+  const { scored, profile, liked, watchlist } = await rankRecommendations(userId, input, signals, undefined, signal);
   const selected = selectDiverse(scored, 16);
   const selectedIds = new Set(selected.map((item) => item.movie.id));
   const rest = scored.filter((item) => !selectedIds.has(item.movie.id));
@@ -817,7 +871,8 @@ async function rankRecommendations(
   userId: string,
   input: Awaited<ReturnType<typeof getRecommendationInputs>>,
   signals: ConsolidatedSignal[],
-  context?: RecommendationContext
+  context?: RecommendationContext,
+  signal?: AbortSignal,
 ) {
   const { taste, starterMovieIds, watchlist } = input;
   const country = taste?.country ?? DEFAULT_COUNTRY_CODE;
@@ -827,15 +882,18 @@ async function rankRecommendations(
   ];
   const loaded = new Map<number, Seed>();
   const remainingLookups = { positive: 6, negative: 2 };
-  const loads = seedSignals.map(async (signal) => {
-    let movie = catalogById.get(signal.movieId);
+  const loads = seedSignals.map(async (seedSignal) => {
+    let movie = catalogById.get(seedSignal.movieId);
     if (!movie) {
-      const kind = signal.score > 0 ? 'positive' : 'negative';
+      const kind = seedSignal.score > 0 ? 'positive' : 'negative';
       if (!remainingLookups[kind]) return;
       remainingLookups[kind] -= 1;
-      movie = await getMovieSummary(signal.movieId).catch(() => undefined);
+      signal?.throwIfAborted();
+      movie = (signal
+        ? await getMovieSummary(seedSignal.movieId, signal).catch(() => undefined)
+        : await getMovieSummary(seedSignal.movieId).catch(() => undefined));
     }
-    if (movie) loaded.set(signal.movieId, { movie, signal, vector: embedMovie(movie) });
+    if (movie) loaded.set(seedSignal.movieId, { movie, signal: seedSignal, vector: embedMovie(movie) });
   });
   const currentSeeds = () => seedSignals.flatMap((signal) => loaded.get(signal.movieId) ?? []);
   const evidence = Promise.allSettled(loads).then(() => {
@@ -845,7 +903,7 @@ async function rankRecommendations(
       liked: seeds.filter(isLiked),
     };
   });
-  const candidates = await buildCandidates({ taste, evidence, country, context, initialLiked: currentSeeds().filter(isLiked) });
+  const candidates = await buildCandidates({ taste, evidence, country, context, signal, initialLiked: currentSeeds().filter(isLiked) });
   // Freeze the available metadata at the retrieval deadline; late detail calls
   // warm TMDB's cache for next time without blocking this response.
   const seeds = currentSeeds();
@@ -901,17 +959,27 @@ async function rankRecommendations(
 /** Mood / runtime / company / exploration discovery. Uses no generative AI. */
 export async function getContextualRecommendations(
   userId: string,
-  context: RecommendationContext
+  context: RecommendationContext,
+  signal?: AbortSignal,
 ): Promise<ContextualRecommendation> {
+  const cacheSuffix = ':' + JSON.stringify([
+    context.moods, context.maxRuntime, context.company, context.exploration,
+  ]);
+  const cacheKey = await recommendationCacheKey(userId, 'contextual', cacheSuffix);
+  const cached = await cacheGet<ContextualRecommendation>(cacheKey);
+  if (cached) return { ...cached, requestId: requestId() };
+
   const input = await getRecommendationInputs(userId);
   const signals = consolidateSignals(input.signals, input);
-  const { scored, profile } = await rankRecommendations(userId, input, signals, context);
+  const { scored, profile } = await rankRecommendations(userId, input, signals, context, signal);
   const items = selectDiverse(scored, 30).map((item) => item.movie);
-  return {
+  const result: ContextualRecommendation = {
     requestId: requestId(),
     modelVersion: MODEL_VERSION,
     context,
     items,
     tasteDna: profile.dna,
   };
+  await cacheSet(cacheKey, result, RECOMMENDATION_CACHE_TTL_SECONDS);
+  return result;
 }

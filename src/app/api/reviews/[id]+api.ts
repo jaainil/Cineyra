@@ -25,6 +25,6 @@ export async function DELETE(_request: Request, { id }: Record<string, string>) 
   } catch (error) {
     return apiError(_request, 'reviews.delete', error);
   }
-  invalidateRecommendations(userId);
+  await invalidateRecommendations(userId);
   return Response.json({ ok: true }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

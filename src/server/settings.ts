@@ -1,4 +1,5 @@
 import { getSql } from '@/server/db';
+import { invalidateProfile } from '@/server/profile-cache';
 
 export type UserSettings = {
   profileVisibility: 'public' | 'private';
@@ -67,6 +68,7 @@ export async function saveSettings(
     returning profile_visibility, allow_tagging, show_watch_time, email_notifications,
       tagging_notifications, release_reminders
   `;
+  await invalidateProfile(userId);
   return mapSettings(rows[0] as Record<string, any> | undefined);
 }
 

@@ -59,7 +59,7 @@ export async function getMostInterested(
 
   const candidates = new Map(movies.map((movie) => [movie.id, movie]));
   const communityTitles = await Promise.allSettled(
-    [...communityCounts.keys()].filter((id) => !candidates.has(id)).slice(0, 12).map(getMovieSummary)
+    [...communityCounts.keys()].filter((id) => !candidates.has(id)).slice(0, 12).map((id) => getMovieSummary(id))
   );
   for (const title of communityTitles) {
     if (title.status === 'fulfilled') candidates.set(title.value.id, title.value);

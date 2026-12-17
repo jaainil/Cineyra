@@ -55,7 +55,9 @@ npx expo run:ios             # local iOS development build
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Neon pooled Postgres connection (server only) |
+| `DATABASE_URL` | Neon pooled Postgres connection for the runtime role (server only) |
+| `DATABASE_URL_UNPOOLED` | Direct connection (server/migrations only) |
+| `MIGRATION_DATABASE_URL` | Owner/admin connection used only by `npm run migrate` |
 | `NEON_AUTH_BASE_URL` | Managed Better Auth base URL (server only) |
 | `NEON_AUTH_JWKS_URL` | JWKS used to verify access tokens (server only) |
 | `EXPO_PUBLIC_NEON_AUTH_URL` | Auth URL exposed to the app |
@@ -66,10 +68,26 @@ npx expo run:ios             # local iOS development build
 | `NEON_AI_GATEWAY_TOKEN` | Optional fallback AI Gateway credential (server only) |
 | `NEON_AI_GATEWAY_MODEL` | Optional fallback model override |
 | `NEON_AI_GATEWAY_ALLOW_USER_CONTENT` | Set to `true` only after verifying the configured gateway and model meet the app’s privacy policy |
+| `UPSTASH_REDIS_REST_URL` | Shared Redis REST endpoint (server only; separate database per environment) |
+| `UPSTASH_REDIS_REST_TOKEN` | Shared Redis REST token (server only) |
+| `RATE_LIMIT_HMAC_SECRET` | HMAC key for hashed rate-limit identifiers (falls back to the Redis token) |
+| `AI_GLOBAL_DAILY_LIMIT` | Shared daily AI call budget (default `500`) |
+| `AI_MODEL_DAILY_LIMIT` | Per-model daily AI call budget (default `300`) |
+| `AI_MAX_CONCURRENT` | Maximum in-flight paid AI calls (default `4`) |
+| `AI_CIRCUIT_FAILURE_THRESHOLD` | Upstream failures before the AI breaker opens (default `5`) |
+| `AI_CIRCUIT_COOLDOWN_SECONDS` | Breaker cooldown window (default `60`) |
 
 `neon deploy` writes the Neon values into `.env.local`. The TMDB key is only read inside API routes, so it never reaches the client bundle.
 
 AI runs through the server; the app never selects or displays a provider or model. The app loads Profile at session startup, stages a personalized Home lineup on the device, and displays the staged lineup at the next open.
+
+### Caching, rate limits and AI controls
+
+- **Upstash Redis** (server-only, key prefix `cineyra:`) backs the shared TMDB cache, profile/recommendation caches, rate limits, AI budgets and circuit breaker. If the variables are unset or `NODE_ENV=test`, callers fall back to Postgres or in-memory paths; production should configure Redis. Use a separate Redis database per environment.
+- **Rate limiting** hashes client/user identifiers with HMAC-SHA256 and uses Upstash sliding windows. If Redis errors or times out, limits fall back to the atomic PostgreSQL `rate_limits` ledger; login and other critical limits fail closed if both are unavailable.
+- **TMDB** caches responses in Redis and process memory with stale-while-revalidate, negative caching for missing titles, a distributed fetch lock and a concurrency cap.
+- **Profiles** cache only viewer-independent public data keyed by a per-user revision; watch time is only cached when the owner allows it, and owner views are never served from shared cache.
+- **AI** calls reserve a global and per-model daily budget plus a concurrency slot before reaching OpenRouter or Neon AI Gateway. Repeated upstream failures open a circuit breaker. When Redis is configured but unavailable, paid calls fail closed.
 
 ### Recommendation load budget
 
@@ -144,13 +162,14 @@ src/data/catalog.json  bundled offline TMDB snapshot
 | `DELETE /api/account` | Delete the signed-in account and app data |
 | `GET /api/account/export` | Portable JSON export of your data |
 | `POST /api/account/backfill` | Owner-only watch-time runtime repair |
-| `GET /api/health` | Database + required-env uptime probe (no secrets) |
+| `GET /api/health` | Readiness probe: database + required env (cached ~30s, returns 503 when unhealthy, no secrets) |
+| `GET /api/health/live` | Liveness probe that never touches the database |
 
 All write routes verify the Neon Auth JWT against the branch JWKS and resolve the user id from `sub`. Reviews, feed and stats hide `status <> 'published'`; blocked pairs disappear from feeds, profiles, search and notifications.
 
 ### Moderation
 
-- Reports are stored in `reports`; a review is auto-hidden after five distinct open reports. Actions are recorded in `review_moderation_actions`.
+- Reports are stored in `reports`; review reports are deduplicated per reporter and capped per rolling day (tighter for accounts newer than 7 days). Auto-hide requires at least three distinct reporters and a weighted score of five (established accounts weigh 2, new accounts 1), so five new-account reports still hide a review. Actions are recorded in `review_moderation_actions`; profile reports are deduplicated per reporter.
 - Set `ADMIN_USER_IDS` to a comma-separated list of user ids to read `GET /api/reports` and apply `PATCH /api/reports` (`hide`, `remove`, `dismiss`).
 - Review menus expose report, block and (for your own review) delete.
 - Tagged users receive an actionable notification; accepting adds the title to their watchlist, declining dismisses it.
@@ -169,10 +188,13 @@ npm run cleanup                         # prune rate limits, old AI usage, delet
 - `0002_p1_integrity.sql` adds `updated_at` triggers, drops the dead embedding/recommender tables and unused AI columns, and installs the retention function.
 - `0004_recommendation_intelligence.sql` adds explicit moods/discovery level, recommendation feedback and impression logging. Emotional fingerprints and genre-execution scores are aggregated from existing reviews, so there is no duplicate movie-intelligence table to keep in sync.
 - `0005_community_and_tv_integrity.sql` adds shared community visibility rules, moderation audit records and manual whole-show watch status. Apply it before deploying the server. Older watched shows with a rating, a review or no episodes are inferred to have been marked manually; other watched shows with episodes are treated as episode-derived.
-- `0006_release_reminders.sql` adds per-title release reminder schedules and separate in-app switches for tag and release notifications. Apply it before deploying the reminder endpoints. The production branch has both migrations applied.
+- `0006_release_reminders.sql` adds per-title release reminder schedules and separate in-app switches for tag and release notifications. Apply it before deploying the reminder endpoints.
+- `0008_pending_account_deletions.sql` keeps incomplete account identity deletions blocked and retryable after cleanup.
+- `0009_deletion_retries_and_hardening.sql` records durable deletion retry metadata, deduplicates profile reports, adds partial unique reminder/report indexes and hot-path indexes, and keeps pending deletion tombstones during cleanup.
+- `0010_runtime_role.sql` creates the least-privilege `cineyra_app` runtime role (DML/sequence grants, no schema ownership, no `BYPASSRLS`) and blocks writes to `schema_migrations`. Point runtime `DATABASE_URL` at a login role in `cineyra_app` and run migrations with `MIGRATION_DATABASE_URL` (or `DATABASE_URL_UNPOOLED`).
 - Review writes are a single CTE: review, tag requests, notifications and the matching library row commit together. Review ratings are the source of truth when both a rating and a review exist.
 - Product ratings and likes are atomic; TV progress deletes episodes with the show and promotes a show to `watched` when episodes are marked.
-- RLS is drafted in [`db/rls.example.sql`](db/rls.example.sql). It is intentionally not enabled yet: the HTTP driver opens a fresh transaction per query, so enabling it requires wrapping every authenticated query with `set_config('app.user_id', ...)` and connecting as a non-owner role.
+- Row-level security policies live in [`db/rls.sql`](db/rls.sql) and are covered by `npm run rls:test` (PGlite cross-account tests). They are not enabled by default: the HTTP driver opens a fresh transaction per query, so enabling them requires wrapping every authenticated query in the same transaction as `select set_config('app.user_id', $userId, true)` and connecting as the non-owner `cineyra_app` role. Background jobs/admin paths need an explicit service/admin role instead of a blanket bypass.
 
 ### Data integrity
 
@@ -196,8 +218,11 @@ npm run lint           # ESLint (expo lint)
 npm test               # Vitest unit tests and disposable PostgreSQL integration tests
 npm run test:web       # Production web export + browser smoke with local fixtures
 npx tsc --noEmit       # Typecheck
-npm run migrate        # Apply db/migrations to DATABASE_URL
+npm run migrate        # Apply db/migrations using MIGRATION_DATABASE_URL / DATABASE_URL_UNPOOLED
 npm run cleanup        # Retention: rate limits, AI usage, deletion audit, impressions
+npm run retry:deletions # Retry pending Neon Auth identity deletions
+npm run verify:release # Static guards: preview isolation, CSP, required env docs/migrations
+npm run rls:test       # PGlite cross-account RLS policy tests
 npm run metrics        # Recommendation exposure, feedback and north-star report
 npm run test:auth      # Create a real Neon Auth user and read the session back
 npm run test:p0        # Moderation, consent, settings, export, deletion E2E
@@ -207,7 +232,7 @@ npm run test:api       # End-to-end API test (needs `npx expo serve --port 8099`
 
 ## Testing and CI
 
-`.github/workflows/ci.yml` verifies pushes to `master` and pull requests: typecheck, lint, Vitest, Expo Doctor, the production web smoke, and iOS/Android bundle exports.
+`.github/workflows/ci.yml` verifies pushes to `master` and pull requests: typecheck, lint, release-config checks, production dependency audit (`--audit-level=high`), Vitest (including RLS integration tests), Expo Doctor, a CycloneDX SBOM artifact, the production web smoke, and iOS/Android bundle exports. Actions are pinned to commit SHAs. `codeql.yml` runs static analysis, `gitleaks.yml` scans for committed secrets, `dependabot.yml` opens grouped weekly updates, and `maintenance.yml` runs cleanup, reminder materialization, deletion retries and recommendation metrics on a schedule (with `workflow_dispatch`). Enable branch protection on `master` requiring these checks and a review before merge.
 
 Vitest creates a disposable in-memory PostgreSQL database, applies the schema and migrations, and checks community writes, settings, TV progress, and account export. The browser smoke uses local auth and API fixtures. To run it locally, install Chromium with `npx playwright install chromium` or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to an installed Chromium executable.
 
@@ -283,9 +308,12 @@ Production origin: **`https://cineyar.altctrlai.com`**. The web app and the API 
 
 ### Operations
 
-- Point an uptime monitor at `GET /api/health`; it returns `503` when the database or a required server env var is missing.
-- Run `npm run cleanup` daily (cron/Neon scheduled job) to prune rate-limit windows, old AI usage and expired deletion audit rows.
-- Run `node --env-file=.env.local scripts/send-release-reminders.mjs` daily (cron) so reminders are created for users who do not open the app. The Notifications screen also materializes due reminders on demand.
+- Point liveness checks at `GET /api/health/live` and readiness/uptime monitors at `GET /api/health`; readiness returns `503` when the database or a required server env var is missing. Both are cached and rate-limited.
+- Run `npm run cleanup` daily to prune rate-limit windows, old AI usage and expired deletion audit rows while keeping pending deletion tombstones.
+- Run `node --env-file=.env.local scripts/send-release-reminders.mjs` daily so reminders are created for users who do not open the app. The Notifications screen also materializes due reminders on demand.
+- Run `node --env-file=.env.local scripts/retry-account-deletions.mjs` daily to retry pending Neon Auth identity deletions with exponential backoff; the scheduled maintenance workflow runs these jobs together.
+- Load-test staging (never production) with `k6 run -e BASE_URL=https://staging.cineyar.altctrlai.com scripts/load/k6-smoke.js`.
+- Keep staging isolated: a Neon staging branch with its own Auth URL/trusted origin, a separate Upstash Redis database, a staging domain (`staging.cineyar.altctrlai.com`) and preview EAS environment variables. Never point `preview` builds at production auth or API origins (`npm run verify:release` guards this).
 - Server routes log one JSON line per event with a request id on failure. Pipe stdout to your host’s log drain and alert on 5xx rate and AI spend.
 - The review write, like toggle and TV progress paths are transactional; keep new writes in one statement/transaction rather than a sequence of queries.
 

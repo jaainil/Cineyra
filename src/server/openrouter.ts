@@ -1,4 +1,5 @@
 import { CLOUD_CHAT_MODEL } from '@/constants/ai';
+import { acquireAiCall } from '@/server/ai-controls';
 import { logError, logInfo, logWarn } from '@/server/log';
 
 type ChatMessage = {
@@ -77,6 +78,12 @@ export async function openRouterJson<T>(
     });
   }
 
+  const acquired = await acquireAiCall(model);
+  if (!acquired.ok) {
+    logWarn('ai.controls.blocked', { model, reason: acquired.reason });
+    return null;
+  }
+  const { lease } = acquired;
   const started = Date.now();
   try {
     const attempts = options.retryTransient ? 2 : 1;
@@ -94,7 +101,8 @@ export async function openRouterJson<T>(
       try {
         response = await request(AbortSignal.any([options.signal, AbortSignal.timeout(attemptTimeout)]));
       } catch (error) {
-        options.signal.throwIfAborted();
+        if (options.signal.aborted) options.signal.throwIfAborted();
+        await lease.failure();
         logError('ai.openrouter.request', error, { model, attempt: attempt + 1 });
         // A timed-out upload may already be processing. Don't submit it again.
         return null;
@@ -109,6 +117,7 @@ export async function openRouterJson<T>(
           latencyMs: Date.now() - started,
         });
         void response.body?.cancel().catch(() => {});
+        if (response.status >= 500 || response.status === 429) await lease.failure();
         if (retryAfter || ![502, 503, 504].includes(response.status)) return null;
         // Small jittered backoff before the transient retry.
         await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 250));
@@ -127,6 +136,7 @@ export async function openRouterJson<T>(
         logWarn('ai.openrouter.empty', { model: servedModel, attempt: attempt + 1, finishReason: choice?.finish_reason });
         return null;
       }
+      await lease.success();
       const parsed = parseJson<T>(text);
       if (parsed) {
         logInfo('ai.openrouter.chat', {
@@ -145,8 +155,11 @@ export async function openRouterJson<T>(
     logWarn('ai.openrouter.failed', { model, latencyMs: Date.now() - started });
     return null;
   } catch (error) {
-    options.signal.throwIfAborted();
+    if (options.signal.aborted) options.signal.throwIfAborted();
+    await lease.failure();
     logError('ai.openrouter.unexpected', error, { model, latencyMs: Date.now() - started });
     return null;
+  } finally {
+    await lease.release();
   }
 }

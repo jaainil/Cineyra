@@ -1,4 +1,6 @@
+import { cachedJson } from '@/lib/redis';
 import { getSql, lockWrite } from '@/server/db';
+import { invalidateProfile, PROFILE_CACHE_STALE_SECONDS, PROFILE_CACHE_TTL_SECONDS, profileRevision } from '@/server/profile-cache';
 import { getPreferences } from '@/server/preferences';
 import { getSettings } from '@/server/settings';
 import { getMovieRuntime } from '@/server/tmdb';
@@ -195,6 +197,56 @@ export async function getLibrary(
   return (rows as Row[]).map(mapEntry);
 }
 
+const LIBRARY_CURSOR_PATTERN = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\|(\d+)$/;
+
+function encodeLibraryCursor(updatedAt: Date, id: number) {
+  return Buffer.from(`${updatedAt.toISOString()}|${id}`, 'utf8').toString('base64url');
+}
+
+export function decodeLibraryCursor(cursor: string | null | undefined) {
+  if (!cursor) return null;
+  if (!/^[A-Za-z0-9_-]{4,200}$/.test(cursor)) return undefined;
+  try {
+    const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
+    const match = LIBRARY_CURSOR_PATTERN.exec(decoded);
+    if (!match) return undefined;
+    const updatedAt = new Date(match[1]);
+    const id = Number(match[2]);
+    if (Number.isNaN(updatedAt.getTime()) || !Number.isSafeInteger(id) || id < 1) return undefined;
+    return { updatedAt: updatedAt.toISOString(), id };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Cursor-paginated library read for large accounts (newest updated first). */
+export async function getLibraryPage(
+  userId: string,
+  options: { limit?: number; cursor?: string | null } = {},
+): Promise<{ entries: LibraryEntry[]; nextCursor: string | null }> {
+  const limit = Math.min(Math.max(Math.floor(options.limit ?? 100) || 0, 1), 200);
+  const decoded = decodeLibraryCursor(options.cursor);
+  if (decoded === undefined) throw new Error('Invalid library cursor');
+  const sql = getSql();
+  const rows = await sql`
+    select id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, runtime_minutes, tv_manually_watched
+    from public.entries
+    where user_id = ${userId}::uuid
+      and (${decoded?.updatedAt ?? null}::timestamptz is null
+        or (updated_at, id) < (${decoded?.updatedAt ?? null}::timestamptz, ${decoded?.id ?? 0}::bigint))
+    order by updated_at desc, id desc
+    limit ${limit + 1}
+  `;
+  const mapped = (rows as Row[]).map(mapEntry);
+  const hasMore = mapped.length > limit;
+  const entries = hasMore ? mapped.slice(0, limit) : mapped;
+  const last = rows[Math.min(limit, rows.length) - 1] as Row | undefined;
+  const nextCursor = hasMore && last
+    ? encodeLibraryCursor(new Date(String(last.updated_at)), Number(last.id))
+    : null;
+  return { entries, nextCursor };
+}
+
 export type SaveEntryInput = {
   movieId: number;
   mediaType?: 'movie' | 'tv';
@@ -277,7 +329,7 @@ export async function saveEntry(userId: string, input: SaveEntryInput): Promise<
   const rows = mediaType === 'tv'
     ? (await sql.transaction([lockTvEntry(sql, userId, input.movieId), query]))[1]
     : await query;
-
+  await invalidateProfile(userId);
   return mapEntry(rows[0] as Row);
 }
 
@@ -287,6 +339,7 @@ export async function deleteEntry(userId: string, movieId: number, mediaType: 'm
     delete from public.entries
     where user_id = ${userId}::uuid and movie_id = ${movieId} and media_type = 'movie'
   `;
+  await invalidateProfile(userId);
 }
 
 export async function getMovieReviews(movieId: number, viewerId: string | null, mediaType = 'movie'): Promise<Review[]> {
@@ -542,6 +595,7 @@ export async function saveReview(userId: string, input: SaveReviewInput): Promis
   if (!review) {
     throw new Error(`Review ${Number.isInteger(reviewId) ? reviewId : ''} could not be read back`);
   }
+  await invalidateProfile(userId);
   return review;
 }
 
@@ -586,6 +640,7 @@ export async function respondToTag(
         and public.can_view_community_review(r.user_id, rt.user_id, r.status)
     `,
   ]);
+  if (rows.length) await invalidateProfile(userId);
   return rows.length ? { accepted: action === 'accept' } : null;
 }
 
@@ -628,6 +683,7 @@ export async function deleteReview(userId: string, reviewId: number) {
     where id = ${reviewId} and user_id = ${userId}::uuid
     returning id
   `;
+  if (rows.length) await invalidateProfile(userId);
   return rows.length > 0;
 }
 
@@ -655,17 +711,20 @@ export async function setReviewLike(userId: string, reviewId: number, liked?: bo
       )::int as like_count from desired
     `,
   ]);
+  if (rows[0]) await invalidateProfile(userId);
   return rows[0] ? { liked: rows[0].liked === true, likeCount: Number(rows[0].like_count) } : null;
 }
 
-async function buildProfile(
+type ProfileBase = Omit<PublicProfile, 'reviews'>;
+
+async function loadProfileBase(
   profile: Row,
-  viewerId: string | null
-): Promise<PublicProfile> {
+  options: { owner: boolean }
+): Promise<ProfileBase> {
   const sql = getSql();
   const id = profile.id as string;
 
-  const [statsRows, reviewCountRows, favoritesRows, settings, taste, reviews] = await Promise.all([
+  const [statsRows, reviewCountRows, favoritesRows, settings, taste] = await Promise.all([
     sql`
       select
         count(*) filter (where status = 'watched')::int as watched,
@@ -676,7 +735,8 @@ async function buildProfile(
     `,
     sql`select count(*)::int as count from public.reviews where user_id = ${id}::uuid and status = 'published'`,
     sql`
-      select id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, runtime_minutes
+      select id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite,
+             watched_at, updated_at, runtime_minutes, tv_manually_watched
       from public.entries
       where user_id = ${id}::uuid and favorite = true
       order by updated_at desc
@@ -684,13 +744,13 @@ async function buildProfile(
     `,
     getSettings(id),
     getPreferences(id),
-    getReviewsByAuthor(id, viewerId, 12),
   ]);
 
   // Only the owner sees their watch time when the profile hides it. This read
-  // never triggers TMDB backfill; that is an owner-only background job.
-  const watchMinutes =
-    settings.showWatchTime || viewerId === id ? await getWatchMinutes(id) : 0;
+  // never triggers TMDB backfill; that is an owner-only background job. Public
+  // bases only read the aggregate when the owner allows it, so a hidden value
+  // can never enter the shared cache.
+  const watchMinutes = options.owner || settings.showWatchTime ? await getWatchMinutes(id) : 0;
 
   const stats = (statsRows[0] as Row | undefined) ?? {};
 
@@ -708,11 +768,27 @@ async function buildProfile(
       favorites: Number(stats.favorites ?? 0),
       watchMinutes,
     },
-    reviews,
     favorites: (favoritesRows as Row[]).map(mapEntry),
     taste,
-    showWatchTime: settings.showWatchTime || viewerId === id,
+    showWatchTime: settings.showWatchTime || options.owner,
   };
+}
+
+async function buildProfile(
+  profile: Row,
+  viewerId: string | null
+): Promise<PublicProfile> {
+  const id = profile.id as string;
+  const owner = viewerId === id;
+  const base = owner
+    ? await loadProfileBase(profile, { owner: true })
+    : await cachedJson<ProfileBase>(
+        `profile:base:v1:${id}:${await profileRevision(id)}`,
+        { ttlSeconds: PROFILE_CACHE_TTL_SECONDS, staleSeconds: PROFILE_CACHE_STALE_SECONDS },
+        () => loadProfileBase(profile, { owner: false })
+      );
+  const reviews = await getReviewsByAuthor(id, viewerId, 12);
+  return { ...base, reviews };
 }
 
 export async function getMyProfile(

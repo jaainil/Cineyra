@@ -1,0 +1,32 @@
+# Native end-to-end smoke for a signed build pointed at a disposable environment.
+# Usage:
+#   SMOKE_EMAIL=... SMOKE_PASSWORD=... SMOKE_TAGGED_TITLE=... maestro test .maestro/p1-native.yaml
+appId: com.juhenza.cineyra
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: 'Continue as guest'
+    commands:
+      - tapOn: 'Sign in'
+- tapOn:
+    text: 'Email or @username'
+- inputText: ${SMOKE_EMAIL}
+- tapOn:
+    text: 'Your password'
+- inputText: ${SMOKE_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: 'sign-in-submit'
+- extendedWaitUntil:
+    visible: 'Home'
+    timeout: 20000
+- tapOn: 'Library'
+- extendedWaitUntil:
+    visible: 'Library'
+    timeout: 10000
+- tapOn: 'Profile'
+- extendedWaitUntil:
+    visible: 'Settings'
+    timeout: 10000

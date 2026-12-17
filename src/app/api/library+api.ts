@@ -1,6 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { parseJsonBody } from '@/server/body';
-import { deleteEntry, ensureProfile, getLibrary, saveEntry } from '@/server/community';
+import { decodeLibraryCursor, deleteEntry, ensureProfile, getLibrary, getLibraryPage, saveEntry } from '@/server/community';
 import { deleteReleaseReminder } from '@/server/release-reminders';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
@@ -22,16 +22,27 @@ export async function GET(request: Request) {
 
   try {
     await ensureProfile(userId);
-    // Optional pagination (?limit=&offset=); omitted = full library (the
-    // client needs the complete map for title badges), capped server-side.
+    // Cursor pagination keeps large accounts bounded; the client walks pages
+    // for its full title map. Legacy ?offset= is still accepted for scripts.
     const url = new URL(request.url);
-    const limit = parseBoundedInt(url.searchParams.get('limit'), 1, 10_000);
-    const offset = parseBoundedInt(url.searchParams.get('offset'), 0, 1_000_000) ?? 0;
+    const limit = parseBoundedInt(url.searchParams.get('limit'), 1, 200);
     if (url.searchParams.has('limit') && limit === null) {
       return Response.json({ error: 'Invalid limit' }, { status: 400 });
     }
-    const entries = await getLibrary(userId, limit ?? 10_000, offset);
-    return Response.json({ entries }, { headers: { 'Cache-Control': 'private, no-store' } });
+    if (url.searchParams.has('offset')) {
+      const offset = parseBoundedInt(url.searchParams.get('offset'), 0, 1_000_000) ?? 0;
+      const entries = await getLibrary(userId, limit ?? 100, offset);
+      return Response.json(
+        { entries, nextCursor: null },
+        { headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    }
+    const cursor = url.searchParams.get('cursor');
+    if (cursor !== null && decodeLibraryCursor(cursor) === undefined) {
+      return Response.json({ error: 'Invalid cursor' }, { status: 400 });
+    }
+    const page = await getLibraryPage(userId, { limit: limit ?? 100, cursor });
+    return Response.json(page, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return apiError(request, 'library.read', error);
   }
@@ -69,7 +80,7 @@ export async function POST(request: Request) {
     } catch (error) {
       return apiError(request, 'library.delete', error);
     }
-    invalidateRecommendations(userId);
+    await invalidateRecommendations(userId);
     return Response.json(
       { entry: null, removed: true },
       { headers: { 'Cache-Control': 'private, no-store' } }
@@ -135,6 +146,6 @@ export async function POST(request: Request) {
     return apiError(request, 'library.save', error);
   }
 
-  invalidateRecommendations(userId);
+  await invalidateRecommendations(userId);
   return Response.json({ entry }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

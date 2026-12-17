@@ -42,11 +42,24 @@ function getJwks() {
   return jwks;
 }
 
+export type AuthContext = {
+  userId: string;
+  /** Epoch ms of the authentication event (auth_time, falling back to iat). */
+  authenticatedAt: number;
+};
+
+export const STEP_UP_MAX_AGE_MS = 5 * 60 * 1000;
+
+function authenticatedAtFromPayload(payload: Record<string, unknown>) {
+  const claim = typeof payload.auth_time === 'number' ? payload.auth_time : payload.iat;
+  return typeof claim === 'number' && Number.isFinite(claim) ? claim * 1000 : 0;
+}
+
 /**
- * Returns the Neon Auth user id when the request carries a valid JWT.
+ * Verifies the Bearer token and returns the user id plus token freshness.
  * The app uses short-lived (15 min) tokens minted by Managed Better Auth.
  */
-export async function getUserId(request: Request): Promise<string | null> {
+export async function getAuthContext(request: Request): Promise<AuthContext | null> {
   const header = request.headers.get('authorization');
   if (!header?.startsWith('Bearer ')) return null;
 
@@ -67,10 +80,43 @@ export async function getUserId(request: Request): Promise<string | null> {
       return null;
     }
     if (await isDeletedAccount(payload.sub)) return null;
-    return payload.sub;
+    return {
+      userId: payload.sub,
+      authenticatedAt: authenticatedAtFromPayload(payload as Record<string, unknown>),
+    };
   } catch {
     return null;
   }
+}
+
+export async function getUserId(request: Request): Promise<string | null> {
+  return (await getAuthContext(request))?.userId ?? null;
+}
+
+/**
+ * Sensitive account actions (export, deletion) require a recently issued
+ * token. The client forces a fresh session token before calling them, so a
+ * long-lived stolen/old bearer token cannot delete or exfiltrate an account.
+ */
+export async function requireRecentAuth(
+  request: Request,
+  maxAgeMs = STEP_UP_MAX_AGE_MS
+): Promise<{ userId: string } | { response: Response }> {
+  const auth = await getAuthContext(request);
+  if (!auth) return { response: unauthorized() };
+  const now = Date.now();
+  if (!auth.authenticatedAt || now - auth.authenticatedAt > maxAgeMs || auth.authenticatedAt > now + 60_000) {
+    return {
+      response: Response.json(
+        {
+          error: 'Confirm your identity to continue. Sign out and sign in again.',
+          code: 'reauth_required',
+        },
+        { status: 403, headers: { 'Cache-Control': 'no-store' } }
+      ),
+    };
+  }
+  return { userId: auth.userId };
 }
 
 export function unauthorized() {

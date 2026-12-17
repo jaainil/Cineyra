@@ -123,7 +123,7 @@ export async function POST(request: Request) {
   if (industries !== undefined || languages !== undefined || genres !== undefined ||
       directors !== undefined || moods !== undefined || discoveryLevel !== undefined ||
       country !== undefined || saved.starterFilmsSaved) {
-    invalidateRecommendations(userId);
+    await invalidateRecommendations(userId);
   }
   if (country !== undefined) invalidateUserCountry(userId);
   return Response.json(saved, { headers: { 'Cache-Control': 'private, no-store' } });

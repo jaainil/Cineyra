@@ -165,6 +165,6 @@ export async function POST(request: Request) {
     return apiError(request, 'reviews.create', error);
   }
 
-  invalidateRecommendations(userId);
+  await invalidateRecommendations(userId);
   return Response.json({ review }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
 }

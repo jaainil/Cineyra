@@ -1,4 +1,5 @@
 import { getSql } from '@/server/db';
+import { invalidateProfile } from '@/server/profile-cache';
 import { getMovieRuntime, getSeason } from '@/server/tmdb';
 
 type MovieRow = { movie_id: number };
@@ -120,6 +121,7 @@ export async function backfillWatchTime(userId: string) {
     await backfillRuntimes(userId);
   }
   const after = await readWatchMinutes(userId);
+  if (after.missing !== before.missing) await invalidateProfile(userId);
   return {
     minutes: after.minutes,
     filled: Math.max(0, before.missing - after.missing),

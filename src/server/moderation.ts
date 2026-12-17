@@ -1,4 +1,5 @@
 import { getSql, lockWrite } from '@/server/db';
+import { invalidateProfile } from '@/server/profile-cache';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,6 +20,13 @@ export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_PATTERN.test(value);
 }
 
+export class ReportLimitError extends Error {
+  constructor(message = 'Too many reports. Try again later.') {
+    super(message);
+    this.name = 'ReportLimitError';
+  }
+}
+
 export type ReportInput = {
   reporterId: string;
   reviewId?: number | null;
@@ -37,6 +45,21 @@ export async function reportContent(input: ReportInput) {
   }
 
   const sql = getSql();
+
+  // A single account cannot mass-report: cap reports per rolling day in the
+  // database as a backstop to the Redis rate limiter (and for direct service
+  // callers). New accounts get a tighter budget than established accounts.
+  const recentRows = await sql`
+    select
+      count(*) filter (where created_at > now() - interval '24 hours')::int as day_count,
+      (select "createdAt" <= now() - interval '7 days' from neon_auth."user" where id = ${input.reporterId}::uuid) as trusted
+    from public.reports
+    where reporter_id = ${input.reporterId}::uuid
+  `;
+  const recent = recentRows[0] as { day_count?: number; trusted?: boolean } | undefined;
+  const dailyCap = recent?.trusted === true ? 30 : 8;
+  if (Number(recent?.day_count ?? 0) >= dailyCap) throw new ReportLimitError();
+
   const query = sql`
     with target as (
       select r.id, r.user_id
@@ -46,7 +69,11 @@ export async function reportContent(input: ReportInput) {
         and public.can_view_community_review(r.user_id, ${input.reporterId}::uuid, r.status)
     ), duplicate as (
       select 1 from public.reports
-      where review_id = ${input.reviewId ?? null}::bigint and reporter_id = ${input.reporterId}::uuid
+      where reporter_id = ${input.reporterId}::uuid
+        and (
+          (review_id = ${input.reviewId ?? null}::bigint and review_id is not null)
+          or (review_id is null and target_user_id = ${input.targetUserId ?? null}::uuid)
+        )
     ), inserted as (
       insert into public.reports (reporter_id, review_id, target_user_id, reason, details)
       select ${input.reporterId}::uuid, target.id, target.user_id, ${input.reason}, ${input.details ?? null}
@@ -56,12 +83,26 @@ export async function reportContent(input: ReportInput) {
       from public.profiles p
       where ${input.reviewId ?? null}::bigint is null and p.id = ${input.targetUserId ?? null}::uuid
         and public.can_view_community_profile(p.id, ${input.reporterId}::uuid)
+        and not exists (
+          select 1 from public.reports r
+          where r.reporter_id = ${input.reporterId}::uuid
+            and r.review_id is null and r.target_user_id = p.id
+        )
       on conflict (reporter_id, review_id) where review_id is not null do nothing
-      returning id, review_id
+      returning id, review_id, reporter_id
     ), threshold as (
       select i.id as report_id, i.review_id,
-        (select count(*) from public.reports p where p.review_id = i.review_id and p.status = 'open') + 1 >= 5 as hide
-      from inserted i where i.review_id is not null
+        (
+          select count(distinct p.reporter_id) >= 3
+             and coalesce(sum(case when u."createdAt" <= now() - interval '7 days' then 2 else 1 end), 0)
+               + case when iu."createdAt" <= now() - interval '7 days' then 2 else 1 end >= 5
+          from public.reports p
+          join neon_auth."user" u on u.id = p.reporter_id
+          where p.review_id = i.review_id and p.status = 'open'
+        ) as hide
+      from inserted i
+      join neon_auth."user" iu on iu.id = i.reporter_id
+      where i.review_id is not null
     ), updated as (
       update public.reviews r
       set report_count = r.report_count + 1,
@@ -104,6 +145,7 @@ export async function setBlock(blockerId: string, blockedId: string, blocked?: b
       select blocked from desired
     `,
   ]);
+  if (rows[0]) await invalidateProfile(blockerId, blockedId);
   return rows[0] ? { blocked: rows[0].blocked === true } : null;
 }
 

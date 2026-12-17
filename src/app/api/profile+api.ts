@@ -3,6 +3,7 @@ import { parseJsonBody } from '@/server/body';
 import { apiError } from '@/server/log';
 import { getMyProfile, ensureProfile } from '@/server/community';
 import { getSql } from '@/server/db';
+import { invalidateProfile } from '@/server/profile-cache';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { readAvatarUrl } from '@/server/validation';
 
@@ -89,6 +90,7 @@ export async function PATCH(request: Request) {
     return apiError(request, 'profile.update', error);
   }
 
+  await invalidateProfile(userId);
   const profile = await getMyProfile(userId, userId);
   return Response.json({ profile }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

@@ -5,6 +5,7 @@ import {
   isUuid,
   reportContent,
   REPORT_REASONS,
+  ReportLimitError,
   type ReportReason,
 } from '@/server/moderation';
 import { enforceRateLimit } from '@/server/rate-limit';
@@ -67,6 +68,12 @@ export async function POST(request: Request) {
       ? Response.json(result, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
       : Response.json({ error: 'Report target not found' }, { status: 404 });
   } catch (error) {
+    if (error instanceof ReportLimitError) {
+      return Response.json(
+        { error: error.message, code: 'report_limit' },
+        { status: 429, headers: { 'Retry-After': '3600', 'Cache-Control': 'no-store' } },
+      );
+    }
     return apiError(request, 'reports.create', error);
   }
 }

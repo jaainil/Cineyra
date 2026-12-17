@@ -1,11 +1,12 @@
 import { exportAccount } from '@/server/account';
-import { getUserId, unauthorized } from '@/server/auth';
+import { requireRecentAuth } from '@/server/auth';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
 
 export async function GET(request: Request) {
-  const userId = await getUserId(request);
-  if (!userId) return unauthorized();
+  const auth = await requireRecentAuth(request);
+  if ('response' in auth) return auth.response;
+  const { userId } = auth;
 
   const limited = await enforceRateLimit(request, {
     name: 'account-export',

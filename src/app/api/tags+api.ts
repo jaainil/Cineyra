@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     if (!result) {
       return Response.json({ error: 'Tag request not found' }, { status: 404 });
     }
-    if (result.accepted) invalidateRecommendations(userId);
+    if (result.accepted) await invalidateRecommendations(userId);
     return Response.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return apiError(request, 'tags.respond', error);

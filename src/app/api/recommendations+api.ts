@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   if (limited) return limited;
 
   try {
-    const feed = await getPersonalizedRecommendations(userId);
+    const feed = await getPersonalizedRecommendations(userId, request.signal);
     return Response.json(feed, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return apiError(request, 'recommendations.get', error);

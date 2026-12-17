@@ -46,7 +46,7 @@ export async function POST(request: Request) {
         context = excluded.context,
         created_at = now()
     `;
-    invalidateRecommendations(userId);
+    await invalidateRecommendations(userId);
     return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return apiError(request, 'recommendations.feedback', error);

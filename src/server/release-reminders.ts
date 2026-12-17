@@ -145,5 +145,6 @@ export async function materializeReleaseReminders(userId: string) {
         else title || ' releases on ' || to_char(release_date, 'DD Mon YYYY') || '.'
       end
     from due
+    on conflict (user_id, movie_id, media_type) where type = 'release_reminder' do nothing
   `]);
 }

@@ -78,10 +78,20 @@ export function LibraryProvider({ children }: PropsWithChildren) {
     if (!scope.userId) return;
     session.refreshing = true;
     try {
-      const data = await api<{ entries: LibraryEntry[] }>('/api/library');
-      if (session.scope !== scope || version !== session.version) return;
       const map: Record<string, LibraryEntry> = {};
-      for (const entry of data.entries) map[libraryKey(entry.mediaType, entry.movieId)] = entry;
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const query: string = cursor
+          ? `/api/library?limit=200&cursor=${encodeURIComponent(cursor)}`
+          : '/api/library?limit=200';
+        const data: { entries: LibraryEntry[]; nextCursor?: string | null } = await api(query);
+        if (session.scope !== scope || version !== session.version) return;
+        for (const entry of data.entries) map[libraryKey(entry.mediaType, entry.movieId)] = entry;
+        cursor = typeof data.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null;
+        pages += 1;
+      } while (cursor && pages < 100);
+      if (session.scope !== scope || version !== session.version) return;
       setSnapshot({ scope, entries: map, isLoading: false, loadError: null });
     } catch (error) {
       if (session.scope !== scope || version !== session.version) return;
