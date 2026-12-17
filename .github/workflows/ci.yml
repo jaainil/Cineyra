@@ -26,8 +26,6 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx expo-doctor
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:web
       - run: npx expo export --platform ios --platform android
         env:
           EXPO_NO_DOTENV: '1'

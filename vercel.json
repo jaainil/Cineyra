@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npx expo export -p web",
+  "buildCommand": "EXPO_NO_WEB_SETUP=1 npx expo export --platform web --no-ssg",
   "outputDirectory": "dist/client",
   "functions": {
     "api/index.ts": {
@@ -7,7 +7,13 @@
       "maxDuration": 60
     }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
+  "rewrites": [
+    { "source": "/legal/privacy", "destination": "/legal/privacy.html" },
+    { "source": "/legal/terms", "destination": "/legal/terms.html" },
+    { "source": "/legal/about", "destination": "/legal/about.html" },
+    { "source": "/legal/delete-account", "destination": "/legal/delete-account.html" },
+    { "source": "/(.*)", "destination": "/api/index" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

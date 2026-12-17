@@ -8,7 +8,6 @@ const auth = vi.hoisted(() => ({
   refreshAuthToken: vi.fn(async () => 'fresh-token'),
 }));
 vi.mock('@/lib/auth-client', () => auth);
-vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 
 afterEach(() => {
   auth.authSessionVersion.mockReset();
@@ -49,6 +48,18 @@ it('keeps the deadline active while reading the response body', async () => {
   await vi.advanceTimersByTimeAsync(50);
   await result;
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('rejects an Expo dev manifest returned instead of API data', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    id: 'manifest-id',
+    runtimeVersion: '1.0.0',
+    launchAsset: { key: 'bundle', url: 'http://localhost:8081/index.bundle' },
+  })));
+  await expect(api('/api/movies/home', { auth: false })).rejects.toMatchObject({
+    status: 0,
+    message: expect.stringContaining('EXPO_PUBLIC_API_URL'),
+  });
 });
 
 it('does not retry a cancelled read', async () => {

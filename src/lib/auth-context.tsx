@@ -8,7 +8,6 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
-import { Platform } from 'react-native';
 
 import {
   adoptAuthSession,
@@ -143,22 +142,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
       if (!result.token) {
         return { ok: false, error: 'Could not start a session. Try again.' };
-      }
-
-      // On web the browser must receive the auth cookie itself. The route has
-      // already checked the password, so sign in through the client with the
-      // resolved email. Native has no cookie jar for this and adopts the token.
-      if (Platform.OS === 'web' && result.email) {
-        const webResult = await authClient.signIn.email({
-          email: result.email,
-          password,
-        });
-        if (webResult.error) {
-          return { ok: false, error: friendlyAuthError(webResult.error) };
-        }
-        if (webResult.data?.user) setUser(webResult.data.user as AuthUser);
-        void refresh();
-        return { ok: true };
       }
 
       await adoptAuthSession(result.token, result.jwt ?? null);

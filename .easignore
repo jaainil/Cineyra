@@ -17,7 +17,6 @@ credentials.json
 
 # Local build & tool output
 dist/
-web-build/
 .expo/
 store-assets/raw-captures/
 
@@ -26,8 +25,6 @@ store-assets/raw-captures/
 .maestro/
 db/
 coverage/
-playwright-report/
-test-results/
 
 # Store listing assets & agent tooling are not part of the app binary
 store-assets/

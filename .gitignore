@@ -6,7 +6,6 @@ node_modules/
 # Expo
 .expo/
 dist/
-web-build/
 expo-env.d.ts
 
 # Native
@@ -49,7 +48,7 @@ example
 /android
 .neon
 
-# Store asset intermediates (regenerate: npm run store:capture / store:assets / store:mockups)
+# Store asset intermediates (regenerate derived assets: npm run store:assets)
 store-assets/raw-captures/
 store-assets/play/mockups-flat/
 store-assets/apple/iphone/mockups-flat/

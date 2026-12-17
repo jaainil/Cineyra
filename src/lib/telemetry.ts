@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 import { ERROR_DSN } from '@/constants/monitoring';
 
 let started = false;
@@ -38,8 +36,6 @@ function scrubValue(value: unknown, depth = 0): unknown {
 /** Error tracking only: no tracing, replay, profiling or session traffic. */
 export async function startErrorTracking() {
   if (started || !ERROR_DSN) return;
-  // Expo web renders the root layout on the server; never load the RN SDK there.
-  if (Platform.OS === 'web' && typeof window === 'undefined') return;
   try {
     const Sentry = await import('@sentry/react-native');
     Sentry.init({

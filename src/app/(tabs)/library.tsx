@@ -2,7 +2,6 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -10,7 +9,6 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { AuthWall } from '@/components/ui/auth-wall';
@@ -40,7 +38,6 @@ const KINDS: { key: KindFilter; label: string }[] = [
 
 export default function LibraryScreen() {
   const { user } = useAuth();
-  const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState<number>();
   const width = containerWidth ?? windowWidth;
@@ -119,8 +116,8 @@ export default function LibraryScreen() {
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
-            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
+            paddingTop: 10,
+            paddingBottom: spacing.xxl,
           },
         ]}
         contentInsetAdjustmentBehavior="always"

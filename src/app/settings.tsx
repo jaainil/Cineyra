@@ -82,8 +82,7 @@ export default function SettingsScreen() {
 
   async function confirmDelete() {
     setActionError('');
-    // confirmAction (not Alert.alert) so the confirmation also works on web,
-    // where Alert.alert is a no-op and this button was previously dead.
+    // Keep the destructive confirmation behind an explicit alert dialog.
     const confirmed = await confirmAction({
       title: 'Delete your account?',
       message: 'This removes your profile, library, reviews, likes, tags and settings. It cannot be undone.',

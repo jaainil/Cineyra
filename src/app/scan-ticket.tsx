@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryInput, DiscoveryScreen, discoveryStyles as s } from '@/components/ui/discovery-screen';
@@ -40,7 +40,7 @@ export default function ScanTicketScreen() {
     setOperation('scan');
     setError('');
     try {
-      if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+      if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
         throw new Error('Allow camera access or choose a saved photo.');
       }
       const result = await (camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync)({

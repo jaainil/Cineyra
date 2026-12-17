@@ -32,7 +32,7 @@ import { useAuth } from '@/lib/auth-context';
 import { formatScore, releaseYear } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
 import { useTabScrollToTop } from '@/lib/tab-scroll';
-import { offlineHome } from '@/lib/offline';
+import { offlineHome, resolveHomeFeed } from '@/lib/offline';
 import type { FeedbackAction } from '@/lib/recommendation-feedback';
 import { logRecommendationImpressions, submitRecommendationFeedback } from '@/lib/recommendations';
 import { COUNTDOWN_COLORS, countdownTone, getReleaseStatus } from '@/lib/release';
@@ -101,7 +101,8 @@ export default function HomeScreen() {
   const listRef = useRef<React.ComponentRef<typeof FlatList<HomeSection>>>(null);
   useTabScrollToTop('index', listRef);
 
-  const data = feed.data ?? offlineHome;
+  const data = resolveHomeFeed(feed.data);
+  const feedReviews = Array.isArray(reviews.data?.reviews) ? reviews.data.reviews : [];
   const personalized = user && recommendations?.personalized ? recommendations : null;
   const [firstRecommendation, ...moreRecommendations] = personalized?.rails ?? [];
   const trendingLead = data.trending[0];
@@ -472,12 +473,12 @@ export default function HomeScreen() {
           <View style={styles.community}>
             <SectionHeader
               title="From the community"
-              actionLabel={reviews.data?.reviews.length ? 'See the reel' : undefined}
+              actionLabel={feedReviews.length ? 'See the reel' : undefined}
               onAction={() => router.navigate('/feed')}
             />
-            {reviews.data?.reviews.length ? (
+            {feedReviews.length ? (
               <View style={styles.reviewList}>
-                {reviews.data.reviews.slice(0, 2).map((review) => (
+                {feedReviews.slice(0, 2).map((review) => (
                   <ReviewCard key={review.id} review={review} compact />
                 ))}
               </View>
@@ -569,7 +570,6 @@ export default function HomeScreen() {
         ItemSeparatorComponent={() => <View style={styles.sectionGap} />}
         contentContainerStyle={{
           paddingBottom: Platform.select({
-            web: 132,
             ios: insets.bottom + spacing.xxl,
             default: spacing.xxl,
           }),

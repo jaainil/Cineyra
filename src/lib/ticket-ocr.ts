@@ -1,5 +1,11 @@
-export const ticketOcrAvailable: boolean = false;
+import { requireOptionalNativeModule } from 'expo';
 
-export async function readTicketImage(_uri: string): Promise<string> {
-  throw new Error('Image scanning requires the iOS or Android development build.');
+type TicketOcr = { recognizeText: (uri: string) => Promise<{ text: string }> };
+const ocr = requireOptionalNativeModule<TicketOcr>('ExpoOcrKit');
+
+export const ticketOcrAvailable = !!ocr;
+
+export async function readTicketImage(uri: string): Promise<string> {
+  if (!ocr) throw new Error('Image scanning requires the Cineyra development build.');
+  return (await ocr.recognizeText(uri)).text;
 }

@@ -26,7 +26,7 @@ first signed production build):
    Play App Signing SHA-256).
 2. Replace `REPLACE_WITH_RELEASE_SHA256_FINGERPRINT` in
    `assetlinks.json.template`, save it (without `.template`) into the
-   web app's `public/.well-known/` folder, and redeploy the web/API
+   server's `public/.well-known/` folder, and redeploy the API/static
    origin. Verify with
    https://developers.google.com/digital-asset-links/tools/testerror
 3. For iOS, replace `REPLACE_WITH_APPLE_TEAM_ID` with the Apple

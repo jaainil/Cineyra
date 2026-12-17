@@ -21,13 +21,13 @@ Built with **Expo SDK 58**, **Expo Router**, **Neon Postgres + Managed Better Au
 - **Mood Match** — pick up to three feelings, a runtime, who you are watching with and a discovery level. The same ranker returns a context-aware lineup without a generative AI call.
 - **AI taste profile** — describe your taste in one line and AI turns it into industries, genres and directors during onboarding. Onboarding now keeps industry, original language, genre and emotional mood as separate signals, and adds films you already love. Edit everything later or skip any step.
 - **Ticket scanning** — AI reads ticket photos and screenshots, with native OCR and manual entry as fallbacks. Confirm the film, cinema, date/time, screen and seats before saving.
-- **Import from screenshots or recordings** — upload a screenshot or a short recording of a film list, post or reel. Large recordings are compressed on-device with their audio intact, then matched to TMDB. Add matched films to your watchlist or mark them watched. No link scraping; use the app, not the web, for video import.
+- **Import from screenshots or recordings** — upload a screenshot or a short recording of a film list, post or reel. Large recordings are compressed on-device with their audio intact, then matched to TMDB. Add matched films to your watchlist or mark them watched. No link scraping.
 - **Community safety** — report reviews, block people, hide removed content, and accept or decline being tagged. Removal is reflected in the feed, film pages, profiles, notifications and search.
 - **Accounts** — email/password sign-up and sign-in by email or profile username through Neon Auth, with JWT-protected APIs, privacy settings, data export and in-app account deletion.
 - **Privacy and legal** — in-app privacy policy, terms, about/support and a public account-deletion page (`/legal/*`, also the store URLs), TMDB attribution, plus consent-first tagging.
 - **Rate limits and AI quotas** — public TMDB routes, writes and AI features are limited per IP/user; AI routes also have a daily budget.
 - **Offline-first** — a bundled 192-film TMDB catalog, weighted toward Indian cinema, keeps every screen useful without a connection.
-- **Dark, editorial design** — Instrument Serif + Manrope, gold-on-ink palette, custom floating tab bar, branded app icon and splash. On iOS 26+, the tab bar, sign-in card and review toast use native Liquid Glass (`expo-glass-effect`); older iOS, Android and web fall back to BlurView and tinted panels. Android’s system navigation bar is themed dark with light buttons through `expo-navigation-bar`.
+- **Dark, editorial design** — Instrument Serif + Manrope, gold-on-ink palette, native tab bar, branded app icon and splash. On iOS 26+, the tab bar, sign-in card and review toast use native Liquid Glass (`expo-glass-effect`); older iOS and Android fall back to BlurView and tinted panels. Android’s system navigation bar is themed dark with light buttons through `expo-navigation-bar`.
 
 ## Quick start
 
@@ -37,7 +37,7 @@ cp .env.example .env.local   # fill in the values below
 npm start                    # development build (recommended)
 ```
 
-The app runs on iOS, Android and web. `npm start` targets a development build so native
+The app runs on iOS and Android. `npm start` targets a development build so native
 features such as ticket OCR and on-device video compression are available.
 
 For Expo Go (limited preview):
@@ -54,8 +54,7 @@ npx expo run:ios             # local iOS development build
 ```
 
 Expo Go supports AI ticket scanning and manual entry, but it cannot run the native video
-compressor. Use a development or production build to import large reels. The app is the
-primary import path; the web importer is only an optional fallback.
+compressor. Use a development or production build to import large reels.
 
 ### Environment
 
@@ -65,7 +64,7 @@ primary import path; the web importer is only an optional fallback.
 | `NEON_AUTH_BASE_URL` | Managed Better Auth base URL (server only) |
 | `NEON_AUTH_JWKS_URL` | JWKS used to verify access tokens (server only) |
 | `EXPO_PUBLIC_NEON_AUTH_URL` | Auth URL exposed to the app |
-| `EXPO_PUBLIC_APP_ORIGIN` | Origin used for native auth requests (`http://localhost:8081` in dev, `https://cineyar.altctrlai.com` in production) |
+| `EXPO_PUBLIC_APP_ORIGIN` | Origin used for auth requests (`http://localhost:8081` in dev, `https://cineyar.altctrlai.com` in production) |
 | `TMDB_API_KEY` | TMDB v3 API key (server only) |
 | `OPENROUTER_API_KEY` | Server-side AI key (never exposed to the app) |
 | `NEON_AI_GATEWAY_BASE_URL` | Optional fallback AI Gateway branch host (server only) |
@@ -197,10 +196,8 @@ npm run start:go       # Expo Go (limited; no large-video compression)
 npm run start:dev      # same as npm start
 npm run ios            # iOS (Expo Go)
 npm run android        # Android (Expo Go)
-npm run web            # Web
 npm run lint           # ESLint (expo lint)
 npm test               # Vitest unit tests and disposable PostgreSQL integration tests
-npm run test:web       # Production web export + browser smoke with local fixtures
 npx tsc --noEmit       # Typecheck
 npm run migrate        # Apply db/migrations to DATABASE_URL
 npm run cleanup        # Retention: rate limits, AI usage, deletion audit, impressions
@@ -213,14 +210,14 @@ npm run test:api       # End-to-end API test (needs `npx expo serve --port 8099`
 
 ## Testing and CI
 
-`.github/workflows/ci.yml` verifies pushes to `master` and pull requests: typecheck, lint, Vitest, Expo Doctor, the production web smoke, and iOS/Android bundle exports.
+`.github/workflows/ci.yml` verifies pushes to `master` and pull requests: typecheck, lint, Vitest, Expo Doctor, and iOS/Android bundle exports.
 
-Vitest creates a disposable in-memory PostgreSQL database, applies the schema and migrations, and checks community writes, settings, TV progress, and account export. The browser smoke uses local auth and API fixtures. To run it locally, install Chromium with `npx playwright install chromium` or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to an installed Chromium executable.
+Vitest creates a disposable in-memory PostgreSQL database, applies the schema and migrations, and checks community writes, settings, TV progress, and account export.
 
 The live API scripts create test users and are opt-in. Put the disposable Neon branch credentials in `.env.test.local`, set `TEST_NEON_AUTH_URL` to that branch’s exact Auth URL, and set `TEST_NEON_DATABASE_HOST` to the database URL’s hostname. Start the local API with those same credentials; the scripts reject a remote API origin. `test:p0` marks its throwaway users verified directly.
 
 ```bash
-EXPO_NO_DOTENV=1 node --env-file=.env.test.local node_modules/expo/bin/cli export --platform web
+EXPO_NO_WEB_SETUP=1 EXPO_NO_DOTENV=1 node --env-file=.env.test.local node_modules/expo/bin/cli export --platform web --no-ssg
 EXPO_NO_DOTENV=1 node --env-file=.env.test.local node_modules/expo/bin/cli serve --port 8099
 npm run test:p0
 ```
@@ -233,12 +230,12 @@ Run the [native Maestro smoke](.maestro/p1-native.yaml) against a build pointed 
 > linking, store assets (`store-assets/`), account/credential setup and
 > the exact build + submit commands for Google Play and the App Store.
 
-Production origin: **`https://cineyar.altctrlai.com`**. The web app and the API routes share this origin; native builds call the same host.
+Production origin: **`https://cineyar.altctrlai.com`**. The mobile API routes are hosted on this origin; native builds call the same host.
 
-1. Deploy the Expo Router server and API routes (EAS Hosting or any `expo-server` adapter):
+1. Deploy the Expo Router API routes as a server-only build (EAS Hosting or any `expo-server` adapter):
 
    ```bash
-   npx expo export -p web
+   EXPO_NO_WEB_SETUP=1 npx expo export --platform web --no-ssg
    eas deploy
    ```
 
@@ -254,7 +251,7 @@ Production origin: **`https://cineyar.altctrlai.com`**. The web app and the API 
 
 4. Set `DATABASE_URL`, the Neon Auth variables, `TMDB_API_KEY` and `OPENROUTER_API_KEY` in the hosting provider.
 
-5. Map the custom domain in EAS Hosting and confirm TLS. Static files can live in `public/`; this is where `.well-known/apple-app-site-association` and `.well-known/assetlinks.json` belong if you enable HTTPS app links.
+5. Map the custom domain in EAS Hosting and confirm TLS. Static files live in `public/`; this is where `.well-known/apple-app-site-association` and `.well-known/assetlinks.json` belong for HTTPS app links.
 
 6. Configure Expo Update once, then ship JS fixes without a store review:
 
@@ -277,7 +274,7 @@ Production origin: **`https://cineyar.altctrlai.com`**. The web app and the API 
 
 | Variable | Production value |
 | --- | --- |
-| `EXPO_PUBLIC_APP_ORIGIN` | `https://cineyar.altctrlai.com` |
+| `EXPO_PUBLIC_APP_ORIGIN` | `https://cineyar.altctrlai.com` (auth origin) |
 | `EXPO_PUBLIC_API_URL` | `https://cineyar.altctrlai.com` (no trailing slash) |
 | `OPENROUTER_SITE_URL` | `https://cineyar.altctrlai.com` |
 | `EXPO_PUBLIC_NEON_AUTH_URL` | Neon Auth base URL, not the app origin |

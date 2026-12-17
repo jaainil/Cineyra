@@ -4,14 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { ReviewCard } from '@/components/ui/review-card';
@@ -28,7 +26,6 @@ export default function FeedScreen() {
 }
 
 function FeedContent() {
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const feed = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=30');
   const listRef = useRef<React.ComponentRef<typeof FlatList<Review>>>(null);
@@ -110,8 +107,8 @@ function FeedContent() {
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
-            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
+            paddingTop: 10,
+            paddingBottom: spacing.xxl,
           },
         ]}
         contentInsetAdjustmentBehavior="always"

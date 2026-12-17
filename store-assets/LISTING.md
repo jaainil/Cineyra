@@ -104,7 +104,7 @@ build servers.
 
 Upload in this order on both stores (Play: mockups or exact-UI screenshots;
 Apple: mockups recommended). Captions match the headlines baked into the
-mockup set (`mockup-template/index.html`):
+mockup set:
 
 | # | File | Caption |
 | --- | --- | --- |
@@ -172,7 +172,7 @@ screenings and import film lists. No background photo access.
   https://cineyar.altctrlai.com/legal/delete-account — public page with
   in-app and email deletion routes; must be live before submission.
 - Server processors: Neon (database/auth hosting), hosting provider for
-  the web/API origin, TMDB (catalogue data via server API routes),
+  the API/static origin, TMDB (catalogue data via server API routes),
   OpenRouter (only when the user explicitly uses AI features such as
   ticket scanning or review help). Bugsink receives crash diagnostics.
 
@@ -181,12 +181,10 @@ screenings and import film lists. No background photo access.
 
 ## Asset inventory
 
-Regenerate everything with:
+Regenerate derived assets with:
 
 ```bash
-npm run store:capture   # node scripts/capture-store-screenshots.mjs
 npm run store:assets    # python3 scripts/generate-store-assets.py
-npm run store:mockups   # node scripts/render-device-mockups.mjs (mobile-app skill device frame)
 npm run store:icons     # python3 scripts/generate-brand-icons.py
 ```
 
@@ -210,10 +208,9 @@ phone screenshots (exact app screenshots recommended by Google — the device
 mockups contain unmodified app screens inside the frame, the raw set is the
 no-frame fallback).
 
-Captures are generated from a local web export with fixture API data
-built from the real bundled TMDB catalog (`src/data/catalog.json`) —
-see `scripts/capture-store-screenshots.mjs`. Re-run it after UI changes
-that affect these screens.
+Raw captures are taken from native iOS/Android builds using fixture API
+data built from the real bundled TMDB catalog (`src/data/catalog.json`).
+Re-capture them after UI changes that affect these screens.
 
 Git note: `raw-captures/` and the `mockups-flat/` alternates are
 gitignored intermediates (regenerate with the commands above); the

@@ -15,7 +15,6 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -57,7 +56,6 @@ export default function DiscoverScreen() {
 }
 
 function DiscoverContent() {
-  const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState<number>();
@@ -297,8 +295,8 @@ function DiscoverContent() {
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
-            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
+            paddingTop: 10,
+            paddingBottom: spacing.xxl,
           },
         ]}
         contentInsetAdjustmentBehavior="always"

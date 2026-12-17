@@ -6,6 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "cineyra",
+    "platforms": ["ios", "android"],
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
@@ -88,8 +89,7 @@
       ]
     },
     "web": {
-      "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "output": "server"
     },
     "plugins": [
       "expo-router",
@@ -102,6 +102,7 @@
         }
       ],
       "./plugins/with-android-splash-fix.js",
+      "expo-status-bar",
       "expo-secure-store",
       [
         "expo-location",
@@ -162,11 +163,6 @@
       "url": "https://u.expo.dev/e34ce035-4c3d-4971-81c4-c556cd7cf329"
     },
     "extra": {
-      "router": {
-        "asyncRoutes": {
-          "web": true
-        }
-      },
       "expo-navigation-bar": {
         "enforceContrast": false,
         "style": "dark",

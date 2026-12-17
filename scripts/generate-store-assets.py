@@ -2,7 +2,7 @@
 """Generate premium Play Store / App Store assets from raw app captures.
 
 Inputs : store-assets/raw-captures/{phone,tablet}/*.png
-         (produce them with scripts/capture-store-screenshots.mjs)
+         (captured from native iOS/Android builds)
 Outputs:
   store-assets/play/icon-512.png                    512x512
   store-assets/play/feature-graphic-1024x500.png    1024x500 (no alpha)
@@ -244,7 +244,7 @@ def main():
     tablet_raw = RAW / 'tablet'
     captures = {p.stem: Image.open(p) for p in sorted(phone_raw.glob('*.png'))}
     if not captures:
-        raise SystemExit('No raw captures found — run scripts/capture-store-screenshots.mjs first')
+        raise SystemExit('No raw captures found — capture them from native iOS/Android builds first')
 
     # Play icon + feature graphic
     play = OUT / 'play'; (play / 'screenshots').mkdir(parents=True, exist_ok=True); (play / 'mockups').mkdir(parents=True, exist_ok=True)

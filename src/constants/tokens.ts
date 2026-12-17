@@ -32,7 +32,7 @@ export const fonts = {
   semibold: 'Manrope_600SemiBold',
   bold: 'Manrope_700Bold',
   extraBold: 'Manrope_800ExtraBold',
-  mono: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+  mono: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
 } as const;
 
 export const radius = {

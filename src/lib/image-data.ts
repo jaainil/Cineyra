@@ -1,6 +1,5 @@
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { Platform } from 'react-native';
 
 import { MAX_AI_MEDIA_BASE64 } from '@/constants/uploads';
 
@@ -22,9 +21,7 @@ export async function imageToDataUrl(
       const rendered = await context.renderAsync();
       try {
         const image = await rendered.saveAsync({ compress: 0.78, format: saveFormat, base64: true });
-        if (Platform.OS !== 'web') {
-          try { await new File(image.uri).delete(); } catch { /* Cache eviction is best-effort. */ }
-        }
+        try { await new File(image.uri).delete(); } catch { /* Cache eviction is best-effort. */ }
         return image.base64 && image.base64.length <= MAX_AI_MEDIA_BASE64
           ? `data:image/${format};base64,${image.base64}`
           : null;

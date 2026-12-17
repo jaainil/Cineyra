@@ -1,13 +1,11 @@
-import { Platform } from 'react-native';
-
 import { authSessionVersion, getAuthToken, refreshAuthToken } from '@/lib/auth-client';
 
 const API_ORIGIN = process.env.EXPO_PUBLIC_API_URL ?? '';
 const REQUEST_TIMEOUT_MS = 15_000;
 
-if (!API_ORIGIN && Platform.OS !== 'web' && !__DEV__) {
+if (!API_ORIGIN && !__DEV__) {
   console.warn(
-    '[api] EXPO_PUBLIC_API_URL is missing. Native API calls will fail until it is set at build time.'
+    '[api] EXPO_PUBLIC_API_URL is missing. API calls will fail until it is set at build time.'
   );
 }
 
@@ -147,6 +145,17 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     if (response.ok && response.status !== 204) {
       throw new ApiError('The server returned an unreadable response. Please try again.', response.status);
     }
+  }
+  // A relative /api request in development can hit the Expo dev server's
+  // manifest endpoint instead of the API. Never treat that manifest as data.
+  if (
+    payload && typeof payload === 'object' &&
+    'launchAsset' in payload && 'runtimeVersion' in payload
+  ) {
+    throw new ApiError(
+      'The API server is not configured. Set EXPO_PUBLIC_API_URL to your Cineyra API origin.',
+      0,
+    );
   }
   if (!response.ok) {
     const error = payload && typeof payload === 'object' ? payload as ApiErrorBody : null;

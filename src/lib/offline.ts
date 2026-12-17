@@ -50,6 +50,25 @@ export const offlineHome: HomeFeed = {
   },
 };
 
+/** The home screen requires arrays for every rail; fall back per-field on malformed API data. */
+export function resolveHomeFeed(feed: Partial<HomeFeed> | null | undefined): HomeFeed {
+  if (!feed || !Array.isArray(feed.trending)) return offlineHome;
+  return {
+    ...offlineHome,
+    ...feed,
+    trending: feed.trending,
+    popular: Array.isArray(feed.popular) ? feed.popular : offlineHome.popular,
+    topRated: Array.isArray(feed.topRated) ? feed.topRated : offlineHome.topRated,
+    upcoming: Array.isArray(feed.upcoming) ? feed.upcoming : [],
+    nowPlaying: Array.isArray(feed.nowPlaying) ? feed.nowPlaying : [],
+    regional: Array.isArray(feed.regional) ? feed.regional : [],
+    genres: Array.isArray(feed.genres) ? feed.genres : offlineHome.genres,
+    country: typeof feed.country === 'string' ? feed.country : offlineHome.country,
+    source: feed.source === 'tmdb' ? 'tmdb' : 'offline',
+    sections: feed.sections ?? offlineHome.sections,
+  };
+}
+
 export function offlineDetail(id: number): MovieDetail | null {
   const movie = byId.get(id);
   if (!movie) return null;
