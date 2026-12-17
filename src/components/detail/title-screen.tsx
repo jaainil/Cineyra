@@ -123,6 +123,9 @@ const seasonMotion = css.create({
   },
 });
 
+/** Episodes shown before the list is expanded, so sections below stay reachable. */
+const EPISODE_PREVIEW_COUNT = 2;
+
 function showAsMovie(show: ShowDetail['similar'][number]): MovieSummary {
   return {
     id: show.id,
@@ -195,6 +198,14 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const seasonEpisodes = episodesQuery.data?.episodes ?? [];
   const loggedEpisodes =
     progressQuery.data?.episodes.filter((item) => item.showId === movieId) ?? [];
+  const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
+  const episodesExpanded =
+    selectedSeason !== undefined && expandedSeason === selectedSeason.number;
+  const episodesCollapsible = seasonEpisodes.length > EPISODE_PREVIEW_COUNT;
+  const visibleEpisodes =
+    episodesExpanded || !episodesCollapsible
+      ? seasonEpisodes
+      : seasonEpisodes.slice(0, EPISODE_PREVIEW_COUNT);
   const [watchDate, setWatchDate] = useState('');
   const [episodeBusy, setEpisodeBusy] = useState(false);
   const [episodeError, setEpisodeError] = useState('');
@@ -911,7 +922,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
                   style={styles.episodeSkeletonList}>
-                  {[0, 1, 2].map((index) => (
+                  {[0, 1].map((index) => (
                     <View key={index} style={styles.episodeSkeletonRow}>
                       <View style={styles.episodeSkeletonText}>
                         <Skeleton width="68%" height={12} />
@@ -934,43 +945,87 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   </Text>
                 </PressScale>
               ) : null}
-              {seasonEpisodes.map((episode) => {
-                const log = loggedEpisodes.find(
-                  (item) => item.season === selectedSeason?.number && item.episode === episode.number
-                );
-                const waiting = !episode.airDate || getReleaseStatus(episode.airDate).kind === 'upcoming';
-                return (
-                  <PressScale
-                    key={episode.number}
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={`Episode ${episode.number}: ${episode.title}${
-                      log ? ', watched' : waiting ? ', not aired yet' : ''
-                    }`}
-                    accessibilityState={{ checked: !!log, disabled: waiting }}
-                    disabled={waiting || episodeBusy}
-                    haptic="selection"
-                    onPress={() => void logEpisodes(!log, episode.number)}
-                    style={[
-                      styles.episodeRow,
-                      log && styles.episodeRowDone,
-                      waiting && styles.episodeRowWaiting,
-                    ]}>
-                    <View style={styles.episodeText}>
-                      <Text style={styles.episodeTitle} numberOfLines={2}>
-                        {episode.number}. {episode.title}
-                      </Text>
-                      <Text style={styles.episodeMeta}>
-                        {log ? `Watched ${log.watchedAt.slice(0, 10)}` : episode.airDate ?? 'Date TBA'}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name={log ? 'checkmark-circle' : waiting ? 'time-outline' : 'ellipse-outline'}
-                      size={22}
-                      color={log ? colors.gold : colors.textSecondary}
+              {visibleEpisodes.length ? (
+                <View style={styles.episodeListWrap}>
+                  <View style={styles.episodeList}>
+                    {visibleEpisodes.map((episode) => {
+                      const log = loggedEpisodes.find(
+                        (item) => item.season === selectedSeason?.number && item.episode === episode.number
+                      );
+                      const waiting = !episode.airDate || getReleaseStatus(episode.airDate).kind === 'upcoming';
+                      return (
+                        <PressScale
+                          key={episode.number}
+                          accessibilityRole="checkbox"
+                          accessibilityLabel={`Episode ${episode.number}: ${episode.title}${
+                            log ? ', watched' : waiting ? ', not aired yet' : ''
+                          }`}
+                          accessibilityState={{ checked: !!log, disabled: waiting }}
+                          disabled={waiting || episodeBusy}
+                          haptic="selection"
+                          onPress={() => void logEpisodes(!log, episode.number)}
+                          style={[
+                            styles.episodeRow,
+                            log && styles.episodeRowDone,
+                            waiting && styles.episodeRowWaiting,
+                          ]}>
+                          <View style={styles.episodeText}>
+                            <Text style={styles.episodeTitle} numberOfLines={2}>
+                              {episode.number}. {episode.title}
+                            </Text>
+                            <Text style={styles.episodeMeta}>
+                              {log ? `Watched ${log.watchedAt.slice(0, 10)}` : episode.airDate ?? 'Date TBA'}
+                            </Text>
+                          </View>
+                          <Ionicons
+                            name={log ? 'checkmark-circle' : waiting ? 'time-outline' : 'ellipse-outline'}
+                            size={22}
+                            color={log ? colors.gold : colors.textSecondary}
+                          />
+                        </PressScale>
+                      );
+                    })}
+                  </View>
+                  {episodesCollapsible && !episodesExpanded ? (
+                    <LinearGradient
+                      pointerEvents="none"
+                      colors={['rgba(11,10,8,0)', 'rgba(11,10,8,0)', colors.ink]}
+                      locations={[0, 0.4, 1]}
+                      style={styles.episodeFade}
                     />
-                  </PressScale>
-                );
-              })}
+                  ) : null}
+                </View>
+              ) : null}
+              {episodesCollapsible ? (
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    episodesExpanded
+                      ? 'Show fewer episodes'
+                      : `Show all ${seasonEpisodes.length} episodes`
+                  }
+                  accessibilityState={{ expanded: episodesExpanded }}
+                  haptic="selection"
+                  hitSlop={6}
+                  onPress={() =>
+                    setExpandedSeason((current) =>
+                      current === selectedSeason?.number ? null : (selectedSeason?.number ?? null)
+                    )
+                  }
+                  containerStyle={styles.episodeToggleWrap}
+                  style={styles.episodeToggle}>
+                  <Text style={styles.episodeToggleText}>
+                    {episodesExpanded
+                      ? 'Show fewer episodes'
+                      : `Show all ${seasonEpisodes.length} episodes`}
+                  </Text>
+                  <Ionicons
+                    name={episodesExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={15}
+                    color={colors.gold}
+                  />
+                </PressScale>
+              ) : null}
             </View>
           ) : null}
 
@@ -2217,6 +2272,32 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   episodeError: { color: colors.danger, fontFamily: fonts.medium, fontSize: 12.5 },
+  episodeListWrap: { position: 'relative' },
+  episodeList: { gap: 8 },
+  episodeFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 36,
+  },
+  episodeToggleWrap: { alignSelf: 'center' },
+  episodeToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.35)',
+  },
+  episodeToggleText: {
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+  },
   episodeRow: {
     flexDirection: 'row',
     alignItems: 'center',
