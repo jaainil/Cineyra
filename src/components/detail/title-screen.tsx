@@ -27,19 +27,17 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ReviewsSection } from '@/components/detail/reviews-section';
 import { Avatar } from '@/components/ui/avatar';
+import { CommunityPulse } from '@/components/ui/community-pulse';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { MovieRail } from '@/components/ui/movie-rail';
 import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
 import { RatingBar, StarRating } from '@/components/ui/rating';
 import { Reveal } from '@/components/ui/reveal';
-import { ReviewCard } from '@/components/ui/review-card';
-import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TmdbAttribution } from '@/components/ui/tmdb-attribution';
-import { VibeChart } from '@/components/ui/vibe-chart';
-import { VerdictChart } from '@/components/ui/verdict-chart';
 import { CSS_EASE_OUT, DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
@@ -165,7 +163,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   );
   const progressQuery = useApi<ShowProgress>(!isMovie && user ? '/api/tv/progress' : null);
   const [season, setSeason] = useState<number | undefined>(initialSeason);
-  const [hiddenReviews, setHiddenReviews] = useState<Set<number>>(new Set());
 
   const detail: Detail | null = useMemo(() => {
     if (isMovie) {
@@ -1218,103 +1215,16 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             </View>
           ) : null}
 
-          <View style={styles.reviewsSection}>
-            <VerdictChart stats={community} />
-            <VibeChart stats={community} />
-            <View style={styles.reviewsHeader}>
-              <SectionHeader
-                title="Reviews"
-                eyebrow={
-                  communityCount
-                    ? `${communityRating.toFixed(1)}/10 from ${communityCount} ${communityCount === 1 ? 'rating' : 'ratings'}`
-                    : `${reviews.length} ${reviews.length === 1 ? 'voice' : 'voices'} on this ${noun}`
-                }
-              />
-              <PressScale
-                haptic="selection"
-                hitSlop={6}
-                onPress={openReview}
-                style={styles.writeSmall}>
-                <Ionicons name="create-outline" size={14} color={colors.ink} />
-                <Text style={styles.writeSmallText}>
-                  {myReview ? 'Edit yours' : 'Write one'}
-                </Text>
-              </PressScale>
-            </View>
-
-            {myReview ? (
-              <View style={styles.myReview}>
-                <StarRating value={myReview.rating} size={12} showValue />
-                <Text style={styles.myReviewBody}>{myReview.body}</Text>
-                <PressScale
-                  haptic="selection"
-                  onPress={openReview}
-                  containerStyle={styles.myReviewEditWrap}
-                  style={styles.myReviewEdit}>
-                  <Text style={styles.myReviewEditText}>Edit your review</Text>
-                </PressScale>
-              </View>
-            ) : null}
-
-            {reviews.filter((review) => !review.isMine).length ? (
-              <View style={styles.reviewList}>
-                {reviews
-                  .filter((review) => !review.isMine && !hiddenReviews.has(review.id))
-                  .slice(0, 6)
-                  .map((review) => (
-                    <ReviewCard
-                      key={review.id}
-                      review={review}
-                      compact
-                      onHidden={(id) =>
-                        setHiddenReviews((previous) => new Set(previous).add(id))
-                      }
-                    />
-                  ))}
-              </View>
-            ) : reviewsQuery.isLoading ? (
-              <View
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                style={styles.reviewSkeletons}>
-                {[0, 1].map((index) => (
-                  <View key={index} style={styles.reviewSkeletonCard}>
-                    <View style={styles.reviewSkeletonHeader}>
-                      <Skeleton width={30} height={30} radius={15} />
-                      <Skeleton width="45%" height={11} />
-                    </View>
-                    <View style={styles.reviewSkeletonBody}>
-                      <Skeleton width={56} height={84} radius={8} />
-                      <View style={styles.reviewSkeletonLines}>
-                        <Skeleton width="64%" height={12} />
-                        <Skeleton width="100%" height={10} />
-                        <Skeleton width="88%" height={10} />
-                      </View>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            ) : reviewsQuery.error && !reviewsQuery.data ? (
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel="Retry loading reviews"
-                haptic="selection"
-                hitSlop={8}
-                onPress={reviewsQuery.refresh}
-                style={styles.firstReview}>
-                <Ionicons name="cloud-offline-outline" size={18} color={colors.danger} />
-                <Text style={styles.firstReviewText}>
-                  Couldn’t load reviews. Tap to retry.
-                </Text>
-              </PressScale>
-            ) : !myReview ? (
-              <View style={styles.firstReview}>
-                <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.gold} />
-                <Text style={styles.firstReviewText}>
-                  No one has reviewed this {noun} yet. Be the first.
-                </Text>
-              </View>
-            ) : null}
+          <View style={styles.communitySection}>
+            <CommunityPulse stats={community} />
+            <ReviewsSection
+              reviews={reviews}
+              loading={reviewsQuery.isLoading}
+              error={reviewsQuery.error}
+              onRetry={reviewsQuery.refresh}
+              onWrite={openReview}
+              noun={noun}
+            />
           </View>
 
           {detail.similar.length ? (
@@ -2104,7 +2014,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 13,
   },
-  reviewsSection: { gap: 10 },
+  communitySection: { gap: 24 },
   reviewToastWrap: {
     position: 'absolute',
     left: 16,
@@ -2157,67 +2067,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: fonts.bold,
     fontSize: 10.5,
-  },
-  reviewsHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 10,
-    marginLeft: -20,
-  },
-  writeSmall: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minHeight: 36,
-    paddingHorizontal: 10,
-    borderRadius: radius.pill,
-    backgroundColor: colors.gold,
-    marginBottom: 4,
-  },
-  writeSmallText: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
-    fontSize: 10.5,
-  },
-  myReview: {
-    backgroundColor: 'rgba(233,182,76,0.06)',
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.28)',
-    padding: 12,
-    gap: 8,
-  },
-  myReviewBody: {
-    color: colors.textSecondary,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 19,
-  },
-  myReviewEditWrap: { alignSelf: 'flex-start' },
-  myReviewEdit: {},
-  myReviewEditText: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10.5,
-  },
-  reviewList: { gap: 10 },
-  reviewsLoading: { paddingVertical: 20 },
-  firstReview: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: radius.lg,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  firstReviewText: {
-    flex: 1,
-    color: colors.textSecondary,
-    fontFamily: fonts.body,
-    fontSize: 12,
   },
   similarWrap: { marginHorizontal: -20 },
   pressed: { opacity: 0.7 },
@@ -2327,23 +2176,4 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   episodeSkeletonText: { flex: 1, gap: 5 },
-  reviewSkeletons: { gap: 10 },
-  reviewSkeletonCard: {
-    padding: 12,
-    gap: 10,
-    borderRadius: radius.lg,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  reviewSkeletonHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-  },
-  reviewSkeletonBody: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  reviewSkeletonLines: { flex: 1, gap: 6, paddingTop: 2 },
 });

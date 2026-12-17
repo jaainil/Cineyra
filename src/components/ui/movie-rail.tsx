@@ -40,7 +40,7 @@ export const MovieRail = memo(function MovieRail({
   badgeLabels,
   subtitles,
   loading,
-  mediaType = 'movie',
+  mediaType,
   showReasons,
   onFeedback,
 }: MovieRailProps) {
@@ -76,24 +76,28 @@ export const MovieRail = memo(function MovieRail({
       <FlatList
         horizontal
         data={movies}
-        keyExtractor={(movie) => `${mediaType}:${movie.id}`}
+        keyExtractor={(movie) => `${mediaType ?? movie.mediaType}:${movie.id}`}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
-        renderItem={({ item, index }) => (
-          <PosterCard
-            movie={item}
-            mediaType={mediaType}
-            width={cardWidth}
-            rank={ranked ? rankOffset + index + 1 : undefined}
-            entry={getEntryFor(mediaType, item.id)}
-            communityCount={communityCounts?.[item.id]}
-            badgeLabel={badgeLabels?.[item.id]}
-            subtitle={subtitles?.[item.id]}
-            reason={showReasons ? (item as RecommendationMovie).reason : undefined}
-            onFeedback={onFeedback}
-          />
-        )}
+        renderItem={({ item, index }) => {
+          const kind = mediaType ?? item.mediaType;
+          return (
+            <PosterCard
+              movie={item}
+              mediaType={kind}
+              width={cardWidth}
+              rank={ranked ? rankOffset + index + 1 : undefined}
+              entry={getEntryFor(kind, item.id)}
+              typeLabel={!mediaType && kind === 'tv' ? 'Series' : undefined}
+              communityCount={communityCounts?.[item.id]}
+              badgeLabel={badgeLabels?.[item.id]}
+              subtitle={subtitles?.[item.id]}
+              reason={showReasons ? (item as RecommendationMovie).reason : undefined}
+              onFeedback={onFeedback}
+            />
+          );
+        }}
         windowSize={5}
         initialNumToRender={6}
         maxToRenderPerBatch={8}
