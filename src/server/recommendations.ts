@@ -13,6 +13,10 @@ import {
   getRecommendationInputs,
   type WatchlistSeed,
 } from '@/server/recommendation-data';
+import {
+  recordContextualImpressionReceipt,
+  recordFeedImpressionReceipt,
+} from '@/server/recommendation-impressions';
 import { MODEL_VERSION, type CommunityMood } from '@/server/recommendation-types';
 import {
   affinity,
@@ -118,7 +122,10 @@ function clamp01(value: number) {
 }
 
 function requestId() {
-  return `rec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const random = typeof globalThis.crypto?.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID().replace(/-/g, '')
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  return `rec_${random.slice(0, 48)}`;
 }
 
 function asRecommendation(movie: MovieSummary, reason?: string): RecommendationMovie {
@@ -146,9 +153,14 @@ export async function getPersonalizedRecommendations(
 ): Promise<RecommendationFeed> {
   const key = await recommendationCacheKey(userId, 'feed');
   const cached = await cacheGet<RecommendationFeed>(key);
-  if (cached) return { ...cached, requestId: requestId() };
+  if (cached) {
+    const feed = { ...cached, requestId: requestId() };
+    await recordFeedImpressionReceipt(userId, feed);
+    return feed;
+  }
   const feed = await buildRecommendations(userId, signal);
   await cacheSet(key, feed, RECOMMENDATION_CACHE_TTL_SECONDS);
+  await recordFeedImpressionReceipt(userId, feed);
   return feed;
 }
 
@@ -487,12 +499,32 @@ async function buildCandidates(input: {
   // cannot occupy every upstream slot.
   let active = 0;
   const waiters: (() => void)[] = [];
+  function abortError() {
+    return poolSignal.reason instanceof Error
+      ? poolSignal.reason
+      : new Error('Candidate retrieval deadline reached');
+  }
   async function limited<T>(work: () => Promise<T>): Promise<T> {
+    if (poolSignal.aborted) throw abortError();
     if (active >= MAX_POOL_CONCURRENCY) {
-      await new Promise<void>((resolve) => waiters.push(resolve));
+      await new Promise<void>((resolve, reject) => {
+        const wake = () => {
+          poolSignal.removeEventListener('abort', onAbort);
+          resolve();
+        };
+        const onAbort = () => {
+          const index = waiters.indexOf(wake);
+          if (index >= 0) waiters.splice(index, 1);
+          reject(abortError());
+        };
+        waiters.push(wake);
+        poolSignal.addEventListener('abort', onAbort, { once: true });
+      });
+      if (poolSignal.aborted) throw abortError();
     }
     active += 1;
     try {
+      poolSignal.throwIfAborted();
       return await work();
     } finally {
       active -= 1;
@@ -882,18 +914,25 @@ async function rankRecommendations(
   ];
   const loaded = new Map<number, Seed>();
   const remainingLookups = { positive: 6, negative: 2 };
-  const loads = seedSignals.map(async (seedSignal) => {
-    let movie = catalogById.get(seedSignal.movieId);
+  // Seed details are useful evidence but must never outlive the candidate
+  // deadline: abort their TMDB reads once the retrieval window closes.
+  const seedAbort = new AbortController();
+  const seedSignal = signal
+    ? AbortSignal.any([signal, seedAbort.signal])
+    : seedAbort.signal;
+  const seedTimer = setTimeout(() => {
+    seedAbort.abort(new Error('Seed detail deadline reached'));
+  }, CANDIDATE_DEADLINE_MS);
+  const loads = seedSignals.map(async (seed) => {
+    let movie = catalogById.get(seed.movieId);
     if (!movie) {
-      const kind = seedSignal.score > 0 ? 'positive' : 'negative';
+      const kind = seed.score > 0 ? 'positive' : 'negative';
       if (!remainingLookups[kind]) return;
       remainingLookups[kind] -= 1;
-      signal?.throwIfAborted();
-      movie = (signal
-        ? await getMovieSummary(seedSignal.movieId, signal).catch(() => undefined)
-        : await getMovieSummary(seedSignal.movieId).catch(() => undefined));
+      seedSignal.throwIfAborted();
+      movie = await getMovieSummary(seed.movieId, seedSignal).catch(() => undefined);
     }
-    if (movie) loaded.set(seedSignal.movieId, { movie, signal: seedSignal, vector: embedMovie(movie) });
+    if (movie) loaded.set(seed.movieId, { movie, signal: seed, vector: embedMovie(movie) });
   });
   const currentSeeds = () => seedSignals.flatMap((signal) => loaded.get(signal.movieId) ?? []);
   const evidence = Promise.allSettled(loads).then(() => {
@@ -903,6 +942,10 @@ async function rankRecommendations(
       liked: seeds.filter(isLiked),
     };
   });
+  void evidence.then(
+    () => clearTimeout(seedTimer),
+    () => clearTimeout(seedTimer)
+  );
   const candidates = await buildCandidates({ taste, evidence, country, context, signal, initialLiked: currentSeeds().filter(isLiked) });
   // Freeze the available metadata at the retrieval deadline; late detail calls
   // warm TMDB's cache for next time without blocking this response.
@@ -967,7 +1010,11 @@ export async function getContextualRecommendations(
   ]);
   const cacheKey = await recommendationCacheKey(userId, 'contextual', cacheSuffix);
   const cached = await cacheGet<ContextualRecommendation>(cacheKey);
-  if (cached) return { ...cached, requestId: requestId() };
+  if (cached) {
+    const result = { ...cached, requestId: requestId() };
+    await recordContextualImpressionReceipt(userId, result);
+    return result;
+  }
 
   const input = await getRecommendationInputs(userId);
   const signals = consolidateSignals(input.signals, input);
@@ -981,5 +1028,6 @@ export async function getContextualRecommendations(
     tasteDna: profile.dna,
   };
   await cacheSet(cacheKey, result, RECOMMENDATION_CACHE_TTL_SECONDS);
+  await recordContextualImpressionReceipt(userId, result);
   return result;
 }

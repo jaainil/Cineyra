@@ -1,6 +1,7 @@
 import { getCollection } from '@/server/collections';
 import { getRequestCountry } from '@/server/region';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { apiError } from '@/server/log';
 
 export async function GET(request: Request, { id }: Record<string, string>) {
   const limited = await enforceRateLimit(request, {
@@ -11,15 +12,19 @@ export async function GET(request: Request, { id }: Record<string, string>) {
   if (limited) return limited;
 
   const country = await getRequestCountry(request);
-  const collection = await getCollection(id, country);
-  if (!collection) {
-    return Response.json({ error: 'Collection not found' }, { status: 404 });
+  try {
+    const collection = await getCollection(id, country);
+    if (!collection) {
+      return Response.json({ error: 'Collection not found' }, { status: 404 });
+    }
+    return Response.json(collection, {
+      headers: {
+        'Cache-Control': 'private, no-store',
+        Vary: 'Authorization',
+        'X-Country': country,
+      },
+    });
+  } catch (error) {
+    return apiError(request, 'collections.detail', error);
   }
-  return Response.json(collection, {
-    headers: {
-      'Cache-Control': 'private, no-store',
-      Vary: 'Authorization',
-      'X-Country': country,
-    },
-  });
 }

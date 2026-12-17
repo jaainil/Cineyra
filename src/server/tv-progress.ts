@@ -1,6 +1,46 @@
 import { getSql, lockWrite, type Sql } from '@/server/db';
 import { invalidateProfile } from '@/server/profile-cache';
-import type { Episode, Show } from '@/types/tv';
+import type { Episode, Show, ShowProgress } from '@/types/tv';
+
+const MAX_PROGRESS_LIMIT = 2000;
+
+export async function getTvProgressPage(
+  userId: string,
+  options: { showId?: number; limit?: number; offset?: number } = {}
+): Promise<ShowProgress> {
+  const sql = getSql();
+  const pageSize = Math.min(
+    Math.max(Math.floor(options.limit ?? 500) || 0, 1),
+    MAX_PROGRESS_LIMIT
+  );
+  const skip = Math.max(Math.floor(options.offset ?? 0) || 0, 0);
+  const { showId } = options;
+  // Fetch one extra row so we can return a next-page offset without a COUNT
+  // query. showId scopes the read for the title screen, so a long watch
+  // history across many series is never serialized into one response.
+  const shows = showId === undefined
+    ? await sql`select movie_id as id, title, poster_path as "posterPath", release_date as "releaseDate"
+        from public.entries where user_id = ${userId} and media_type = 'tv' order by updated_at desc`
+    : await sql`select movie_id as id, title, poster_path as "posterPath", release_date as "releaseDate"
+        from public.entries where user_id = ${userId} and media_type = 'tv' and movie_id = ${showId}
+        order by updated_at desc`;
+  const rows = showId === undefined
+    ? await sql`select show_id as "showId", season, episode, watched_at as "watchedAt"
+        from public.tv_episodes_watched where user_id = ${userId}
+        order by watched_at desc, show_id, season, episode
+        limit ${pageSize + 1} offset ${skip}`
+    : await sql`select show_id as "showId", season, episode, watched_at as "watchedAt"
+        from public.tv_episodes_watched where user_id = ${userId} and show_id = ${showId}
+        order by watched_at desc, show_id, season, episode
+        limit ${pageSize + 1} offset ${skip}`;
+  const hasMore = rows.length > pageSize;
+  const episodes = (hasMore ? rows.slice(0, pageSize) : rows) as ShowProgress['episodes'];
+  return {
+    shows: shows as Show[],
+    episodes,
+    nextOffset: hasMore ? skip + pageSize : null,
+  };
+}
 
 export function lockTvEntry(sql: Sql, userId: string, showId: number) {
   return lockWrite(sql, `tv-entry:${userId}:${showId}`);

@@ -3,8 +3,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
-import { router, useFocusEffect } from 'expo-router';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router } from 'expo-router';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -42,6 +42,7 @@ import { CSS_EASE_OUT, DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
 import { useApi } from '@/hooks/use-api';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { availableReminderOptions, useReleaseReminder } from '@/lib/release-reminder';
 import { useAuth } from '@/lib/auth-context';
 import { compactNumber, countryName, formatDate, formatRuntime, formatUsd, releaseYear } from '@/lib/format';
@@ -172,7 +173,11 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const reviewsQuery = useApi<{ reviews: Review[] }>(
     Number.isFinite(movieId) ? `/api/reviews?movieId=${movieId}&mediaType=${mediaType}` : null
   );
-  const progressQuery = useApi<ShowProgress>(!isMovie && user ? '/api/tv/progress' : null);
+  const progressQuery = useApi<ShowProgress>(
+    !isMovie && user && Number.isFinite(movieId)
+      ? `/api/tv/progress?showId=${movieId}&limit=2000`
+      : null
+  );
   const [season, setSeason] = useState<number | undefined>(initialSeason);
 
   const detail: Detail | null = useMemo(() => {
@@ -204,8 +209,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
       : null
   );
   const seasonEpisodes = episodesQuery.data?.episodes ?? [];
-  const loggedEpisodes =
-    progressQuery.data?.episodes.filter((item) => item.showId === movieId) ?? [];
+  const loggedEpisodes = progressQuery.data?.episodes ?? [];
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const episodesExpanded =
     selectedSeason !== undefined && expandedSeason === selectedSeason.number;
@@ -233,16 +237,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     optimisticRating !== undefined ? optimisticRating : (entry?.rating ?? null);
   const manuallyWatched = entry?.tvManuallyWatched ?? (entry?.status === 'watched');
 
-  useFocusEffect(
-    useCallback(() => {
-      reviewsQuery.refresh();
-      movieQuery.refresh();
-      showQuery.refresh();
-      progressQuery.refresh();
-      void refresh();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [movieId, mediaType])
-  );
+  useRefreshOnFocus(() => {
+    reviewsQuery.refresh();
+    movieQuery.refresh();
+    showQuery.refresh();
+    progressQuery.refresh();
+    void refresh();
+  }, `${mediaType}:${movieId}`);
 
   async function logEpisodes(watched: boolean, episode?: number, wholeSeason = false) {
     if (!user) {

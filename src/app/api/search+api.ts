@@ -2,6 +2,7 @@ import { MAX_SEARCH_PAGE, searchCatalog } from '@/server/search';
 import { apiError } from '@/server/log';
 import { getSearchCorpus } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { readBoundedInt } from '@/server/validation';
 
 export async function GET(request: Request) {
   const limited = await enforceRateLimit(request, {
@@ -13,8 +14,8 @@ export async function GET(request: Request) {
 
   const params = new URL(request.url).searchParams;
   const pageParam = params.get('page');
-  const page = pageParam === null ? 1 : Number(pageParam);
-  if (!Number.isInteger(page) || page < 1 || page > MAX_SEARCH_PAGE) {
+  const page = pageParam === null ? 1 : readBoundedInt(pageParam, 1, MAX_SEARCH_PAGE);
+  if (page === null) {
     return Response.json({ error: 'Invalid page' }, { status: 400 });
   }
   const query = (params.get('query') ?? '').trim().slice(0, 120);

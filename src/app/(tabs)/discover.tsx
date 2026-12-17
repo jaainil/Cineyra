@@ -26,6 +26,7 @@ import { CSS_EASE_OUT } from '@/constants/motion';
 import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
 import { api } from '@/lib/api';
+import { appendMorePage, createLoadMoreGate, discoverFilterKey } from '@/lib/discover-race';
 import { useAccountData } from '@/lib/account-data';
 import { useAuth } from '@/lib/auth-context';
 import { useLibrary } from '@/lib/library-context';
@@ -179,7 +180,8 @@ function DiscoverContent() {
     page: number;
     totalPages?: number;
   }>({ key: '', items: [], page: 1 });
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingRequest, setLoadingRequest] = useState<{ key: string; id: number } | null>(null);
+  const moreGate = useRef(createLoadMoreGate());
   const [moreError, setMoreError] = useState<{ key: string; message: string } | null>(null);
 
   // Refresh regional results when the tab comes back into focus (for example
@@ -211,7 +213,13 @@ function DiscoverContent() {
     : showForYou
       ? false
       : (movies.isLoading && !movies.data) || (includeSeries && shows.isLoading && !shows.data);
-  const filterKey = JSON.stringify([user?.id ?? null, isSearching ? 'search' : 'browse', debounced, genre ?? null, effectiveSort]);
+  const filterKey = discoverFilterKey({
+    userId: user?.id,
+    isSearching,
+    debounced,
+    genre,
+    effectiveSort,
+  });
 
   useEffect(() => {
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -293,33 +301,36 @@ function DiscoverContent() {
   const lastLoadedPage = more.key === filterKey ? more.page : (pageData?.page ?? 1);
   const totalPages = (more.key === filterKey ? more.totalPages : undefined) ?? pageData?.totalPages ?? 1;
   const canLoadMore = !showForYou && !!pageData && lastLoadedPage < totalPages;
+  // The gate blocks duplicate requests per filter; the state only drives the
+  // footer spinner. A request from another filter is hidden immediately.
+  const loadingMore = loadingRequest?.key === filterKey;
 
   async function loadMore() {
-    if (loadingMore || !canLoadMore) return;
-    setLoadingMore(true);
+    if (!canLoadMore) return;
+    const key = filterKey;
+    const requestId = moreGate.current.start(key);
+    if (requestId === null) return;
+    setLoadingRequest({ key, id: requestId });
     setMoreError(null);
     try {
       const nextPage = lastLoadedPage + 1;
       const payload = isSearching
         ? await api<CatalogSearch>(`/api/search?query=${encodeURIComponent(debounced)}&page=${nextPage}`)
         : await api<SearchResults>(`/api/movies/discover?${genre ? `genre=${genre}&` : ''}sort=${browseSort}&page=${nextPage}`);
-      if (payload.page !== nextPage) throw new Error('Could not load the requested page. Try again.');
-      setMore({
-        key: filterKey,
-        items: [
-          ...(more.key === filterKey ? more.items : []),
-          ...(Array.isArray(payload?.results) ? payload.results : []),
-        ],
-        page: nextPage,
-        totalPages: payload.totalPages,
-      });
+      // A response that lands after the filter changed belongs to the old view.
+      if (!moreGate.current.isCurrent(key, requestId)) return;
+      setMore((current) => appendMorePage(current, key, nextPage, payload));
     } catch (error) {
+      if (!moreGate.current.isCurrent(key, requestId)) return;
       setMoreError({
-        key: filterKey,
+        key,
         message: error instanceof Error ? error.message : 'Could not load more titles.',
       });
     } finally {
-      setLoadingMore(false);
+      moreGate.current.finish(key, requestId);
+      setLoadingRequest((current) =>
+        current?.key === key && current.id === requestId ? null : current
+      );
     }
   }
 

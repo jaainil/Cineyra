@@ -18,7 +18,6 @@ type ActionResult =
   | { ok: false; needsAuth?: boolean; error?: string };
 
 type MovieInput = Pick<MovieSummary, 'id' | 'title' | 'posterPath' | 'releaseDate'> & {
-  runtime?: number;
   mediaType?: MediaKind;
 };
 
@@ -148,7 +147,6 @@ export function LibraryProvider({ children }: PropsWithChildren) {
             title: movie.title,
             posterPath: movie.posterPath,
             releaseDate: movie.releaseDate,
-            runtime: movie.runtime && movie.runtime > 0 ? movie.runtime : undefined,
             status: changes.status,
             rating: changes.rating,
             favorite: changes.favorite,

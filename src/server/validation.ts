@@ -86,3 +86,19 @@ export function parseBoundedInt(
   if (!Number.isInteger(parsed) || !Number.isFinite(parsed)) return null;
   return Math.min(max, Math.max(min, parsed));
 }
+
+/**
+ * Strict bounded integer parsing: values outside [min, max] are rejected
+ * instead of being clamped, so invalid pages/limits surface as 400s rather
+ * than silently loading a different page than the client requested.
+ */
+export function readBoundedInt(
+  value: string | number | null | undefined,
+  min: number,
+  max: number,
+): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) return null;
+  return parsed;
+}

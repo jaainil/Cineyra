@@ -1,6 +1,7 @@
 import { getRequestCountry } from '@/server/region';
 import { getReleaseCalendar, getSeasonReleases } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { apiError } from '@/server/log';
 import { readReleaseDate } from '@/server/validation';
 
 function monthBounds() {
@@ -38,18 +39,22 @@ export async function GET(request: Request) {
   }
 
   const country = await getRequestCountry(request);
-  const [calendar, seasons] = await Promise.all([
-    getReleaseCalendar(from, to, country),
-    getSeasonReleases(from, to, country).catch(() => null),
-  ]);
-  return Response.json(
-    { from, to, ...calendar, seasons },
-    {
-      headers: {
-        'Cache-Control': 'private, no-store',
-        Vary: 'Authorization',
-        'X-Country': country,
-      },
-    }
-  );
+  try {
+    const [calendar, seasons] = await Promise.all([
+      getReleaseCalendar(from, to, country),
+      getSeasonReleases(from, to, country).catch(() => null),
+    ]);
+    return Response.json(
+      { from, to, ...calendar, seasons },
+      {
+        headers: {
+          'Cache-Control': 'private, no-store',
+          Vary: 'Authorization',
+          'X-Country': country,
+        },
+      }
+    );
+  } catch (error) {
+    return apiError(request, 'movies.calendar', error);
+  }
 }

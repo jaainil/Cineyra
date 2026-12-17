@@ -1,5 +1,5 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Platform,
@@ -20,6 +20,7 @@ import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useTabVisited } from '@/hooks/use-tab-visited';
 import type { LibraryEntry } from '@/types/movie';
 import { useLibrary } from '@/lib/library-context';
@@ -69,11 +70,9 @@ function LibraryContent() {
   const [refreshing, setRefreshing] = useState(false);
   const [kind, setKind] = useState<KindFilter>('all');
 
-  useFocusEffect(
-    useCallback(() => {
-      void refresh();
-    }, [refresh])
-  );
+  useRefreshOnFocus(() => {
+    void refresh();
+  }, user?.id);
 
   const all = useMemo(() => Object.values(entries), [entries]);
   const scoped = useMemo(

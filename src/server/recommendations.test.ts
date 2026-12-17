@@ -55,7 +55,18 @@ describe('recommendation pipeline', () => {
     const result = getPersonalizedRecommendations('viewer');
     await vi.advanceTimersByTimeAsync(3500);
     const feed = await result;
-    expect(tmdb.getMovieSummary).toHaveBeenCalledWith(900_000);
+    expect(tmdb.getMovieSummary).toHaveBeenCalledWith(900_000, expect.any(AbortSignal));
+    const seedSignal = vi.mocked(tmdb.getMovieSummary).mock.calls[0]?.[1] as AbortSignal;
+    expect(seedSignal.aborted).toBe(true);
+
+    // Remote candidate pool reads receive a deadline signal too, so pending
+    // TMDB requests are cancelled rather than left running after the feed returns.
+    const poolSignals = vi.mocked(tmdb.discoverMoviePool).mock.calls
+      .map((call) => call[3])
+      .filter((signal): signal is AbortSignal => signal instanceof AbortSignal);
+    expect(poolSignals.length).toBeGreaterThan(0);
+    expect(poolSignals.every((signal) => signal.aborted)).toBe(true);
+
     const checked = vi.mocked(data.getRecommendationExclusions).mock.calls[0][1];
     const ids = [feed.hero, ...feed.rails.flatMap((rail) => rail.movies), ...(feed.reserve ?? [])]
       .map((movie) => movie?.id);
@@ -64,6 +75,42 @@ describe('recommendation pipeline', () => {
     expect(ids).not.toContain(checked[0]);
     expect(ids).not.toContain(checked[1]);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('settles at the deadline even when every remote pool and queued waiter is stuck', async () => {
+    vi.useFakeTimers();
+    vi.mocked(data.getRecommendationInputs).mockResolvedValue({
+      taste: {
+        ...taste,
+        genres: [1, 2, 3, 4, 5].map((id) => ({ id, name: `Genre ${id}`, count: 2 })) as TasteProfile['genres'],
+        languages: ['ko', 'ja', 'fr', 'es'],
+        industries: ['bollywood', 'korean', 'japanese', 'french'],
+        directors: [1, 2, 3].map((id) => ({ id, name: `Director ${id}`, profilePath: null })),
+        moods: ['Funny'],
+      },
+      signals: [],
+      feedback: [],
+      watchlist: [],
+      starterMovieIds: [900_010],
+      starterAt: undefined,
+    });
+    vi.mocked(tmdb.getMovieSummary).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(tmdb.discoverMoviePool).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(tmdb.getTrendingMoviePool).mockImplementation(() => new Promise(() => {}));
+
+    let settled = false;
+    const result = getPersonalizedRecommendations('viewer').then((feed) => {
+      settled = true;
+      return feed;
+    });
+    // Still waiting before the deadline fires.
+    await vi.advanceTimersByTimeAsync(3499);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const feed = await result;
+    expect(settled).toBe(true);
+    expect(feed.personalized).toBe(true);
+    expect(feed.hero).not.toBeNull();
   });
 
   it('applies duration to every remote pool and gives a reason only for the mood that matched', async () => {

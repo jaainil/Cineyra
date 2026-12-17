@@ -84,6 +84,8 @@ export default function NotificationsScreen() {
     }
   }, [user]);
 
+  // Unlike the tab screens, notifications has no useApi mount fetch: this
+  // focus effect is its only initial load, so it must run on first focus too.
   useFocusEffect(
     useCallback(() => {
       void load();

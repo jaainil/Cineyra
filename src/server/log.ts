@@ -1,3 +1,5 @@
+import { HttpError, UpstreamError, isDatabaseUnavailable } from '@/server/http-error';
+
 type LogFields = Record<string, unknown>;
 
 const SENSITIVE_KEY =
@@ -79,12 +81,80 @@ export function getRequestId(request?: Request) {
   }
 }
 
-/** Generic 500 for API routes; logs the real error and returns a request id. */
+/**
+ * Classifies and logs an API failure.
+ *
+ * - Explicit `HttpError`s keep their status/code (validation 400, not found 404).
+ * - Upstream (TMDB) and database availability failures become retryable 503s.
+ * - Unknown failures stay generic 500s with a request id for correlation.
+ */
 export function apiError(request: Request, event: string, error: unknown) {
   const requestId = getRequestId(request);
+
+  if (error instanceof HttpError) {
+    const headers: Record<string, string> = {
+      'Cache-Control': 'no-store',
+      ...error.headers,
+    };
+    if (error.status >= 500) {
+      logError(event, error, { requestId, code: error.code, status: error.status });
+      return Response.json(
+        { error: error.message, code: error.code, requestId },
+        { status: error.status, headers }
+      );
+    }
+    logWarn(event, {
+      requestId,
+      code: error.code,
+      status: error.status,
+      message: redactString(error.message),
+    });
+    return Response.json({ error: error.message, code: error.code }, { status: error.status, headers });
+  }
+
+  if (error instanceof UpstreamError) {
+    if (error.upstreamStatus === 404) {
+      logWarn(event, {
+        requestId,
+        code: 'not_found',
+        service: error.service,
+        status: 404,
+        message: redactString(error.message),
+      });
+      return Response.json(
+        { error: 'Not found', code: 'not_found' },
+        { status: 404, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    logError(event, error, {
+      requestId,
+      code: 'service_unavailable',
+      status: 503,
+      classification: 'upstream',
+      service: error.service,
+    });
+    return Response.json(
+      { error: 'Service temporarily unavailable. Please try again.', code: 'service_unavailable', requestId },
+      { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '5' } }
+    );
+  }
+
+  if (isDatabaseUnavailable(error)) {
+    logError(event, error, {
+      requestId,
+      code: 'service_unavailable',
+      status: 503,
+      classification: 'database',
+    });
+    return Response.json(
+      { error: 'Service temporarily unavailable. Please try again.', code: 'service_unavailable', requestId },
+      { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '5' } }
+    );
+  }
+
   logError(event, error, { requestId });
   return Response.json(
-    { error: 'Something went wrong. Please try again.', requestId },
+    { error: 'Something went wrong. Please try again.', code: 'internal_error', requestId },
     { status: 500, headers: { 'Cache-Control': 'no-store' } }
   );
 }

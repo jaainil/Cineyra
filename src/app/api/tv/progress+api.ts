@@ -1,10 +1,18 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { parseJsonBody } from '@/server/body';
-import { getSql } from '@/server/db';
+import { apiError } from '@/server/log';
 import { getSeason, getShow } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
-import { deleteTvEntry, removeTvEpisodes, saveTvProgress } from '@/server/tv-progress';
-import { parseBoundedInt } from '@/server/validation';
+import {
+  deleteTvEntry,
+  getTvProgressPage,
+  removeTvEpisodes,
+  saveTvProgress,
+} from '@/server/tv-progress';
+import { readBoundedInt } from '@/server/validation';
+
+const DEFAULT_PROGRESS_LIMIT = 500;
+const MAX_PROGRESS_LIMIT = 2000;
 
 export async function GET(request: Request) {
   const userId = await getUserId(request);
@@ -16,28 +24,35 @@ export async function GET(request: Request) {
     userId,
   });
   if (limited) return limited;
-  const params = new URL(request.url).searchParams;
-  const limit = parseBoundedInt(params.get('limit'), 1, 10_000);
-  if (params.has('limit') && limit === null) {
-    return Response.json({ error: 'Invalid limit' }, { status: 400 });
-  }
-  const offset = parseBoundedInt(params.get('offset'), 0, 1_000_000) ?? 0;
-  return readProgress(userId, limit ?? 10_000, offset);
-}
 
-async function readProgress(userId: string, episodesLimit = 10_000, episodesOffset = 0) {
-  const sql = getSql();
-  const [shows, episodes] = await Promise.all([
-    sql`select movie_id as id, title, poster_path as "posterPath", release_date as "releaseDate"
-        from public.entries where user_id = ${userId} and media_type = 'tv' order by updated_at desc`,
-    // Optional pagination for very large episode histories (bounded by the
-    // caller); the app's default read remains the complete set.
-    sql`select show_id as "showId", season, episode, watched_at as "watchedAt"
-        from public.tv_episodes_watched where user_id = ${userId}
-        order by watched_at desc, show_id, season, episode
-        limit ${Math.min(Math.max(Math.floor(episodesLimit) || 0, 0), 10_000)} offset ${Math.max(Math.floor(episodesOffset) || 0, 0)}`,
-  ]);
-  return Response.json({ shows, episodes }, { headers: { 'Cache-Control': 'no-store' } });
+  const params = new URL(request.url).searchParams;
+  let limit = DEFAULT_PROGRESS_LIMIT;
+  if (params.has('limit')) {
+    const parsed = readBoundedInt(params.get('limit'), 1, MAX_PROGRESS_LIMIT);
+    if (parsed === null) return Response.json({ error: 'Invalid limit' }, { status: 400 });
+    limit = parsed;
+  }
+  let offset = 0;
+  if (params.has('offset')) {
+    const parsed = readBoundedInt(params.get('offset'), 0, 1_000_000);
+    if (parsed === null) return Response.json({ error: 'Invalid offset' }, { status: 400 });
+    offset = parsed;
+  }
+  let showId: number | undefined;
+  if (params.has('showId')) {
+    const parsed = Number(params.get('showId'));
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 2147483647) {
+      return Response.json({ error: 'Invalid showId' }, { status: 400 });
+    }
+    showId = parsed;
+  }
+
+  try {
+    const page = await getTvProgressPage(userId, { showId, limit, offset });
+    return Response.json(page, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    return apiError(request, 'tv.progress.read', error);
+  }
 }
 
 export async function POST(request: Request) {
@@ -75,34 +90,38 @@ export async function POST(request: Request) {
       new Date(date).toISOString().slice(0, 10) !== date || date > today)) {
     return Response.json({ error: 'Use a valid watch date no later than today (YYYY-MM-DD).' }, { status: 400 });
   }
-  if (watched) {
-    const episodes = isSeason ? await getSeason(id, season) : [];
-    if (episodes === null) {
-      // TMDB could not be read — retryable 503, not "no episodes had aired".
-      return Response.json(
-        { error: 'Could not load episodes right now. Try again in a moment.' },
-        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+  try {
+    if (watched) {
+      const episodes = isSeason ? await getSeason(id, season) : [];
+      if (episodes === null) {
+        return Response.json(
+          { error: 'Season not found' },
+          { status: 404, headers: { 'Cache-Control': 'no-store' } },
+        );
+      }
+      const available = episodes.filter((item) =>
+        item.airDate && item.airDate <= (date ?? today) && (!isEpisode || item.number === episode)
       );
+      if (isSeason && !available.length) {
+        return Response.json({ error: 'No matching episodes had aired by that watch date.' }, { status: 400 });
+      }
+      const show = await getShow(id);
+      if (!show) {
+        return Response.json(
+          { error: 'Series not found' },
+          { status: 404, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+      const watchedAt = date ? `${date}T12:00:00Z` : null;
+      await saveTvProgress(userId, show, watchedAt, season, available);
+    } else if (isSeason) {
+      await removeTvEpisodes(userId, id, season, episode);
+    } else {
+      await deleteTvEntry(userId, id);
     }
-    const available = episodes.filter((item) =>
-      item.airDate && item.airDate <= (date ?? today) && (!isEpisode || item.number === episode)
-    );
-    if (isSeason && !available.length) {
-      return Response.json({ error: 'No matching episodes had aired by that watch date.' }, { status: 400 });
-    }
-    const show = await getShow(id);
-    if (!show) {
-      return Response.json(
-        { error: 'Could not load this series right now. Try again in a moment.' },
-        { status: 503, headers: { 'Cache-Control': 'no-store' } }
-      );
-    }
-    const watchedAt = date ? `${date}T12:00:00Z` : null;
-    await saveTvProgress(userId, show, watchedAt, season, available);
-  } else if (isSeason) {
-    await removeTvEpisodes(userId, id, season, episode);
-  } else {
-    await deleteTvEntry(userId, id);
+    const page = await getTvProgressPage(userId, { showId: id, limit: MAX_PROGRESS_LIMIT });
+    return Response.json(page, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    return apiError(request, 'tv.progress.write', error);
   }
-  return readProgress(userId);
 }

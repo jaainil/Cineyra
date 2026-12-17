@@ -1,6 +1,7 @@
 import { getRequestCountry } from '@/server/region';
 import { getNewTvReleases } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { apiError } from '@/server/log';
 import type { NewTvReleasesPayload } from '@/types/tv';
 
 export async function GET(request: Request) {
@@ -26,14 +27,7 @@ export async function GET(request: Request) {
         'X-Country': country,
       },
     });
-  } catch {
-    const payload: NewTvReleasesPayload = { releases: [], country, source: 'offline' };
-    return Response.json(payload, {
-      headers: {
-        'Cache-Control': 'private, no-store',
-        Vary: 'Authorization',
-        'X-Country': country,
-      },
-    });
+  } catch (error) {
+    return apiError(request, 'tv.newReleases', error);
   }
 }

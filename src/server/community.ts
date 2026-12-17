@@ -3,7 +3,7 @@ import { getSql, lockWrite } from '@/server/db';
 import { invalidateProfile, PROFILE_CACHE_STALE_SECONDS, PROFILE_CACHE_TTL_SECONDS, profileRevision } from '@/server/profile-cache';
 import { getPreferences } from '@/server/preferences';
 import { getSettings } from '@/server/settings';
-import { getMovieRuntime } from '@/server/tmdb';
+
 import { deleteTvEntry, lockTvEntry } from '@/server/tv-progress';
 import { getWatchMinutes } from '@/server/watch-time';
 import { readVerdict, VERDICTS, type Verdict } from '@/lib/verdict';
@@ -270,13 +270,12 @@ export async function saveEntry(userId: string, input: SaveEntryInput): Promise<
   const mediaType = input.mediaType === 'tv' ? 'tv' : 'movie';
   const rating = input.rating ?? null;
   const favorite = input.favorite ?? false;
+  // Runtime is resolved server-side by the library route before this call;
+  // never trust a client-supplied number, and do not trigger a second TMDB
+  // lookup per save here.
   const runtime =
-    mediaType === 'movie'
-      ? input.runtime && input.runtime > 0
-        ? Math.round(input.runtime)
-        : input.status === 'watched'
-          ? await getMovieRuntime(input.movieId)
-          : null
+    mediaType === 'movie' && input.runtime && input.runtime > 0
+      ? Math.round(input.runtime)
       : null;
 
   const tvManuallyWatched = mediaType === 'tv' && (input.tvManuallyWatched ?? input.status === 'watched');

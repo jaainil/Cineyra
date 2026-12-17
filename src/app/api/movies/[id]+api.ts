@@ -2,6 +2,7 @@ import { getMovieStats } from '@/server/community';
 import { getRequestCountry } from '@/server/region';
 import { getMovieDetail } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { apiError } from '@/server/log';
 
 export async function GET(request: Request, { id }: Record<string, string>) {
   const limited = await enforceRateLimit(request, {
@@ -17,23 +18,27 @@ export async function GET(request: Request, { id }: Record<string, string>) {
   }
 
   const country = await getRequestCountry(request);
-  const [movie, community] = await Promise.all([
-    getMovieDetail(movieId, country),
-    getMovieStats(movieId).catch(() => null),
-  ]);
+  try {
+    const [movie, community] = await Promise.all([
+      getMovieDetail(movieId, country),
+      getMovieStats(movieId).catch(() => null),
+    ]);
 
-  if (!movie) {
-    return Response.json({ error: 'Movie not found' }, { status: 404 });
-  }
-
-  return Response.json(
-    { ...movie, community: community ?? undefined },
-    {
-      headers: {
-        'Cache-Control': 'private, no-store',
-        Vary: 'Authorization',
-        'X-Country': country,
-      },
+    if (!movie) {
+      return Response.json({ error: 'Movie not found' }, { status: 404 });
     }
-  );
+
+    return Response.json(
+      { ...movie, community: community ?? undefined },
+      {
+        headers: {
+          'Cache-Control': 'private, no-store',
+          Vary: 'Authorization',
+          'X-Country': country,
+        },
+      }
+    );
+  } catch (error) {
+    return apiError(request, 'movies.detail', error);
+  }
 }

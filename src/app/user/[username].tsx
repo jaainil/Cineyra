@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
 import {
   RefreshControl,
   ScrollView,
@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { isNotFoundMessage, useApi } from '@/hooks/use-api';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useAuth } from '@/lib/auth-context';
 import { formatWatchTime } from '@/lib/format';
 import { entryToMovie } from '@/lib/movie-utils';
@@ -56,12 +57,9 @@ export default function UserProfileScreen() {
     [profile]
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      query.refresh();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [handle])
-  );
+  useRefreshOnFocus(() => {
+    query.refresh();
+  }, handle);
 
   async function onRefresh() {
     setRefreshing(true);

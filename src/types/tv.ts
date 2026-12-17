@@ -81,6 +81,8 @@ export type Episode = {
 export type ShowProgress = {
   shows: Show[];
   episodes: { showId: number; season: number; episode: number; watchedAt: string }[];
+  /** Offset for the next page of episodes, or null when this is the last page. */
+  nextOffset?: number | null;
 };
 
 /** The freshest thing a series has to offer right now. */

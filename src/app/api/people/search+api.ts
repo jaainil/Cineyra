@@ -1,5 +1,6 @@
 import { searchPeople } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { apiError } from '@/server/log';
 
 export async function GET(request: Request) {
   const limited = await enforceRateLimit(request, {
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
         },
       }
     );
-  } catch {
-    return Response.json({ people: [] }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    return apiError(request, 'people.search', error);
   }
 }

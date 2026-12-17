@@ -107,21 +107,9 @@ export async function POST(request: Request) {
     }
   }
 
-  let runtime: number | null | undefined;
-  if (body.runtime !== undefined) {
-    if (body.runtime === null) {
-      runtime = null;
-    } else {
-      const value = Number(body.runtime);
-      if (value === 0) runtime = null;
-      else if (!Number.isInteger(value) || value < 1 || value > 1500) {
-        return Response.json({ error: 'runtime must be 1-1500 minutes' }, { status: 400 });
-      } else runtime = value;
-    }
-  }
-
-  // Prefer TMDB's canonical title/poster/date for this id when reachable, so
-  // a client cannot file arbitrary titles under real ids in the feed.
+  // Prefer TMDB's canonical title/poster/date/runtime for this id when
+  // reachable, so a client cannot file arbitrary metadata (or inflated watch
+  // time) under real ids in the feed.
   const canonical = await resolveCatalogTitle(mediaType, movieId);
   let entry;
   try {
@@ -138,7 +126,7 @@ export async function POST(request: Request) {
       tvManuallyWatched: typeof body.tvManuallyWatched === 'boolean' ? body.tvManuallyWatched : undefined,
       rating,
       favorite: typeof body.favorite === 'boolean' ? body.favorite : undefined,
-      runtime,
+      runtime: mediaType === 'movie' ? canonical?.runtime ?? null : null,
     });
   } catch (error) {
     return apiError(request, 'library.save', error);

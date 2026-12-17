@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RefreshControl,
   FlatList,
@@ -39,6 +39,7 @@ import { DURATION, EASE_OUT } from '@/constants/motion';
 import { OTT_PROVIDERS, type OttProvider } from '@/constants/providers';
 import { colors, fonts, backdropUrl, posterUrl, radius, spacing, typeSize } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useAccountData } from '@/lib/account-data';
 import { useAuth } from '@/lib/auth-context';
 import { formatScore, releaseYear } from '@/lib/format';
@@ -219,12 +220,9 @@ export default function HomeScreen() {
     return { tvReleaseMovies: movies, tvReleaseBadges: badges, tvReleaseNotes: notes };
   }, [newReleases.data]);
 
-  useFocusEffect(
-    useCallback(() => {
-      reviews.refresh();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.id])
-  );
+  useRefreshOnFocus(() => {
+    reviews.refresh();
+  }, user?.id);
 
   const recommendationRequestId = recommendations?.requestId;
   const loggedRecommendation = useRef<string | null>(null);

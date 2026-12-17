@@ -2,6 +2,7 @@ import { isCountryProvider } from '@/server/providers';
 import { getRequestCountry } from '@/server/region';
 import { getShows } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { apiError } from '@/server/log';
 
 export async function GET(request: Request) {
   const limited = await enforceRateLimit(request, {
@@ -29,16 +30,7 @@ export async function GET(request: Request) {
       { shows, source: 'tmdb' },
       { headers: { 'Cache-Control': 'private, no-store', Vary: 'Authorization', 'X-Country': country } }
     );
-  } catch {
-    return Response.json(
-      { shows: [], source: 'offline' },
-      {
-        headers: {
-          'Cache-Control': 'private, no-store',
-          Vary: 'Authorization',
-          'X-Country': country,
-        },
-      }
-    );
+  } catch (error) {
+    return apiError(request, 'tv.catalog', error);
   }
 }

@@ -3,8 +3,18 @@ import { parseJsonBody } from '@/server/body';
 import { getSql } from '@/server/db';
 import { apiError } from '@/server/log';
 import { enforceRateLimit } from '@/server/rate-limit';
+import {
+  parseImpressionPayload,
+  readImpressionReceipt,
+  validateImpressionsAgainstReceipt,
+} from '@/server/recommendation-impressions';
 
-type RailPayload = { key: string; movieIds: number[] };
+function invalidImpressions(error: string) {
+  return Response.json(
+    { error, code: 'invalid_impressions' },
+    { status: 400, headers: { 'Cache-Control': 'no-store' } }
+  );
+}
 
 export async function POST(request: Request) {
   const userId = await getUserId(request);
@@ -20,39 +30,28 @@ export async function POST(request: Request) {
 
   const parsedBody = await parseJsonBody<Record<string, unknown>>(request);
   if (!parsedBody.ok) return parsedBody.response;
-  const body = parsedBody.body;
-  const requestId = typeof body?.requestId === 'string' ? body.requestId.slice(0, 80) : '';
-  const modelVersion = typeof body?.modelVersion === 'string'
-    ? body.modelVersion.slice(0, 40)
-    : null;
-  if (!requestId || !Array.isArray(body?.rails)) {
-    return Response.json({ error: 'Invalid impressions' }, { status: 400 });
-  }
-
-  const movieIds: number[] = [];
-  const railKeys: string[] = [];
-  const positions: number[] = [];
-  for (const rail of (body.rails as RailPayload[]).slice(0, 7)) {
-    if (!rail || typeof rail.key !== 'string' || !Array.isArray(rail.movieIds)) continue;
-    const key = rail.key.slice(0, 60);
-    rail.movieIds.slice(0, 80 - movieIds.length).forEach((id, index) => {
-      const movieId = Number(id);
-      if (!Number.isInteger(movieId) || movieId < 1 || movieId > 2147483647) return;
-      movieIds.push(movieId);
-      railKeys.push(key);
-      positions.push(index);
-    });
-  }
-  if (!movieIds.length) return Response.json({ ok: true });
+  const parsed = parseImpressionPayload(parsedBody.body);
+  if (!parsed.ok) return invalidImpressions(parsed.error);
 
   try {
+    const receipt = await readImpressionReceipt(userId, parsed.value.requestId);
+    if (!receipt) {
+      return invalidImpressions('Unknown or expired recommendation request.');
+    }
+    const validated = validateImpressionsAgainstReceipt(receipt, parsed.value);
+    if (!validated.ok) return invalidImpressions(validated.error);
+
     const sql = getSql();
     await sql`
       insert into public.recommendation_impressions
         (user_id, request_id, movie_id, rail_key, position, model_version)
-      select ${userId}::uuid, ${requestId}, movie_id, rail_key, position, ${modelVersion}
-      from unnest(${movieIds}::int[], ${railKeys}::text[], ${positions}::int[])
-        as rows(movie_id, rail_key, position)
+      select ${userId}::uuid, ${parsed.value.requestId}, movie_id, rail_key, position, model_version
+      from unnest(
+        ${validated.value.map((row) => row.movieId)}::int[],
+        ${validated.value.map((row) => row.railKey)}::text[],
+        ${validated.value.map((row) => row.position)}::int[],
+        ${validated.value.map((row) => row.modelVersion)}::text[]
+      ) as rows(movie_id, rail_key, position, model_version)
       on conflict do nothing
     `;
     return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });

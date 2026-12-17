@@ -1,7 +1,8 @@
 import catalogJson from '@/data/catalog.json';
 
 import { DEFAULT_COUNTRY_CODE, normalizeCountryCode, tmdbRegion } from '@/constants/countries';
-import { abortable, getRedis, redisKey } from '@/lib/redis';
+import { getRedis, redisKey } from '@/lib/redis';
+import { UpstreamError, isUpstreamNotFound } from '@/server/http-error';
 import { daysFromToday, pickTvRelease } from '@/lib/tv-release';
 
 import type {
@@ -58,17 +59,47 @@ const NEGATIVE_TTL = 2 * 60 * 1000;
 const FRESH_STALE_EXTRA = 30 * 60 * 1000;
 const MAX_CONCURRENT_FETCHES = 12;
 
-type CacheEntry<T = unknown> = { at: number; data?: T; negative?: boolean };
+type CacheEntry<T = unknown> = {
+  at: number;
+  data?: T;
+  negative?: boolean;
+  /** Upstream status (e.g. 404) to replay from the negative cache. */
+  negativeStatus?: number;
+};
+
+type SharedRequest = {
+  promise: Promise<unknown>;
+  controller: AbortController;
+  consumers: number;
+};
 
 const cache = new Map<string, CacheEntry>();
-const pending = new Map<string, Promise<unknown>>();
+const pending = new Map<string, SharedRequest>();
 
 let activeFetches = 0;
 const fetchWaiters: (() => void)[] = [];
 
-async function withFetchSlot<T>(work: () => Promise<T>): Promise<T> {
+function abortReason(signal: AbortSignal, fallback: string) {
+  return signal.reason ?? new Error(fallback);
+}
+
+async function withFetchSlot<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
   if (activeFetches >= MAX_CONCURRENT_FETCHES) {
-    await new Promise<void>((resolve) => fetchWaiters.push(resolve));
+    await new Promise<void>((resolve, reject) => {
+      const wake = () => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const onAbort = () => {
+        const index = fetchWaiters.indexOf(wake);
+        if (index >= 0) fetchWaiters.splice(index, 1);
+        reject(abortReason(signal!, 'TMDB request aborted'));
+      };
+      fetchWaiters.push(wake);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+    signal?.throwIfAborted();
   }
   activeFetches += 1;
   try {
@@ -114,12 +145,33 @@ async function writeRedisEntry(cacheKey: string, entry: CacheEntry, ttlMs: numbe
   }
 }
 
+function wait(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortReason(signal, 'TMDB request aborted'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      cleanup();
+      reject(abortReason(signal!, 'TMDB request aborted'));
+    };
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 async function fetchTmdb<T>(
   url: URL,
   path: string,
   cacheKey: string,
   ttl: number,
-  freshOnly = false
+  freshOnly: boolean,
+  signal: AbortSignal
 ): Promise<T> {
   const redis = getRedis();
   const lockKey = redis ? redisKey(`${redisCacheKey(cacheKey)}:lock`) : null;
@@ -133,7 +185,7 @@ async function fetchTmdb<T>(
         // Another instance is already refreshing this key. Give it a short
         // moment to publish the fresh value before falling back to our fetch.
         for (let attempt = 0; attempt < 3; attempt += 1) {
-          await new Promise((resolve) => setTimeout(resolve, 120));
+          await wait(120, signal);
           const entry = await readRedisEntry<T>(cacheKey);
           if (entry?.data !== undefined && entry.negative !== true && Date.now() - entry.at < ttl) {
             rememberLocal(cacheKey, entry);
@@ -141,18 +193,24 @@ async function fetchTmdb<T>(
           }
         }
       }
-    } catch {
+    } catch (error) {
+      signal.throwIfAborted();
       hasLock = true;
+      void error;
     }
   }
 
   try {
     return await withFetchSlot(async () => {
+      const timeout = AbortSignal.timeout(8000);
+      const requestSignal = AbortSignal.any([signal, timeout]);
       const response = await fetch(url, {
         headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(8000),
+        signal: requestSignal,
       });
-      if (!response.ok) throw new Error(`TMDB ${response.status} for ${path}`);
+      if (!response.ok) {
+        throw new UpstreamError('tmdb', `TMDB ${response.status} for ${path}`, response.status);
+      }
       const data = (await response.json()) as T;
       const now = Date.now();
       const entry: CacheEntry<T> = { at: now, data };
@@ -162,31 +220,92 @@ async function fetchTmdb<T>(
         await writeRedisEntry(cacheKey, entry, ttl + staleExtra);
       }
       return data;
-    });
+    }, signal);
   } catch (error) {
-    const entry: CacheEntry = { at: Date.now(), negative: true };
+    // A caller/consumer abort is not an upstream outage; don't poison the
+    // negative cache for the next request.
+    if (signal.aborted) throw error;
+    const upstream = error instanceof UpstreamError
+      ? error
+      : new UpstreamError(
+          'tmdb',
+          error instanceof Error ? error.message : 'TMDB request failed',
+          undefined,
+          { cause: error }
+        );
+    const entry: CacheEntry = {
+      at: Date.now(),
+      negative: true,
+      negativeStatus: upstream.upstreamStatus,
+    };
     rememberLocal(cacheKey, entry);
     if (!freshOnly) await writeRedisEntry(cacheKey, entry, NEGATIVE_TTL);
-    throw error;
+    throw upstream;
   } finally {
-    if (redis && lockKey && !hasLock) void redis.del(lockKey).catch(() => undefined);
+    if (redis && lockKey && hasLock) void redis.del(lockKey).catch(() => undefined);
   }
 }
 
+/**
+ * Deduplicates concurrent TMDB reads per cache key. Each caller has its own
+ * abort listener; the underlying fetch is only cancelled once every caller
+ * has aborted, so one request timing out never breaks another user's read.
+ */
 function scheduleShared<T>(
   cacheKey: string,
   url: URL,
   path: string,
   ttl: number,
-  freshOnly: boolean
+  freshOnly: boolean,
+  signal?: AbortSignal
 ): Promise<T> {
-  const running = pending.get(cacheKey);
-  if (running) return running as Promise<T>;
-  const request = fetchTmdb<T>(url, path, cacheKey, ttl, freshOnly).finally(() => {
-    if (pending.get(cacheKey) === request) pending.delete(cacheKey);
+  if (signal?.aborted) {
+    return Promise.reject(abortReason(signal, 'TMDB request aborted'));
+  }
+  let shared = pending.get(cacheKey);
+  if (!shared) {
+    const controller = new AbortController();
+    const promise = fetchTmdb<T>(url, path, cacheKey, ttl, freshOnly, controller.signal)
+      .finally(() => {
+        if (pending.get(cacheKey) === shared) pending.delete(cacheKey);
+      });
+    shared = { promise, controller, consumers: 0 };
+    pending.set(cacheKey, shared);
+  }
+  const current = shared;
+  current.consumers += 1;
+  if (!signal) return current.promise as Promise<T>;
+
+  return new Promise<T>((resolve, reject) => {
+    let released = false;
+    const release = (aborted: boolean) => {
+      if (released) return;
+      released = true;
+      current.consumers -= 1;
+      if (!aborted || current.consumers > 0) return;
+      if (pending.get(cacheKey) === current) pending.delete(cacheKey);
+      current.controller.abort(abortReason(signal, 'TMDB request aborted'));
+    };
+    const onAbort = () => {
+      release(true);
+      reject(abortReason(signal, 'TMDB request aborted'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    current.promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        if (released) return;
+        release(false);
+        resolve(value as T);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        if (released) return;
+        release(false);
+        reject(error);
+      }
+    );
   });
-  pending.set(cacheKey, request);
-  return request;
 }
 
 async function tmdb<T>(
@@ -197,7 +316,7 @@ async function tmdb<T>(
 ): Promise<T> {
   signal?.throwIfAborted();
   const key = process.env.TMDB_API_KEY;
-  if (!key) throw new Error('TMDB_API_KEY is not configured');
+  if (!key) throw new UpstreamError('tmdb', 'TMDB_API_KEY is not configured');
 
   const url = new URL(TMDB_BASE + path);
   url.searchParams.set('language', 'en-US');
@@ -211,14 +330,18 @@ async function tmdb<T>(
   const local = cache.get(cacheKey);
   if (local && !local.negative && Date.now() - local.at < ttl) return local.data as T;
   if (local?.negative && now - local.at < NEGATIVE_TTL) {
-    throw new Error(`TMDB negative cache for ${path}`);
+    throw new UpstreamError('tmdb', `TMDB negative cache for ${path}`, local.negativeStatus ?? 503);
   }
 
   const redisEntry = await readRedisEntry<T>(cacheKey);
   if (redisEntry) {
     if (redisEntry.negative && now - redisEntry.at < NEGATIVE_TTL) {
       rememberLocal(cacheKey, redisEntry);
-      throw new Error(`TMDB negative cache for ${path}`);
+      throw new UpstreamError(
+        'tmdb',
+        `TMDB negative cache for ${path}`,
+        redisEntry.negativeStatus ?? 503
+      );
     }
     if (redisEntry.data !== undefined) {
       rememberLocal(cacheKey, redisEntry);
@@ -235,8 +358,7 @@ async function tmdb<T>(
 
   url.searchParams.set('api_key', key);
   const freshOnly = !getRedis();
-  const request = scheduleShared<T>(cacheKey, url, path, ttl, freshOnly);
-  return abortable(request, signal);
+  return scheduleShared<T>(cacheKey, url, path, ttl, freshOnly, signal);
 }
 
 function normalizeSummary(raw: RawRecord): MovieSummary {
@@ -748,8 +870,9 @@ export async function searchMovies(query: string, page = 1, signal?: AbortSignal
       results: (data.results ?? []).map(normalizeSummary),
       source: 'tmdb',
     };
-  } catch {
+  } catch (error) {
     signal?.throwIfAborted();
+    if (page > 1) throw error;
     const needle = clean.toLowerCase();
     const results = fallbackMovies.filter(
       (movie) =>
@@ -801,7 +924,8 @@ export async function discoverMovies(
       results: (data.results ?? []).map(normalizeSummary),
       source: 'tmdb',
     };
-  } catch {
+  } catch (error) {
+    if (page > 1) throw error;
     let results = fallbackMovies;
     if (providerId) results = [];
     if (genreId) results = results.filter((movie) => movie.genreIds.includes(genreId));
@@ -951,7 +1075,8 @@ export async function findMovies(
       results: (data.results ?? []).map(normalizeSummary),
       source: 'tmdb',
     };
-  } catch {
+  } catch (error) {
+    if (page > 1) throw error;
     const genreIds = String(params.with_genres ?? '')
       .split('|')
       .map(Number)
@@ -987,8 +1112,11 @@ export async function getMovieDetail(
       append_to_response: 'credits,recommendations,similar,watch/providers,videos',
     });
     return normalizeDetail(raw, country);
-  } catch {
-    return fallbackDetail(id);
+  } catch (error) {
+    // Only a confirmed upstream 404 means the movie does not exist. Outages
+    // bubble up as UpstreamError so routes return 503 instead of a false 404.
+    if (isUpstreamNotFound(error)) return fallbackDetail(id);
+    throw error;
   }
 }
 
@@ -1030,13 +1158,19 @@ export async function getMovieSummary(id: number, signal?: AbortSignal) {
 }
 
 /**
- * Resolve the canonical title/poster/release date for a catalog id.
- * Returns null when TMDB cannot be read (caller keeps client values).
+ * Resolve the canonical title/poster/release date and movie runtime for a
+ * catalog id. Returns null when TMDB cannot be read (caller keeps safe
+ * server-side fallbacks; runtime stays unset rather than trusting the client).
  */
 export async function resolveCatalogTitle(
   mediaType: 'movie' | 'tv',
   id: number,
-): Promise<{ title: string; posterPath: string | null; releaseDate: string | null } | null> {
+): Promise<{
+  title: string;
+  posterPath: string | null;
+  releaseDate: string | null;
+  runtime: number | null;
+} | null> {
   try {
     if (mediaType === 'tv') {
       const show = await getShow(id);
@@ -1045,14 +1179,18 @@ export async function resolveCatalogTitle(
         title: show.title,
         posterPath: show.posterPath ?? null,
         releaseDate: show.releaseDate ?? show.firstAirDate ?? null,
+        runtime: null,
       };
     }
-    const movie = await getMovieSummary(id);
+    const raw = await tmdb<RawRecord>(`/movie/${id}`, {}, MOVIE_POOL_TTL);
+    const movie = normalizeSummary(raw);
     if (!movie?.title) return null;
+    const runtime = Number(raw.runtime ?? 0);
     return {
       title: movie.title,
       posterPath: movie.posterPath ?? null,
       releaseDate: movie.releaseDate ?? null,
+      runtime: Number.isFinite(runtime) && runtime > 0 ? Math.round(runtime) : null,
     };
   } catch {
     return null;
@@ -1164,8 +1302,9 @@ export async function getPerson(id: number): Promise<PersonDetail | null> {
       alsoKnownAs: Array.isArray(raw.also_known_as) ? raw.also_known_as.slice(0, 6) : [],
       credits,
     };
-  } catch {
-    return null;
+  } catch (error) {
+    if (isUpstreamNotFound(error)) return null;
+    throw error;
   }
 }
 
@@ -1191,8 +1330,9 @@ export async function getCompany(id: number): Promise<CompanyDetail | null> {
       logoPath: company.logo_path ?? null,
       movies: (films.results ?? []).map(normalizeSummary).slice(0, 24),
     };
-  } catch {
-    return null;
+  } catch (error) {
+    if (isUpstreamNotFound(error)) return null;
+    throw error;
   }
 }
 
@@ -1318,16 +1458,18 @@ export async function getShow(id: number, country: string = DEFAULT_COUNTRY_CODE
         ? raw.similar.results.slice(0, 12).map(normalizeShow)
         : [],
   };
-  } catch {
-    // The detail route returns a friendly 503 instead of a host-default 500.
-    return null;
+  } catch (error) {
+    // Only a confirmed upstream 404 means the series does not exist; outages
+    // throw so routes return a retryable 503 rather than a false 404/503 mix.
+    if (isUpstreamNotFound(error)) return null;
+    throw error;
   }
 }
 
 /**
- * Season episodes, or null when TMDB could not be read. Callers must not
- * conflate null (outage/unknown season) with a genuinely empty season —
- * tv/progress previously reported a TMDB outage as a 400 "no episodes aired".
+ * Season episodes, or null when the series/season does not exist (TMDB 404).
+ * Outages throw UpstreamError. Callers must not conflate null with a
+ * genuinely empty season or with an upstream failure.
  */
 export async function getSeason(id: number, season: number) {
   try {
@@ -1337,8 +1479,9 @@ export async function getSeason(id: number, season: number) {
       airDate: (episode.air_date || null) as string | null,
       runtime: Number(episode.runtime ?? 0) || null,
     }));
-  } catch {
-    return null;
+  } catch (error) {
+    if (isUpstreamNotFound(error)) return null;
+    throw error;
   }
 }
 
@@ -1424,6 +1567,14 @@ async function getTvCandidateIds(country: string): Promise<number[]> {
     }),
     tmdb<RawRecord>('/tv/on_the_air'),
   ]);
+
+  const results = [local, trending, premieres, onAir];
+  const rejected = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (rejected.length === results.length) {
+    const reason = rejected[0]?.reason;
+    if (reason instanceof UpstreamError) throw reason;
+    throw new UpstreamError('tmdb', 'TMDB TV release requests failed', undefined, { cause: reason });
+  }
 
   const ids: number[] = [];
   const seen = new Set<number>();

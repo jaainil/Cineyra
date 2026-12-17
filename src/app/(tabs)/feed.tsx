@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useTabVisited } from '@/hooks/use-tab-visited';
@@ -81,22 +82,14 @@ function FeedContent() {
   const [moreError, setMoreError] = useState('');
   const [reachedEnd, setReachedEnd] = useState(false);
   const baseFirstId = useRef<number | null>(null);
-  const [unread, setUnread] = useState(0);
+  const unreadQuery = useApi<{ count: number }>(user ? '/api/notifications?unread=1' : null);
+  const unread = user ? (unreadQuery.data?.count ?? 0) : 0;
   const [hidden, setHidden] = useState<Set<number>>(new Set());
 
-  useFocusEffect(
-    useCallback(() => {
-      feed.refresh();
-      if (user) {
-        void api<{ count: number }>('/api/notifications?unread=1')
-          .then((result) => setUnread(result.count))
-          .catch(() => setUnread(0));
-      } else {
-        setUnread(0);
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user])
-  );
+  useRefreshOnFocus(() => {
+    feed.refresh();
+    unreadQuery.refresh();
+  }, user?.id);
 
   async function onRefresh() {
     if (refreshing) return;
