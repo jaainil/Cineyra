@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Share, StyleSheet, Text, View } from 'react-native';
 
 import { PressScale } from '@/components/ui/press-scale';
 import { StarRating } from '@/components/ui/rating';
@@ -10,6 +10,7 @@ import { VerdictBadge } from '@/components/ui/verdict-badge';
 import { VERDICT_COLORS, colorWithAlpha } from '@/components/ui/community-palette';
 import { colors, fonts, radius } from '@/constants/tokens';
 import { formatDate } from '@/lib/format';
+import { sharedLink } from '@/lib/shared-links';
 import { VERDICTS, type Verdict } from '@/lib/verdict';
 import type { Review } from '@/types/movie';
 
@@ -275,6 +276,10 @@ function MyReviewCard({ review }: { review: Review }) {
           <Text style={styles.myLabel}>Your review</Text>
         </View>
         <StarRating value={review.rating} size={12} showValue />
+        <PressScale accessibilityRole="button" accessibilityLabel="Share your review link" hitSlop={8}
+          onPress={() => void Share.share({ message: 'Read a review on Cineyra. ' + sharedLink('review', review.id) }).catch(() => {})}>
+          <Ionicons name="share-outline" color={colors.gold} size={18} />
+        </PressScale>
       </View>
       {review.watchedAt ? (
         <Text style={styles.myWatched}>

@@ -16,7 +16,7 @@ export default function SharedReview() {
     <DiscoveryScreen title="Shared review">
       {query.isLoading ? <Text accessibilityLiveRegion="polite" style={discoveryStyles.body}>Loading review…</Text>
         : review ? <>
-          <ReviewCard key={review.id} review={review} />
+          <ReviewCard key={review.id} review={review} onHidden={() => query.setData(null)} />
           <AuthButton label="View title" onPress={() => router.push(sharedRoute({ kind: review.mediaType, id: review.movieId }))} />
         </> : <>
           <Text style={discoveryStyles.body}>{query.error ?? 'This review is unavailable.'}</Text>

@@ -1,5 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { apiError } from '@/server/log';
+import { sharedTarget } from '@/lib/shared-links';
 import { deleteReview, getReviewById } from '@/server/community';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
@@ -9,7 +10,7 @@ export async function GET(request: Request, { id }: Record<string, string>) {
     const viewer = await getUserId(request);
     const limited = await enforceRateLimit(request, { name: 'review-link-read', limit: 120, windowSeconds: 60, userId: viewer });
     if (limited) return limited;
-    if (!/^[1-9]\\d{0,15}$/.test(id) || !Number.isSafeInteger(Number(id))) {
+    if (!sharedTarget('review', id)) {
       return Response.json({ error: 'Invalid review id' }, { status: 400 });
     }
     const review = await getReviewById(Number(id), viewer);

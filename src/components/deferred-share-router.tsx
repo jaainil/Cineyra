@@ -7,24 +7,28 @@ import { parseInstallReferrer, sharedRoute } from '@/lib/shared-links';
 
 type ReferrerModule = { getReferrer(): Promise<string | null> };
 const KEY = 'cineyra.deferred-share.v1';
-let attempted = false;
 
 /** Play Store only. A directly opened link or user navigation takes priority. */
 export function DeferredShareRouter() {
   const rootKey = useRootNavigationState()?.key;
   const pathname = usePathname();
   const currentPath = useRef(pathname);
+  const attempted = useRef(false);
   useEffect(() => { currentPath.current = pathname; }, [pathname]);
   useEffect(() => {
-    if (!rootKey || Platform.OS !== 'android' || attempted) return;
-    attempted = true;
+    if (!rootKey || Platform.OS !== 'android' || attempted.current) return;
+    attempted.current = true;
     let active = true;
     let explicitLink = false;
     const listener = Linking.addEventListener('url', () => { explicitLink = true; });
     void (async () => {
       try {
         const initial = await Linking.getInitialURL();
-        if (initial || currentPath.current !== '/') return;
+        if (initial || currentPath.current !== '/') {
+          // Explicit content links win over a previous install attribution.
+          if (initial) await SecureStore.setItemAsync(KEY, '1');
+          return;
+        }
         if (await SecureStore.getItemAsync(KEY)) return;
         const native = requireOptionalNativeModule<ReferrerModule>('CineyraInstallReferrer');
         if (!native) return;
@@ -40,7 +44,7 @@ export function DeferredShareRouter() {
         // Transient Play errors retry on the next process launch; never block Home.
       }
     })();
-    return () => { active = false; listener.remove(); };
+    return () => { active = false; attempted.current = false; listener.remove(); };
   }, [rootKey]);
   return null;
 }
