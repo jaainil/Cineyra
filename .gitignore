@@ -58,3 +58,7 @@ store-assets/apple/iphone/mockups-flat/
 
 # Local-only store review credentials (never commit)
 store-assets/play-review-account.local.txt
+
+# Design-taste checker artifacts (profiles, screenshots, reports, waivers)
+.taste-skill/
+**/.taste-skill/
