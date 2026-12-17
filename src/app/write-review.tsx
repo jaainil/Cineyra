@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,6 +28,8 @@ import { useLibrary } from '@/lib/library-context';
 import { readVerdict, VERDICTS, type Verdict } from '@/lib/verdict';
 import { readVibes, VIBES, type Vibe } from '@/lib/vibes';
 import type { ReviewAuthor } from '@/types/movie';
+
+const REVIEW_INPUT_BOTTOM_GAP = 12;
 
 function param(value: string | string[] | undefined) {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
@@ -83,6 +84,10 @@ export default function WriteReviewScreen() {
   const [publishing, setPublishing] = useState(false);
   const [finished, setFinished] = useState(false);
   const confirmingDiscard = useRef(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const reviewInputFocused = useRef(false);
+  const reviewInputLayout = useRef({ y: 0, height: 0 });
+  const scrollViewport = useRef({ offset: 0, height: 0 });
   const [publishError, setPublishError] = useState('');
   const [initialVibes] = useState<Vibe[]>(() => readVibes(param(params.vibes).split('|')));
   const [vibes, setVibes] = useState(initialVibes);
@@ -220,6 +225,30 @@ export default function WriteReviewScreen() {
     }
   }
 
+  function revealReviewInput(animated: boolean) {
+    const inputTop = reviewInputLayout.current.y;
+    const inputHeight = reviewInputLayout.current.height;
+    const viewportHeight = scrollViewport.current.height;
+    const scrollOffset = scrollViewport.current.offset;
+    if (!inputHeight || !viewportHeight) return;
+
+    const inputBottom = inputTop + inputHeight;
+    const visibleBottom = scrollOffset + viewportHeight - REVIEW_INPUT_BOTTOM_GAP;
+    let targetY: number | null = null;
+
+    if (inputBottom > visibleBottom) {
+      targetY = inputBottom - viewportHeight + REVIEW_INPUT_BOTTOM_GAP;
+    } else if (
+      inputTop < scrollOffset + REVIEW_INPUT_BOTTOM_GAP &&
+      inputHeight <= viewportHeight - REVIEW_INPUT_BOTTOM_GAP * 2
+    ) {
+      targetY = inputTop - REVIEW_INPUT_BOTTOM_GAP;
+    }
+
+    if (targetY == null) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, targetY), animated });
+  }
+
   const visibleResults = tagResults.filter(
     (person) => !tagged.some((item) => item.id === person.id)
   );
@@ -243,9 +272,7 @@ export default function WriteReviewScreen() {
   return (
     <View style={styles.root}>
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView
-          style={styles.safe}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.safe} behavior="padding">
           <View style={styles.header}>
             <Pressable
               accessibilityRole="button"
@@ -275,9 +302,18 @@ export default function WriteReviewScreen() {
           </View>
 
           <ScrollView
+            ref={scrollRef}
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}>
+            scrollEventThrottle={16}
+            showsVerticalScrollIndicator={false}
+            onLayout={(event) => {
+              scrollViewport.current.height = event.nativeEvent.layout.height;
+              if (reviewInputFocused.current) revealReviewInput(false);
+            }}
+            onScroll={(event) => {
+              scrollViewport.current.offset = event.nativeEvent.contentOffset.y;
+            }}>
             {publishError ? (
               <Text accessibilityLiveRegion="polite" style={styles.publishError}>
                 {publishError}
@@ -442,10 +478,26 @@ export default function WriteReviewScreen() {
               ) : null}
             </View>
 
-            <View style={styles.inputWrap}>
+            <View
+              style={styles.inputWrap}
+              onLayout={(event) => {
+                const { y, height } = event.nativeEvent.layout;
+                reviewInputLayout.current = { y, height };
+                if (reviewInputFocused.current) revealReviewInput(false);
+              }}>
               <TextInput
                 value={body}
                 onChangeText={setBody}
+                onFocus={() => {
+                  reviewInputFocused.current = true;
+                  revealReviewInput(true);
+                }}
+                onBlur={() => {
+                  reviewInputFocused.current = false;
+                }}
+                onContentSizeChange={() => {
+                  if (reviewInputFocused.current) revealReviewInput(false);
+                }}
                 placeholder="What stayed with you? Was it the performances, a scene, the ending…"
                 placeholderTextColor={colors.textFaint}
                 selectionColor={colors.gold}
@@ -781,6 +833,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
     minHeight: 160,
+    maxHeight: 180,
     textAlignVertical: 'top',
   },
   inputFooter: {
