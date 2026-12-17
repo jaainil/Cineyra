@@ -1,5 +1,12 @@
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient as SvgLinearGradient,
+  Stop,
+} from 'react-native-svg';
 
 import {
   VERDICT_COLORS,
@@ -7,73 +14,47 @@ import {
   VIBE_OTHER_COLOR,
   colorWithAlpha,
 } from '@/components/ui/community-palette';
+import { StarRating } from '@/components/ui/rating';
 import { colors, fonts, radius } from '@/constants/tokens';
+import {
+  buildVibeSlices,
+  highScoreShare,
+  percentShares,
+  ratingBins,
+  ratingHeadline,
+} from '@/lib/community-charts';
 import { verdictMeta } from '@/lib/verdict';
 import type { CommunityStats } from '@/types/movie';
 
-const MAX_NAMED_VIBES = 5;
-
-type VibeSlice = { label: string; count: number; color: string };
-
-/**
- * Whole-number shares that add up to 100, using the largest-remainder method
- * so no category is lost to rounding.
- */
-function percentShares(values: number[]): number[] {
-  const total = values.reduce((sum, value) => sum + value, 0);
-  if (total <= 0) return values.map(() => 0);
-
-  const exact = values.map((value) => (value / total) * 100);
-  const shares = exact.map(Math.floor);
-  let remainder = 100 - shares.reduce((sum, value) => sum + value, 0);
-
-  const byFraction = exact
-    .map((value, index) => ({ index, fraction: value - Math.floor(value) }))
-    .sort((a, b) => b.fraction - a.fraction);
-
-  for (let step = 0; remainder > 0; step += 1) {
-    shares[byFraction[step % byFraction.length].index] += 1;
-    remainder -= 1;
-  }
-
-  return shares;
-}
+const RING_SIZE = 100;
+const RING_STROKE = 8;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const HISTOGRAM_HEIGHT = 52;
+const HISTOGRAM_MIN_BAR = 4;
 
 /**
- * One editorial surface for the room's verdict and its vibe profile.
- * Replaces the separate gauge and donut cards so both signals read at a glance.
+ * The room's read on a title: average score ring, rating spread histogram,
+ * verdict split and vibe profile, all in one editorial card.
  */
 export function CommunityPulse({ stats }: { stats?: CommunityStats | null }) {
   const verdicts = stats?.verdicts ?? [];
   const totalVotes = verdicts.reduce((sum, item) => sum + item.count, 0);
+  const ratingCount = stats?.ratingCount ?? 0;
+  const averageRating = stats?.averageRating ?? 0;
 
-  const rankedVibes = (stats?.vibes ?? [])
-    .filter((item) => item.count > 0)
-    .sort((a, b) => b.count - a.count)
-    .map((item) => ({ label: item.label as string, count: item.count }));
-  const slices: VibeSlice[] =
-    rankedVibes.length <= MAX_NAMED_VIBES + 1
-      ? rankedVibes.map((item, index) => ({
-          ...item,
-          color: VIBE_COLORS[index] ?? VIBE_OTHER_COLOR,
-        }))
-      : [
-          ...rankedVibes.slice(0, MAX_NAMED_VIBES).map((item, index) => ({
-            ...item,
-            color: VIBE_COLORS[index],
-          })),
-          {
-            label: 'Other',
-            count: rankedVibes
-              .slice(MAX_NAMED_VIBES)
-              .reduce((sum, item) => sum + item.count, 0),
-            color: VIBE_OTHER_COLOR,
-          },
-        ];
+  const rankedVibes = buildVibeSlices(stats?.vibes);
+  const slices = rankedVibes.map((item, index) => ({
+    ...item,
+    color:
+      item.label === 'Other'
+        ? VIBE_OTHER_COLOR
+        : (VIBE_COLORS[index] ?? VIBE_OTHER_COLOR),
+  }));
   const totalVibePicks = slices.reduce((sum, item) => sum + item.count, 0);
   const vibeShares = percentShares(slices.map((item) => item.count));
 
-  if (!totalVotes && !totalVibePicks) return null;
+  if (!totalVotes && !totalVibePicks && !ratingCount) return null;
 
   const reviewCount = stats?.reviewCount ?? 0;
   const meta = reviewCount
@@ -84,24 +65,39 @@ export function CommunityPulse({ stats }: { stats?: CommunityStats | null }) {
     <View style={styles.card}>
       <LinearGradient
         pointerEvents="none"
-        colors={[colorWithAlpha(colors.gold, 0.1), colorWithAlpha(colors.gold, 0)]}
+        colors={[colorWithAlpha(colors.gold, 0.12), colorWithAlpha(colors.gold, 0)]}
         start={{ x: 0, y: 0 }}
         end={{ x: 0.9, y: 0.85 }}
         style={StyleSheet.absoluteFill}
       />
 
       <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>
-          Community pulse
-        </Text>
+        <View style={styles.titleRow}>
+          <View style={styles.titleDot} />
+          <Text accessibilityRole="header" style={styles.title}>
+            Community pulse
+          </Text>
+        </View>
         {meta ? <Text style={styles.meta}>{meta}</Text> : null}
       </View>
 
-      {totalVotes ? (
-        <VerdictBreakdown verdicts={verdicts} totalVotes={totalVotes} />
+      {ratingCount > 0 || totalVotes ? (
+        <HeroSummary
+          average={averageRating}
+          ratingCount={ratingCount}
+          verdicts={verdicts}
+          totalVotes={totalVotes}
+        />
       ) : null}
 
-      {totalVotes && totalVibePicks ? <View style={styles.divider} /> : null}
+      {ratingCount > 0 ? (
+        <RatingSpread
+          distribution={stats?.ratingDistribution}
+          ratingCount={ratingCount}
+        />
+      ) : null}
+
+      {totalVotes ? <VerdictSplit verdicts={verdicts} totalVotes={totalVotes} /> : null}
 
       {totalVibePicks ? (
         <View style={styles.block}>
@@ -120,6 +116,7 @@ export function CommunityPulse({ stats }: { stats?: CommunityStats | null }) {
                     item.count === 1 ? 'pick' : 'picks'
                   }`}
                   style={styles.vibeRow}>
+                  <View style={[styles.vibeDot, { backgroundColor: item.color }]} />
                   <Text style={styles.vibeLabel} numberOfLines={1}>
                     {item.label}
                   </Text>
@@ -131,12 +128,9 @@ export function CommunityPulse({ stats }: { stats?: CommunityStats | null }) {
                     <View
                       style={[
                         styles.vibeFill,
-                        { flex: item.count, backgroundColor: item.color },
+                        { width: `${share}%`, backgroundColor: item.color },
                       ]}
                     />
-                    {item.count < totalVibePicks ? (
-                      <View style={{ flex: totalVibePicks - item.count }} />
-                    ) : null}
                   </View>
                   <Text style={styles.vibeShare}>{share}%</Text>
                 </View>
@@ -149,10 +143,14 @@ export function CommunityPulse({ stats }: { stats?: CommunityStats | null }) {
   );
 }
 
-function VerdictBreakdown({
+function HeroSummary({
+  average,
+  ratingCount,
   verdicts,
   totalVotes,
 }: {
+  average: number;
+  ratingCount: number;
   verdicts: CommunityStats['verdicts'];
   totalVotes: number;
 }) {
@@ -162,50 +160,216 @@ function VerdictBreakdown({
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => item.count === topCount);
   const lead = leaders[0];
-  const leadMeta = verdictMeta(lead.item.verdict);
-  const leadColor = leaders.length === 1 ? VERDICT_COLORS[lead.item.verdict] : colors.gold;
+  const leadMeta = lead ? verdictMeta(lead.item.verdict) : null;
+  const leadColor = lead && leaders.length === 1 ? VERDICT_COLORS[lead.item.verdict] : colors.gold;
   const leadLabel = leaders
     .map(({ item }) => verdictMeta(item.verdict).label)
     .join(' · ');
-  const leadHint = leaders.length === 1 ? leadMeta.hint : 'Split decision';
-  const leadShare = shares[lead.index];
-  const leadA11y =
-    leaders.length === 1
-      ? `${leadLabel} leads with ${leadShare} percent, ${lead.item.count} of ${totalVotes} ${
-          totalVotes === 1 ? 'vote' : 'votes'
-        }.`
-      : `${leadLabel} are tied at the top with ${leadShare} percent each, ${lead.item.count} of ${totalVotes} ${
-          totalVotes === 1 ? 'vote' : 'votes'
-        }.`;
+  const leadHint = leaders.length === 1 ? leadMeta?.hint : 'Split decision';
+  const leadShare = lead ? shares[lead.index] : 0;
+  const headline = ratingHeadline(average);
+
+  return (
+    <View style={styles.hero}>
+      <ScoreRing average={average} count={ratingCount} />
+      <View style={styles.heroText}>
+        {lead ? (
+          <>
+            <Text style={styles.heroLabel}>
+              {leaders.length === 1 ? 'The verdict' : 'Top verdicts'}
+            </Text>
+            <Text
+              style={[styles.leadName, leaders.length > 1 && styles.leadNameCompact]}
+              numberOfLines={2}>
+              {leadLabel}
+            </Text>
+            <Text style={styles.leadHint}>{leadHint}</Text>
+            <View style={styles.leadMetaRow}>
+              <View
+                style={[
+                  styles.leadPill,
+                  {
+                    backgroundColor: colorWithAlpha(leadColor, 0.14),
+                    borderColor: colorWithAlpha(leadColor, 0.42),
+                  },
+                ]}>
+                <Text style={[styles.leadPillText, { color: leadColor }]}>{leadShare}%</Text>
+              </View>
+              <Text style={styles.leadCount}>
+                {lead.item.count} of {totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}
+              </Text>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={styles.heroLabel}>Average score</Text>
+            <Text style={styles.leadName}>{headline ?? 'Community rating'}</Text>
+            <StarRating value={average} size={13} />
+            <Text style={styles.leadCount}>
+              {ratingCount} {ratingCount === 1 ? 'rating' : 'ratings'}
+            </Text>
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function ScoreRing({ average, count }: { average: number; count: number }) {
+  const ratio = Math.min(Math.max(average / 10, 0), 1);
+  const dash = RING_CIRCUMFERENCE * ratio;
+  const center = RING_SIZE / 2;
+
+  return (
+    <View
+      accessible
+      accessibilityLabel={`Average score ${average.toFixed(1)} out of 10 from ${count} ${
+        count === 1 ? 'rating' : 'ratings'
+      }`}
+      style={styles.ringWrap}>
+      <View
+        pointerEvents="none"
+        style={StyleSheet.absoluteFill}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants">
+        <Svg width={RING_SIZE} height={RING_SIZE}>
+          <Defs>
+            <SvgLinearGradient id="communityPulseRing" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={colors.goldBright} />
+              <Stop offset="0.6" stopColor={colors.gold} />
+              <Stop offset="1" stopColor={colors.goldDeep} />
+            </SvgLinearGradient>
+          </Defs>
+          <Circle
+            cx={center}
+            cy={center}
+            r={RING_RADIUS}
+            stroke="rgba(246,243,234,0.08)"
+            strokeWidth={RING_STROKE}
+            fill="none"
+          />
+          {dash > 0 ? (
+            <Circle
+              cx={center}
+              cy={center}
+              r={RING_RADIUS}
+              stroke="url(#communityPulseRing)"
+              strokeWidth={RING_STROKE}
+              strokeLinecap="round"
+              strokeDasharray={`${dash} ${RING_CIRCUMFERENCE - dash}`}
+              fill="none"
+              transform={`rotate(-90 ${center} ${center})`}
+            />
+          ) : null}
+        </Svg>
+      </View>
+      <View style={styles.ringCenter} pointerEvents="none">
+        <Text maxFontSizeMultiplier={1.2} style={styles.ringScore}>
+          {average.toFixed(1)}
+        </Text>
+        <Text style={styles.ringOutOf}>out of 10</Text>
+      </View>
+    </View>
+  );
+}
+
+function RatingSpread({
+  distribution,
+  ratingCount,
+}: {
+  distribution?: number[];
+  ratingCount: number;
+}) {
+  const bins = ratingBins(distribution);
+  const maxCount = bins.reduce((best, bin) => Math.max(best, bin.count), 0);
+  const mode = bins.reduce((best, bin) => (bin.count > best.count ? bin : best), bins[0]);
+  const highShare = highScoreShare(distribution);
+  const distributionLabel = bins
+    .filter((bin) => bin.count > 0)
+    .map((bin) => `${bin.score} out of 10: ${bin.count} ${bin.count === 1 ? 'rating' : 'ratings'}`)
+    .join(', ');
 
   return (
     <View style={styles.block}>
+      <View style={styles.blockHeader}>
+        <Text style={styles.blockLabel}>Rating spread</Text>
+        {mode.count > 0 ? (
+          <Text style={styles.blockMeta}>Most rate it {mode.score}/10</Text>
+        ) : (
+          <Text style={styles.blockMeta}>
+            {ratingCount} {ratingCount === 1 ? 'rating' : 'ratings'}
+          </Text>
+        )}
+      </View>
+
       <View
         accessible
-        accessibilityLabel={leadA11y}
-        style={styles.leadRow}>
-        <View style={styles.leadText}>
-          <Text style={styles.blockLabel}>
-            {leaders.length === 1 ? 'The verdict' : 'Top verdicts'}
-          </Text>
-          <Text
-            style={[styles.leadName, leaders.length > 1 && styles.leadNameCompact]}
-            numberOfLines={2}>
-            {leadLabel}
-          </Text>
-          <Text style={styles.leadHint}>{leadHint}</Text>
+        accessibilityLabel={`Rating spread. ${distributionLabel}`}
+        style={styles.histogramWrap}>
+        <View
+          pointerEvents="none"
+          style={styles.histogram}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants">
+          {bins.map((bin) => {
+            const isLead = bin.count > 0 && bin.count === mode.count;
+            const height =
+              bin.count > 0 && maxCount > 0
+                ? Math.max(
+                    HISTOGRAM_MIN_BAR,
+                    Math.round((bin.count / maxCount) * HISTOGRAM_HEIGHT)
+                  )
+                : 0;
+            return (
+              <View key={bin.score} style={styles.histColumn}>
+                <View style={styles.histTrack}>
+                  {height > 0 ? (
+                    <View
+                      style={[
+                        styles.histBar,
+                        { height },
+                        isLead ? styles.histBarLead : styles.histBarMuted,
+                      ]}
+                    />
+                  ) : null}
+                </View>
+                <Text style={[styles.histScore, isLead && styles.histScoreLead]}>
+                  {bin.score}
+                </Text>
+              </View>
+            );
+          })}
         </View>
-        <View style={styles.leadScore}>
-          <Text
-            maxFontSizeMultiplier={1.2}
-            style={[styles.leadShare, { color: leadColor }]}>
-            {leadShare}
-            <Text style={styles.leadShareMark}>%</Text>
-          </Text>
-          <Text style={styles.leadCount}>
-            {lead.item.count} of {totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}
+      </View>
+
+      {highShare > 0 ? (
+        <View style={styles.insightRow}>
+          <Ionicons name="trending-up" size={12} color={colors.gold} />
+          <Text style={styles.insightText}>
+            {highShare}% scored it 8 or higher
           </Text>
         </View>
+      ) : null}
+    </View>
+  );
+}
+
+function VerdictSplit({
+  verdicts,
+  totalVotes,
+}: {
+  verdicts: CommunityStats['verdicts'];
+  totalVotes: number;
+}) {
+  const shares = percentShares(verdicts.map((item) => item.count));
+
+  return (
+    <View style={styles.block}>
+      <View style={styles.blockHeader}>
+        <Text style={styles.blockLabel}>Verdict split</Text>
+        <Text style={styles.blockMeta}>
+          {totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}
+        </Text>
       </View>
 
       <View
@@ -250,6 +414,7 @@ function VerdictBreakdown({
               <Text style={styles.verdictLabel} numberOfLines={1}>
                 {itemMeta.label}
               </Text>
+              <Text style={styles.verdictCount}>{item.count}</Text>
               <Text style={styles.verdictShare}>{shares[index]}%</Text>
             </View>
           );
@@ -280,6 +445,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  titleDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.gold,
+  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -292,6 +468,89 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 10.5,
     letterSpacing: 0.2,
+    fontVariant: ['tabular-nums'],
+  },
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  ringWrap: {
+    width: RING_SIZE,
+    height: RING_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringCenter: {
+    alignItems: 'center',
+    gap: 1,
+  },
+  ringScore: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 30,
+    lineHeight: 30,
+    letterSpacing: -0.4,
+    fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
+  },
+  ringOutOf: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 8.5,
+    letterSpacing: 0.3,
+  },
+  heroText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  heroLabel: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    letterSpacing: 0.1,
+  },
+  leadName: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 27,
+    lineHeight: 30,
+    letterSpacing: -0.3,
+    includeFontPadding: false,
+  },
+  leadNameCompact: {
+    fontSize: 21,
+    lineHeight: 25,
+  },
+  leadHint: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  leadMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 5,
+  },
+  leadPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  leadPillText: {
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+    fontVariant: ['tabular-nums'],
+  },
+  leadCount: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 10,
     fontVariant: ['tabular-nums'],
   },
   block: { gap: 12 },
@@ -312,69 +571,78 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 10.5,
   },
-  leadRow: {
+  histogramWrap: {
+    paddingTop: 2,
+  },
+  histogram: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 14,
+    gap: 4,
+    paddingBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
   },
-  leadText: { flex: 1, minWidth: 0, gap: 2 },
-  leadName: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 31,
-    letterSpacing: -0.3,
-    includeFontPadding: false,
+  histColumn: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 5,
   },
-  leadNameCompact: {
-    fontSize: 22,
-    lineHeight: 26,
+  histTrack: {
+    height: HISTOGRAM_HEIGHT,
+    width: '100%',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
   },
-  leadHint: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-    lineHeight: 16,
+  histBar: {
+    width: '100%',
+    maxWidth: 18,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+    borderBottomLeftRadius: 1,
+    borderBottomRightRadius: 1,
   },
-  leadScore: {
-    alignItems: 'flex-end',
-    gap: 2,
+  histBarLead: {
+    backgroundColor: colors.gold,
   },
-  leadShare: {
-    fontFamily: fonts.display,
-    fontSize: 32,
-    lineHeight: 32,
-    letterSpacing: -0.5,
-    fontVariant: ['tabular-nums'],
-    includeFontPadding: false,
+  histBarMuted: {
+    backgroundColor: 'rgba(227,179,65,0.3)',
   },
-  leadShareMark: {
-    fontFamily: fonts.semibold,
-    fontSize: 13,
-    letterSpacing: 0,
-  },
-  leadCount: {
+  histScore: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 9,
+    lineHeight: 11,
     fontVariant: ['tabular-nums'],
+  },
+  histScoreLead: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+  },
+  insightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: -4,
+  },
+  insightText: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11,
   },
   distribution: {
     flexDirection: 'row',
     gap: 3,
-    height: 10,
-    marginTop: 2,
+    height: 8,
   },
   distributionSegment: {
-    height: 10,
-    borderRadius: 5,
+    height: 8,
+    borderRadius: 4,
   },
   verdictGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     rowGap: 9,
-    columnGap: 14,
+    columnGap: 10,
   },
   verdictItem: {
     flexBasis: '46%',
@@ -382,7 +650,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 5,
   },
   verdictDot: {
     width: 7,
@@ -396,6 +664,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
+  verdictCount: {
+    color: colors.textFaint,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 16,
+    fontVariant: ['tabular-nums'],
+  },
   verdictShare: {
     color: colors.text,
     fontFamily: fonts.semibold,
@@ -404,18 +679,19 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   muted: { opacity: 0.38 },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-  },
   vibeList: { gap: 10 },
   vibeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
+  },
+  vibeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   vibeLabel: {
-    width: 116,
+    width: 122,
     color: colors.textSecondary,
     fontFamily: fonts.medium,
     fontSize: 12,
@@ -423,15 +699,14 @@ const styles = StyleSheet.create({
   },
   vibeTrack: {
     flex: 1,
-    flexDirection: 'row',
-    height: 4,
-    borderRadius: 2,
+    height: 6,
+    borderRadius: 3,
     overflow: 'hidden',
     backgroundColor: 'rgba(246,243,234,0.07)',
   },
   vibeFill: {
-    height: 4,
-    borderRadius: 2,
+    height: 6,
+    borderRadius: 3,
   },
   vibeShare: {
     width: 34,

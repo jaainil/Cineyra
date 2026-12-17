@@ -683,16 +683,23 @@ export async function getMovieStats(movieId: number, mediaType = 'movie'): Promi
       where label = any(${VIBES}::text[]) group by label
     ), verdict_counts as (
       select verdict, count(*)::int as count from visible where verdict is not null group by verdict
+    ), rating_counts as (
+      select rating, count(*)::int as count from visible group by rating
     )
     select count(*)::int as count, coalesce(avg(rating), 0)::float as average,
       coalesce((select json_agg(v order by v.count desc, v.label) from vibe_counts v), '[]') as vibes,
-      coalesce((select json_object_agg(verdict, count) from verdict_counts), '{}') as verdicts
+      coalesce((select json_object_agg(verdict, count) from verdict_counts), '{}') as verdicts,
+      coalesce((select json_object_agg(rating, count) from rating_counts), '{}') as ratings
     from visible
   `;
+  const ratings = (row?.ratings ?? {}) as Record<string, number>;
   return {
     ratingCount: Number(row?.count ?? 0),
     averageRating: Number(row?.average ?? 0),
     reviewCount: Number(row?.count ?? 0),
+    ratingDistribution: Array.from({ length: 10 }, (_, index) =>
+      Number(ratings[String(index + 1)] ?? 0)
+    ),
     vibes: row?.vibes ?? [],
     verdicts: VERDICTS.map((item) => ({
       verdict: item.id,
