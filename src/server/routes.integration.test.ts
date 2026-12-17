@@ -5,6 +5,14 @@ import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UpstreamError } from '@/server/http-error';
+import { GET as getProgress, POST as postProgress } from '@/app/api/tv/progress+api';
+import { POST as postImpressions } from '@/app/api/recommendations/impressions+api';
+import {
+  recordFeedImpressionReceipt,
+  resetImpressionReceiptsForTests,
+} from '@/server/recommendation-impressions';
+import { getTvProgressPage } from '@/server/tv-progress';
+import type { RecommendationFeed, RecommendationMovie } from '@/types/movie';
 
 const db = new PGlite({ extensions: { pg_trgm } });
 
@@ -47,15 +55,6 @@ vi.mock('@/server/auth', () => ({
   getUserId: vi.fn(async (request: Request) => request.headers.get('x-user')),
   unauthorized: vi.fn(() => Response.json({ error: 'Unauthorized' }, { status: 401 })),
 }));
-
-import { GET as getProgress, POST as postProgress } from '@/app/api/tv/progress+api';
-import { POST as postImpressions } from '@/app/api/recommendations/impressions+api';
-import {
-  recordFeedImpressionReceipt,
-  resetImpressionReceiptsForTests,
-} from '@/server/recommendation-impressions';
-import { getTvProgressPage } from '@/server/tv-progress';
-import type { RecommendationFeed, RecommendationMovie } from '@/types/movie';
 
 const viewer = '00000000-0000-4000-8000-000000000101';
 const other = '00000000-0000-4000-8000-000000000102';
@@ -139,7 +138,7 @@ describe('TV progress scoping and pagination', () => {
 
   it('validates scoped GET parameters and returns only the requested show', async () => {
     await seedTvProgress();
-    const response = await getProgress(progressRequest('?showId=101&limit=2'), {});
+    const response = await getProgress(progressRequest('?showId=101&limit=2'));
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.shows.map((show: { id: number }) => show.id)).toEqual([101]);
@@ -147,18 +146,18 @@ describe('TV progress scoping and pagination', () => {
     expect(body.episodes.every((episode: { showId: number }) => episode.showId === 101)).toBe(true);
     expect(body.nextOffset).toBe(2);
 
-    const page2 = await getProgress(progressRequest('?showId=101&limit=2&offset=2'), {});
+    const page2 = await getProgress(progressRequest('?showId=101&limit=2&offset=2'));
     expect(page2.status).toBe(200);
     expect((await page2.json()).nextOffset).toBeNull();
 
     for (const query of [
       '?showId=abc', '?showId=0', '?limit=0', '?limit=2001', '?limit=1.5', '?offset=-1', '?offset=abc',
     ]) {
-      expect((await getProgress(progressRequest(query), {})).status).toBe(400);
+      expect((await getProgress(progressRequest(query))).status).toBe(400);
     }
-    expect((await getProgress(progressRequest('', null), {})).status).toBe(401);
+    expect((await getProgress(progressRequest('', null))).status).toBe(401);
 
-    const empty = await getProgress(progressRequest('?showId=999'), {});
+    const empty = await getProgress(progressRequest('?showId=999'));
     expect(empty.status).toBe(200);
     expect(await empty.json()).toMatchObject({ shows: [], episodes: [], nextOffset: null });
   });
@@ -176,7 +175,7 @@ describe('TV progress scoping and pagination', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-user': viewer },
       body: JSON.stringify({ id: 101, watched: true, season: 2, episode: 1, watchedOn: '2022-01-02' }),
-    }), {});
+    }));
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.shows.map((show: { id: number }) => show.id)).toEqual([101]);
@@ -189,7 +188,7 @@ describe('TV progress scoping and pagination', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-user': viewer },
       body: JSON.stringify({ id: 101, watched: true, season: 99 }),
-    }), {});
+    }));
     expect(missingSeason.status).toBe(404);
 
     tmdb.getSeason.mockRejectedValueOnce(new UpstreamError('tmdb', 'TMDB 503', 503));
@@ -197,7 +196,7 @@ describe('TV progress scoping and pagination', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-user': viewer },
       body: JSON.stringify({ id: 101, watched: true, season: 2 }),
-    }), {});
+    }));
     expect(outage.status).toBe(503);
     expect(outage.headers.get('retry-after')).toBe('5');
   });
@@ -259,11 +258,11 @@ describe('recommendation impressions route', () => {
         { key: 'home:for-you', movieIds: [2, 3] },
       ],
     };
-    const first = await postImpressions(impressionRequest(validBody), {});
+    const first = await postImpressions(impressionRequest(validBody));
     expect(first.status).toBe(200);
     expect(await first.json()).toEqual({ ok: true });
     // Replaying the same valid payload is idempotent.
-    expect((await postImpressions(impressionRequest(validBody), {})).status).toBe(200);
+    expect((await postImpressions(impressionRequest(validBody))).status).toBe(200);
 
     const rows = await db.query(`
       select movie_id, rail_key, position, model_version
@@ -280,18 +279,18 @@ describe('recommendation impressions route', () => {
     const unknown = await postImpressions(impressionRequest({
       ...validBody,
       requestId: 'rec_unknown_request',
-    }), {});
+    }));
     expect(unknown.status).toBe(400);
     expect(await unknown.json()).toMatchObject({ code: 'invalid_impressions' });
 
     const reordered = await postImpressions(impressionRequest({
       ...validBody,
       rails: [{ key: 'home:for-you', movieIds: [3, 2] }],
-    }), {});
+    }));
     expect(reordered.status).toBe(400);
     expect(await reordered.json()).toMatchObject({ code: 'invalid_impressions' });
 
-    const foreign = await postImpressions(impressionRequest(validBody, other), {});
+    const foreign = await postImpressions(impressionRequest(validBody, other));
     expect(foreign.status).toBe(400);
     expect(await foreign.json()).toMatchObject({ code: 'invalid_impressions' });
 

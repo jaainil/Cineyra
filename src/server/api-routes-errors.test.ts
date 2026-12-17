@@ -1,6 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { UpstreamError } from '@/server/http-error';
+import { GET as movieDetail } from '@/app/api/movies/[id]+api';
+import { GET as tvDetail } from '@/app/api/tv/[id]+api';
+import { GET as tvCatalog } from '@/app/api/tv/catalog+api';
+import { GET as tvNewReleases } from '@/app/api/tv/new-releases+api';
+import { GET as moviesDiscover } from '@/app/api/movies/discover+api';
+import { GET as moviesSearch } from '@/app/api/movies/search+api';
+import { GET as peopleSearch } from '@/app/api/people/search+api';
+import { GET as personDetail } from '@/app/api/people/[id]+api';
+import { GET as companyDetail } from '@/app/api/companies/[id]+api';
+import { GET as collectionDetail } from '@/app/api/collections/[id]+api';
 
 const tmdb = vi.hoisted(() => ({
   getMovieDetail: vi.fn(),
@@ -38,17 +48,6 @@ vi.mock('@/server/collections', () => collections);
 vi.mock('@/server/region', () => region);
 vi.mock('@/server/rate-limit', () => rateLimit);
 vi.mock('@/server/providers', () => ({ isCountryProvider: vi.fn(async () => false) }));
-
-import { GET as movieDetail } from '@/app/api/movies/[id]+api';
-import { GET as tvDetail } from '@/app/api/tv/[id]+api';
-import { GET as tvCatalog } from '@/app/api/tv/catalog+api';
-import { GET as tvNewReleases } from '@/app/api/tv/new-releases+api';
-import { GET as moviesDiscover } from '@/app/api/movies/discover+api';
-import { GET as moviesSearch } from '@/app/api/movies/search+api';
-import { GET as peopleSearch } from '@/app/api/people/search+api';
-import { GET as personDetail } from '@/app/api/people/[id]+api';
-import { GET as companyDetail } from '@/app/api/companies/[id]+api';
-import { GET as collectionDetail } from '@/app/api/collections/[id]+api';
 
 function req(path: string) {
   return new Request(`https://example.test${path}`, { headers: { 'x-request-id': 'req-route' } });

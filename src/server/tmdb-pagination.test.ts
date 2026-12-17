@@ -8,6 +8,7 @@ import {
   getSeason,
   getShows,
   getShow,
+  resolveCatalogTitle,
   searchMovies,
 } from '@/server/tmdb';
 
@@ -65,4 +66,44 @@ it('returns null only for confirmed upstream 404s and throws on outages', async 
   await expect(getShow(940002)).rejects.toMatchObject({ name: 'UpstreamError', upstreamStatus: 503 });
   await expect(getSeason(940002, 1)).rejects.toMatchObject({ name: 'UpstreamError', upstreamStatus: 503 });
   await expect(getPerson(940002)).rejects.toMatchObject({ name: 'UpstreamError', upstreamStatus: 503 });
+});
+
+it('resolves canonical movie metadata and runtime from TMDB detail', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const path = new URL(String(input)).pathname;
+    if (path.endsWith('/movie/940010')) {
+      return Response.json({
+        id: 940010,
+        title: 'Canonical runtime film',
+        poster_path: '/runtime.jpg',
+        release_date: '2024-05-06',
+        runtime: 137,
+      });
+    }
+    if (path.endsWith('/movie/940011')) {
+      return Response.json({
+        id: 940011,
+        title: 'Unknown runtime film',
+        poster_path: null,
+        release_date: '2024-05-06',
+        runtime: 0,
+      });
+    }
+    return Response.json({}, { status: 503 });
+  }));
+
+  await expect(resolveCatalogTitle('movie', 940010)).resolves.toEqual({
+    title: 'Canonical runtime film',
+    posterPath: '/runtime.jpg',
+    releaseDate: '2024-05-06',
+    runtime: 137,
+  });
+  await expect(resolveCatalogTitle('movie', 940011)).resolves.toEqual({
+    title: 'Unknown runtime film',
+    posterPath: null,
+    releaseDate: '2024-05-06',
+    runtime: null,
+  });
+  // Outages fall back to null so saving still works without trusting a client runtime.
+  await expect(resolveCatalogTitle('movie', 940012)).resolves.toBeNull();
 });

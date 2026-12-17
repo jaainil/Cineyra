@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { POST } from '@/app/api/library+api';
+
 const auth = vi.hoisted(() => ({
   getUserId: vi.fn(async () => '00000000-0000-4000-8000-000000000001'),
   unauthorized: vi.fn(() => Response.json({ error: 'Unauthorized' }, { status: 401 })),
@@ -27,8 +29,6 @@ vi.mock('@/server/rate-limit', () => rateLimit);
 vi.mock('@/server/community', () => community);
 vi.mock('@/server/recommendations', () => recommendations);
 vi.mock('@/server/tmdb', () => tmdb);
-
-import { POST } from '@/app/api/library+api';
 
 function post(body: unknown) {
   return POST(new Request('https://example.test/api/library', {
