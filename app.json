@@ -6,7 +6,11 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "cineyra",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
@@ -71,7 +75,23 @@
           "data": [
             {
               "scheme": "https",
-              "host": "cineyar.altctrlai.com"
+              "host": "cineyar.altctrlai.com",
+              "pathPrefix": "/s/"
+            },
+            {
+              "scheme": "https",
+              "host": "cineyar.altctrlai.com",
+              "pathPrefix": "/movie/"
+            },
+            {
+              "scheme": "https",
+              "host": "cineyar.altctrlai.com",
+              "pathPrefix": "/tv/"
+            },
+            {
+              "scheme": "https",
+              "host": "cineyar.altctrlai.com",
+              "pathPrefix": "/review/"
             }
           ],
           "category": [

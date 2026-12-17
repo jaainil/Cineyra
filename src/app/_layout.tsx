@@ -22,6 +22,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { AnimatedSplash } from '@/components/animated-splash';
+import { DeferredShareRouter } from '@/components/deferred-share-router';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius } from '@/constants/tokens';
@@ -148,6 +149,7 @@ export default function RootLayout() {
                 />
               </Stack>
             </View>
+            <DeferredShareRouter />
             {showSplash ? <AnimatedSplash onFinish={handleSplashFinish} /> : null}
           </View>
         </ThemeProvider>

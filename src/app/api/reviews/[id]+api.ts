@@ -1,8 +1,27 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { apiError } from '@/server/log';
-import { deleteReview } from '@/server/community';
+import { sharedTarget } from '@/lib/shared-links';
+import { deleteReview, getReviewById } from '@/server/community';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
+
+export async function GET(request: Request, { id }: Record<string, string>) {
+  try {
+    const viewer = await getUserId(request);
+    const limited = await enforceRateLimit(request, { name: 'review-link-read', limit: 120, windowSeconds: 60, userId: viewer });
+    if (limited) return limited;
+    if (!sharedTarget('review', id)) {
+      return Response.json({ error: 'Invalid review id' }, { status: 400 });
+    }
+    const review = await getReviewById(Number(id), viewer);
+    const headers = { 'Cache-Control': 'private, no-store', Vary: 'Authorization' };
+    return review
+      ? Response.json({ review }, { headers })
+      : Response.json({ error: 'Review not found or unavailable' }, { status: 404, headers });
+  } catch (error) {
+    return apiError(request, 'reviews.read-one', error);
+  }
+}
 
 export async function DELETE(_request: Request, { id }: Record<string, string>) {
   const userId = await getUserId(_request);

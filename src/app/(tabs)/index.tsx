@@ -719,6 +719,13 @@ export default function HomeScreen() {
             loading={feedLoading}
           />
     ) : null },
+    { key: 'open-link', node: (
+      <View style={{ paddingHorizontal: 20 }}>
+        <HomeShortcut icon="link-outline" title="Open a shared link"
+          detail="Continue a movie, series or review shared with you."
+          onPress={() => router.push('/open-shared-link')} />
+      </View>
+    ) },
     { key: 'footer', node: (
           <View style={styles.footer}>
             <View style={styles.footerMark}>
