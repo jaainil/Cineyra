@@ -51,13 +51,6 @@ export type MovieSummary = {
   popularity: number;
 };
 
-export type ReelImportResult = {
-  movies: MovieSummary[];
-  titles: string[];
-  summary?: string;
-  unresolved?: { title: string; year?: number; candidates: MovieSummary[] }[];
-};
-
 export type CastMember = {
   id: number;
   name: string;
@@ -207,7 +200,6 @@ export type LibraryEntry = {
   favorite: boolean;
   watchedAt: string | null;
   runtime: number | null;
-  ticket?: Record<string, string> | null;
   updatedAt: string;
 };
 

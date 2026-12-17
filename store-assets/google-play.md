@@ -46,10 +46,6 @@ NEVER MISS A PREMIERE
 • Follow upcoming films and TV seasons with reminders before release day
 • A regional release calendar with new seasons and episodes, dated for your country
 
-SCAN TICKETS AND IMPORT LISTS
-• Photograph a cinema ticket to log the screening automatically — or enter the details manually
-• Import film lists from screenshots and short recordings, then save matches to your watchlist
-
 WORKS OFFLINE
 A bundled catalogue keeps Cineyra useful even without a connection.
 
@@ -61,7 +57,7 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 ## What's new — 1.0.0 (versionCode 1)
 
 ```
-Welcome to Cineyra 1.0 — your movie diary and TV tracker. Log, rate, and review films and series, track episodes, build your Taste DNA, and find what to watch tonight. New in 1.0: personalised recommendations with reasons, Mood Match, ticket scanning, screenshot import, release reminders, and The Reel community feed.
+Welcome to Cineyra 1.0 — your movie diary and TV tracker. Log, rate, and review films and series, track episodes, build your Taste DNA, and find what to watch tonight. New in 1.0: personalised recommendations with reasons, Mood Match, release reminders, and The Reel community feed.
 ```
 
 ## Console fields

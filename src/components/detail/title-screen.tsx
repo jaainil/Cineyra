@@ -623,17 +623,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               <Text style={styles.releaseBannerText}>Announced · Release date to be confirmed</Text>
             </View>
           ) : null}
-          {isMovie && entry?.ticket && entry.status === 'watched' ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionEyebrow}>YOUR SCREENING</Text>
-              <Text style={styles.overview}>
-                {[entry.ticket.cinema, entry.ticket.location, entry.ticket.date, entry.ticket.time,
-                  entry.ticket.screen && `Screen ${entry.ticket.screen}`, entry.ticket.seats && `Seats ${entry.ticket.seats}`
-                ].filter(Boolean).join(' · ') || 'Logged from your ticket.'}
-              </Text>
-            </View>
-          ) : null}
-
           {user && release.kind === 'upcoming' ? (
             <View style={styles.section}>
               <Text style={styles.sectionEyebrow}>RELEASE REMINDER</Text>

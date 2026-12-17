@@ -30,9 +30,8 @@ export default function PrivacyScreen() {
           favourites, reviews, vibes, verdicts, tags, likes, notifications, and privacy settings.
         </LegalText>
         <LegalText>
-          AI inputs: a short taste description you write, and ticket or film-list screenshots and
-          recordings you choose to upload for transcription. Do not upload identity documents,
-          payment cards, or other sensitive information.
+          AI inputs: a short taste description you write and review drafts you ask for suggestions
+          on. Do not include identity documents, payment cards, or other sensitive information.
         </LegalText>
         <LegalText>
           Region: your country, either chosen during onboarding or inferred from a one-time device
@@ -47,11 +46,6 @@ export default function PrivacyScreen() {
       </LegalSection>
 
       <LegalSection title="Device permissions">
-        <LegalText>
-          Camera and photos: only when you choose to photograph a ticket or pick a screenshot or
-          recording to import, on that device. We do not access your photo library in the
-          background.
-        </LegalText>
         <LegalText>
           Location: only when you tap “use my location” during onboarding. We request a rough,
           low-accuracy position to detect your country; the coordinates stay on your device and
@@ -75,9 +69,8 @@ export default function PrivacyScreen() {
       <LegalSection title="AI processing">
         <LegalText>
           AI features send only the content you submit (for example, a taste description or a
-          ticket image) to our server and then to an AI model provider. We do not use your private
-          content to train models. AI output can be wrong; always confirm ticket details and film
-          matches before saving.
+          review draft) to our server and then to an AI model provider. We do not use your private
+          content to train models. AI output can be wrong; review it before saving.
         </LegalText>
       </LegalSection>
 

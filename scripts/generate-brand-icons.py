@@ -7,6 +7,7 @@ Outputs (see Expo SDK 58 splash/icon docs):
   assets/images/android-icon-monochrome.png     1024 transparent, white
   assets/images/android-icon-background.png     1024 ink gradient (not a guide/template)
   assets/images/splash-icon.png                 1024 transparent
+  assets/images/favicon.png                     512
 
 Run: python3 scripts/generate-brand-icons.py
 """
@@ -130,8 +131,11 @@ def main():
     splash = draw_mark(size, 0.72, DISC_ON_DARK, DOT)
     splash.save(OUT / "splash-icon.png")
 
+    # --- favicon ---
+    icon.resize((512, 512), Image.LANCZOS).convert("RGB").save(OUT / "favicon.png")
+
     for name in ["icon.png", "android-icon-foreground.png", "android-icon-monochrome.png",
-                 "android-icon-background.png", "splash-icon.png"]:
+                 "android-icon-background.png", "splash-icon.png", "favicon.png"]:
         im = Image.open(OUT / name)
         print(f"{name}: {im.size} {im.mode}")
 

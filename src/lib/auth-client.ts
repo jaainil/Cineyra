@@ -3,6 +3,7 @@ import '@/lib/web-crypto';
 import { createAuthClient } from '@neon/auth';
 import { BetterAuthReactAdapter } from '@neon/auth/react/adapters';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 /**
  * Neon Auth (Managed Better Auth) client.
@@ -13,7 +14,7 @@ import * as SecureStore from 'expo-secure-store';
  */
 
 export const AUTH_ORIGIN = process.env.EXPO_PUBLIC_APP_ORIGIN ?? 'http://localhost:8081';
-if (!process.env.EXPO_PUBLIC_APP_ORIGIN && !__DEV__) {
+if (!process.env.EXPO_PUBLIC_APP_ORIGIN && !__DEV__ && Platform.OS !== 'web') {
   console.warn(
     '[auth] EXPO_PUBLIC_APP_ORIGIN is missing. Native auth will send a localhost origin and may be rejected.'
   );
@@ -27,6 +28,7 @@ if (!AUTH_URL) {
   );
 }
 
+const isWeb = Platform.OS === 'web';
 const SESSION_KEY = 'neon.session.token';
 const JWT_KEY = 'neon.session.jwt';
 const JWT_AT_KEY = 'neon.session.jwt.at';
@@ -44,6 +46,7 @@ let storageWrite = Promise.resolve();
 const requestGenerations = new WeakMap<Headers, number>();
 
 function readValue(key: string) {
+  if (isWeb) return null;
   return SecureStore.getItemAsync(key);
 }
 
@@ -59,6 +62,8 @@ const SECURE_STORE_OPTIONS = {
 };
 
 function writeValue(key: string, value: string | null) {
+  // Web uses the browser's HTTP-only cookie and in-memory JWT.
+  if (isWeb) return Promise.resolve();
   const write = storageWrite.then(() => value === null
     ? SecureStore.deleteItemAsync(key, SECURE_STORE_OPTIONS)
     : SecureStore.setItemAsync(key, value, SECURE_STORE_OPTIONS));
@@ -121,13 +126,13 @@ function lookupSessionToken(force = false) {
   return sessionLookup;
 }
 
-/** The session cookie Better Auth would set. */
+/** The session cookie Better Auth would set. Only sent on native. */
 function cookieHeader() {
   return sessionToken ? `__Secure-neon-auth.session_token=${sessionToken}` : '';
 }
 
 /**
- * Static headers for every auth request. The session cookie is added in
+ * Static headers for every auth request. The native session cookie is added in
  * `onRequest` below so it always reflects the latest stored token.
  */
 const requestHeaders: Record<string, string> = {
@@ -139,16 +144,16 @@ export const authClient = createAuthClient(AUTH_URL ?? 'http://localhost:8081', 
     fetchOptions: {
       headers: requestHeaders,
       timeout: AUTH_TIMEOUT_MS,
-      // We persist the session token ourselves and attach it in `onRequest`;
-      // disabling the native cookie jar prevents iOS/Android from also
-      // replaying a stale cookie.
-      credentials: 'omit',
+      // On web the browser owns the session cookie. On native we persist the
+      // token ourselves and attach it in `onRequest`; disabling the native
+      // cookie jar prevents iOS/Android from also replaying a stale cookie.
+      credentials: isWeb ? 'include' : 'omit',
       onRequest: (context) => {
         requestGenerations.set(context.headers, storageGeneration);
         // Headers are normalised once when the client is created, so a getter
         // on `requestHeaders` would capture the empty token forever. Set the
         // session cookie per request instead.
-        if (sessionToken) {
+        if (!isWeb && sessionToken) {
           context.headers.set('cookie', cookieHeader());
         }
       },
@@ -160,11 +165,11 @@ export const authClient = createAuthClient(AUTH_URL ?? 'http://localhost:8081', 
           | null
           | undefined;
         const jwt = response.headers.get('set-auth-jwt') || data?.session?.token;
-        const nextSessionToken = sessionCookieValue(response.headers)
-          || (/\/(?:sign-in|sign-up)\/email$/.test(ctx.request.url.toString()) ? data?.token : null);
+        const nativeToken = !isWeb && (sessionCookieValue(response.headers)
+          || (/\/(?:sign-in|sign-up)\/email$/.test(ctx.request.url.toString()) ? data?.token : null));
         // Set memory synchronously before awaiting either disk write.
         await Promise.all([
-          nextSessionToken ? setSessionToken(nextSessionToken) : undefined,
+          nativeToken ? setSessionToken(nativeToken) : undefined,
           jwt ? setAuthJwt(jwt) : undefined,
         ]);
       },
@@ -233,8 +238,9 @@ async function postAuth(path: string, body: unknown) {
   return fetch(`${AUTH_URL}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: AUTH_ORIGIN },
-    // Native persists the token itself, so no cookie jar is used.
-    credentials: 'omit',
+    // On web the browser owns the session cookie; native persists the token
+    // itself, so a cookie jar must not replay a stale one.
+    credentials: isWeb ? 'include' : 'omit',
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
   });

@@ -1,5 +1,5 @@
 {
-  "buildCommand": "EXPO_NO_WEB_SETUP=1 npx expo export --platform web --no-ssg",
+  "buildCommand": "npx expo export -p web",
   "outputDirectory": "dist/client",
   "functions": {
     "api/index.ts": {
@@ -7,13 +7,7 @@
       "maxDuration": 60
     }
   },
-  "rewrites": [
-    { "source": "/legal/privacy", "destination": "/legal/privacy.html" },
-    { "source": "/legal/terms", "destination": "/legal/terms.html" },
-    { "source": "/legal/about", "destination": "/legal/about.html" },
-    { "source": "/legal/delete-account", "destination": "/legal/delete-account.html" },
-    { "source": "/(.*)", "destination": "/api/index" }
-  ],
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
   "headers": [
     {
       "source": "/(.*)",
@@ -24,7 +18,7 @@
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()"
+          "value": "camera=(), geolocation=(self), microphone=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()"
         },
         {
           "key": "Content-Security-Policy",

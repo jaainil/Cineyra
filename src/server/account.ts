@@ -64,7 +64,7 @@ export async function exportAccount(userId: string) {
       `,
       sql`
         select movie_id, media_type, title, poster_path, release_date, status, rating,
-               favorite, watched_at, runtime_minutes, ticket, tv_manually_watched, created_at, updated_at
+               favorite, watched_at, runtime_minutes, tv_manually_watched, created_at, updated_at
         from public.entries where user_id = ${userId}::uuid order by created_at, id
       `,
       sql`

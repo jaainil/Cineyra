@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "cineyra",
-    "platforms": ["ios", "android"],
+    "platforms": ["ios", "android", "web"],
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
@@ -90,7 +90,8 @@
       ]
     },
     "web": {
-      "output": "server"
+      "output": "server",
+      "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
       "expo-router",
@@ -109,14 +110,6 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Cineyra uses your location once to set your country for streaming availability and release dates."
-        }
-      ],
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "Choose a movie ticket screenshot to log a screening.",
-          "cameraPermission": "Photograph a movie ticket to log a screening.",
-          "microphonePermission": false
         }
       ],
       [
@@ -147,7 +140,6 @@
           "enableRemoteNotifications": false
         }
       ],
-      "react-native-compressor",
       "./plugins/with-android-backup.js"
     ],
     "experiments": {
@@ -164,6 +156,11 @@
       "url": "https://u.expo.dev/e34ce035-4c3d-4971-81c4-c556cd7cf329"
     },
     "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
       "expo-navigation-bar": {
         "enforceContrast": false,
         "style": "dark",

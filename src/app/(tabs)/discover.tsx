@@ -15,6 +15,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Animated, { css } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -74,6 +75,7 @@ export default function DiscoverScreen() {
 }
 
 function DiscoverContent() {
+  const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState<number>();
@@ -323,8 +325,8 @@ function DiscoverContent() {
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: 10,
-            paddingBottom: spacing.xxl,
+            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
+            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
           },
         ]}
         contentInsetAdjustmentBehavior="always"
@@ -401,29 +403,6 @@ function DiscoverContent() {
 
             {!isSearching ? (
               <>
-                <View style={styles.discoveryActions}>
-                  <PressScale
-                    accessibilityRole="button"
-                    accessibilityLabel="Scan ticket"
-                    haptic="selection"
-                    hitSlop={4}
-                    onPress={() => router.push('/scan-ticket')}
-                    style={styles.discoveryAction}>
-                    <Ionicons name="scan-outline" size={18} color={colors.gold} />
-                    <Text style={styles.discoveryActionLabel}>Scan ticket</Text>
-                  </PressScale>
-                  <PressScale
-                    accessibilityRole="button"
-                    accessibilityLabel="Import reel"
-                    haptic="selection"
-                    hitSlop={4}
-                    onPress={() => router.push('/import-reel')}
-                    style={styles.discoveryAction}>
-                    <Ionicons name="logo-instagram" size={17} color={colors.gold} />
-                    <Text style={styles.discoveryActionLabel}>Import reel</Text>
-                  </PressScale>
-                </View>
-
                 {user ? (
                   !recommendations ? (
                     <View style={styles.forYouCard}>
@@ -759,28 +738,6 @@ const styles = StyleSheet.create({
     marginRight: -12,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  discoveryActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  discoveryAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 40,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  discoveryActionLabel: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 12.5,
   },
   forYouCard: {
     flexDirection: 'row',

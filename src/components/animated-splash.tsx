@@ -5,6 +5,7 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Platform,
   StyleSheet,
   Text,
 } from 'react-native';
@@ -17,7 +18,8 @@ const MARK_BOX = 128;
 const MARK_SCALE = 2.4;
 
 const splashMark = require('../../assets/images/splash-icon.png');
-const USE_NATIVE_DRIVER = true;
+/** React Native Web has no native animated module. */
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 type AnimatedSplashProps = {
   onFinish: () => void;

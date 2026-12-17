@@ -36,9 +36,8 @@ export default function AboutScreen() {
 
       <LegalSection title="AI">
         <LegalText>
-          Ticket transcription, reel/screenshot import, taste suggestions and review prompts are
-          processed by a third-party AI provider. Output can be wrong; confirm before saving. Do
-          not upload sensitive documents.
+          Taste suggestions and review prompts are processed by a third-party AI provider. Output
+          can be wrong; review before saving. Do not include sensitive documents.
         </LegalText>
       </LegalSection>
 

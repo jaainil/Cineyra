@@ -1,11 +1,13 @@
+import { Platform } from 'react-native';
+
 import { authSessionVersion, getAuthToken, refreshAuthToken } from '@/lib/auth-client';
 
 const API_ORIGIN = process.env.EXPO_PUBLIC_API_URL ?? '';
 const REQUEST_TIMEOUT_MS = 15_000;
 
-if (!API_ORIGIN && !__DEV__) {
+if (!API_ORIGIN && Platform.OS !== 'web' && !__DEV__) {
   console.warn(
-    '[api] EXPO_PUBLIC_API_URL is missing. API calls will fail until it is set at build time.'
+    '[api] EXPO_PUBLIC_API_URL is missing. Native API calls will fail until it is set at build time.'
   );
 }
 

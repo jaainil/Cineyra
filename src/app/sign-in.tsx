@@ -53,14 +53,14 @@ function leaveScreen() {
   else router.replace('/');
 }
 
-function finishAuth(returnTo?: string) {
-  router.dismissTo(returnTo === '/scan-ticket' || returnTo === '/import-reel' ? returnTo : '/profile');
+function finishAuth() {
+  router.dismissTo('/profile');
 }
 
 export default function SignInScreen() {
   const { user, isLoading, signIn, signUp, signOut, resendVerification, verifyEmailCode } = useAuth();
   const reducedMotion = useReducedMotion();
-  const params = useLocalSearchParams<{ mode?: string; returnTo?: string }>();
+  const params = useLocalSearchParams<{ mode?: string }>();
   const [mode, setMode] = useState<Mode>(params.mode === 'signup' ? 'signup' : 'signin');
   const identifierRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -124,7 +124,7 @@ export default function SignInScreen() {
     setNotice(null);
     setPendingEmail('');
     if (result.signedIn) {
-      finishAuth(params.returnTo);
+      finishAuth();
       return;
     }
     setVerified('Email verified. Sign in with your password.');
@@ -194,7 +194,7 @@ export default function SignInScreen() {
 
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (isSignup) router.dismissTo('/onboarding');
-      else finishAuth(params.returnTo);
+      else finishAuth();
     } catch {
       setError('Could not connect to sign-in. Check your connection and try again.');
     } finally {
@@ -289,9 +289,9 @@ export default function SignInScreen() {
                 <PressScale
                   accessibilityRole="button"
                   haptic="light"
-                  onPress={() => finishAuth(params.returnTo)}
+                  onPress={() => finishAuth()}
                   style={styles.cta}>
-                  <Text style={styles.ctaText}>{params.returnTo ? 'Continue' : 'Go to my account'}</Text>
+                  <Text style={styles.ctaText}>Go to my account</Text>
                   <Ionicons name="arrow-forward" size={16} color={colors.ink} />
                 </PressScale>
                 <PressScale
@@ -765,9 +765,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   passwordToggle: {
-    marginRight: -10,
-    width: 40,
-    minHeight: 40,
+    marginRight: -14,
+    width: 48,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },

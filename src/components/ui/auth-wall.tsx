@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -54,7 +54,7 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
             styles.content,
             {
               paddingTop: insets.top + spacing.sm,
-              paddingBottom: Math.max(insets.bottom, spacing.xxl),
+              paddingBottom: Platform.OS === 'web' ? 140 : Math.max(insets.bottom, spacing.xxl),
             },
           ]}
           showsVerticalScrollIndicator={false}>

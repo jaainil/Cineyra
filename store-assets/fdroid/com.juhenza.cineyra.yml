@@ -42,17 +42,13 @@ Description: |-
   • Follow upcoming films and TV seasons with reminders before release day
   • A regional release calendar with new seasons and episodes, dated for your country
 
-  SCAN TICKETS AND IMPORT LISTS
-  • Photograph a cinema ticket to log the screening automatically — or enter the details manually
-  • Import film lists from screenshots and short recordings, then save matches to your watchlist
-
   WORKS OFFLINE
   A bundled catalogue keeps Cineyra useful even without a connection.
 
   Free to use. No ads. No subscriptions. No tracking for advertising.
 
   OPEN SOURCE AND PRIVACY
-  Cineyra is free and open-source software (MIT). Browsing works without an account. Optional account sync uses Cineyra's own servers (database and authentication hosted on Neon); film data comes from TMDB; optional AI features you explicitly invoke (ticket scanning, taste suggestions, screenshot import) are processed server-side via OpenRouter. Crash reports go to a self-hosted Bugsink instance. You can export all of your data and delete your account at any time in Settings.
+  Cineyra is free and open-source software (MIT). Browsing works without an account. Optional account sync uses Cineyra's own servers (database and authentication hosted on Neon); film data comes from TMDB; optional AI features you explicitly invoke (taste suggestions, review prompts) are processed server-side via OpenRouter. Crash reports go to a self-hosted Bugsink instance. You can export all of your data and delete your account at any time in Settings.
 
   This product uses the TMDB API but is not endorsed or certified by TMDB.
 AntiFeatures:

@@ -45,7 +45,6 @@ export function mapEntry(row: Row): LibraryEntry {
       row.runtime_minutes === null || row.runtime_minutes === undefined
         ? null
         : Number(row.runtime_minutes),
-    ticket: row.ticket ?? null,
     updatedAt: toIso(row.updated_at),
   };
 }
@@ -187,7 +186,7 @@ export async function getLibrary(
   const boundedLimit = Math.min(Math.max(Math.floor(limit) || 0, 0), 10_000);
   const boundedOffset = Math.max(Math.floor(offset) || 0, 0);
   const rows = await sql`
-    select id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes, tv_manually_watched
+    select id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, runtime_minutes, tv_manually_watched
     from public.entries
     where user_id = ${userId}::uuid
     order by updated_at desc, id desc
@@ -208,8 +207,6 @@ export type SaveEntryInput = {
   rating?: number | null;
   favorite?: boolean;
   runtime?: number | null;
-  ticket?: Record<string, string>;
-  screening?: string;
 };
 
 export async function saveEntry(userId: string, input: SaveEntryInput): Promise<LibraryEntry> {
@@ -238,14 +235,13 @@ export async function saveEntry(userId: string, input: SaveEntryInput): Promise<
     && (input.rating === null || (!ratingProvided && favoriteProvided));
   const query = sql`
     insert into public.entries (
-      user_id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes, tv_manually_watched
+      user_id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, runtime_minutes, tv_manually_watched
     )
     values (
       ${userId}::uuid, ${input.movieId}, ${mediaType}, ${input.title}, ${input.posterPath ?? null},
       ${input.releaseDate ?? null}, ${status}, ${ratingProvided ? rating : null},
       ${favoriteProvided ? favorite : false},
-      ${status === 'watched' ? input.screening ?? new Date().toISOString() : null}, now(),
-      ${input.ticket && input.status === 'watched' ? JSON.stringify(input.ticket) : null}::jsonb,
+      ${status === 'watched' ? new Date().toISOString() : null}, now(),
       ${runtime}, ${tvManuallyWatched}
     )
     on conflict (user_id, movie_id, media_type) do update set
@@ -264,11 +260,9 @@ export async function saveEntry(userId: string, input: SaveEntryInput): Promise<
         else excluded.tv_manually_watched or (${!!input.preserveWatched} and entries.tv_manually_watched) end,
       rating = case when ${ratingProvided} then excluded.rating else public.entries.rating end,
       favorite = case when ${favoriteProvided} then excluded.favorite else public.entries.favorite end,
-      ticket = coalesce(excluded.ticket, public.entries.ticket),
       runtime_minutes = coalesce(public.entries.runtime_minutes, excluded.runtime_minutes),
       watched_at = case
         when excluded.media_type = 'tv' and ${keepTvManualStatus} then entries.watched_at
-        when excluded.status = 'watched' and ${!!input.screening} then excluded.watched_at
         when excluded.status = 'watched' then coalesce(public.entries.watched_at, now())
         when excluded.media_type = 'tv' and not (${!!input.preserveWatched} and entries.tv_manually_watched)
           and not exists (
@@ -278,7 +272,7 @@ export async function saveEntry(userId: string, input: SaveEntryInput): Promise<
         else public.entries.watched_at
       end,
       updated_at = now()
-    returning id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, ticket, runtime_minutes, tv_manually_watched
+    returning id, movie_id, media_type, title, poster_path, release_date, status, rating, favorite, watched_at, updated_at, runtime_minutes, tv_manually_watched
   `;
   const rows = mediaType === 'tv'
     ? (await sql.transaction([lockTvEntry(sql, userId, input.movieId), query]))[1]

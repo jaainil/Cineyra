@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressScale } from '@/components/ui/press-scale';
@@ -67,6 +69,7 @@ export default function FeedScreen() {
 }
 
 function FeedContent() {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const reducedMotion = useReducedMotion();
   const feed = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=30');
@@ -157,8 +160,8 @@ function FeedContent() {
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: 10,
-            paddingBottom: spacing.xxl,
+            paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
+            paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
           },
         ]}
         contentInsetAdjustmentBehavior="always"

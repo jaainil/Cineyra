@@ -1,22 +1,10 @@
 import { CLOUD_CHAT_MODEL } from '@/constants/ai';
 import { logError, logInfo, logWarn } from '@/server/log';
 
-type ContentPart =
-  | { type: 'text'; text: string }
-  | { type: 'image_url'; image_url: { url: string } }
-  | { type: 'video_url'; video_url: { url: string } };
-
 type ChatMessage = {
   role: 'system' | 'user' | 'assistant';
-  content: string | ContentPart[];
+  content: string;
 };
-
-const MEDIA_MODELS = {
-  image: [CLOUD_CHAT_MODEL, 'google/gemini-3.1-flash-lite'],
-  // The exact endpoint matters: some MiMo providers receive frames without
-  // the soundtrack. Both of these routes read embedded audio as well as frames.
-  video: ['google/gemini-3.1-flash-lite', 'qwen/qwen3.8-omni-flash'],
-} as const;
 
 export function openRouterConfigured() {
   return !!process.env.OPENROUTER_API_KEY;
@@ -53,7 +41,6 @@ export async function openRouterJson<T>(
     temperature?: number;
     maxTokens?: number;
     signal: AbortSignal;
-    media?: keyof typeof MEDIA_MODELS;
     retryTransient?: boolean;
     /** Caller deadline (epoch ms); attempts are budgeted against it. */
     deadlineAt?: number;
@@ -62,14 +49,13 @@ export async function openRouterJson<T>(
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) return null;
 
-  const models = options.media ? MEDIA_MODELS[options.media] : undefined;
-  const model = models?.[0] ?? resolveCloudModel();
+  const model = resolveCloudModel();
   const reasoningModel = model.includes('inkling');
   const maxTokens = reasoningModel
     ? Math.max(options.maxTokens ?? 0, 2500)
     : options.maxTokens ?? 600;
   const body = {
-    ...(models ? { models, reasoning: { enabled: false } } : { model }),
+    model,
     messages,
     temperature: options.temperature ?? 0.4,
     max_tokens: maxTokens,
@@ -98,8 +84,8 @@ export async function openRouterJson<T>(
       options.signal.throwIfAborted();
       // Budget this attempt against the caller's deadline (reserving time
       // for post-AI work); never start a retry that cannot plausibly finish.
-      const maxAttemptMs = options.media ? 34_000 : 5500;
-      const reserveMs = options.media ? 4000 : 800;
+      const maxAttemptMs = 5500;
+      const reserveMs = 800;
       const remainingMs = options.deadlineAt ? options.deadlineAt - Date.now() : maxAttemptMs + reserveMs;
       if (remainingMs <= reserveMs) break;
       if (attempt > 0 && remainingMs < 2500) break;

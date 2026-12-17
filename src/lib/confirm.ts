@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 type ConfirmOptions = {
   title: string;
@@ -9,7 +9,12 @@ type ConfirmOptions = {
 };
 
 /**
- * Confirmation prompt that always resolves a boolean once the alert closes.
+ * Cross-platform confirmation prompt.
+ *
+ * `Alert.alert` is a no-op on react-native-web (an empty static method), so
+ * any flow that gates execution behind Alert callbacks — account deletion,
+ * discarding a draft — silently does nothing on web. This helper uses Alert
+ * on native and window.confirm on web, and always resolves a boolean.
  */
 export function confirmAction({
   title,
@@ -18,6 +23,12 @@ export function confirmAction({
   cancelLabel = 'Cancel',
   destructive,
 }: ConfirmOptions): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    const text = message ? `${title}\n\n${message}` : title;
+    return Promise.resolve(
+      typeof window !== 'undefined' ? window.confirm(text) : false,
+    );
+  }
   const { promise, resolve } = Promise.withResolvers<boolean>();
   Alert.alert(
     title,

@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -45,6 +46,7 @@ import type { Review, TasteDnaBar } from '@/types/movie';
 
 export default function ProfileScreen() {
   const { user, signOut } = useAuth();
+  const insets = useSafeAreaInsets();
   const { refresh: refreshLibrary } = useLibrary();
   const { profile, profileLoading, profileError, recommendations, refreshProfile } = useAccountData();
   const reducedMotion = useReducedMotion();
@@ -207,10 +209,10 @@ export default function ProfileScreen() {
       contentInsetAdjustmentBehavior="always"
       contentContainerStyle={[
         styles.content,
-          {
-            paddingTop: 10,
-            paddingBottom: spacing.xxl,
-          },
+        {
+          paddingTop: (Platform.OS === 'web' ? insets.top : 0) + 10,
+          paddingBottom: Platform.OS === 'web' ? 140 : spacing.xxl,
+        },
       ]}
       showsVerticalScrollIndicator={false}
       refreshControl={

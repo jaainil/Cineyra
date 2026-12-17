@@ -7,7 +7,6 @@ import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
 import { parseBoundedInt, readMediaType, readPosterPath, readReleaseDate, readTitle } from '@/server/validation';
 import { resolveCatalogTitle } from '@/server/tmdb';
-import { indianShowTimestamp, ticketFields, type Ticket } from '@/lib/ticket';
 
 export async function GET(request: Request) {
   const userId = await getUserId(request);
@@ -99,12 +98,6 @@ export async function POST(request: Request) {
     }
   }
 
-  const ticket = readTicket(body.ticket);
-  const screening = ticket && indianShowTimestamp(ticket.date, ticket.time);
-  if (screening && Date.parse(screening) > Date.now()) {
-    return Response.json({ error: 'This screening hasn’t happened yet.' }, { status: 400 });
-  }
-
   let runtime: number | null | undefined;
   if (body.runtime !== undefined) {
     if (body.runtime === null) {
@@ -137,8 +130,6 @@ export async function POST(request: Request) {
       rating,
       favorite: typeof body.favorite === 'boolean' ? body.favorite : undefined,
       runtime,
-      ticket,
-      screening: screening || undefined,
     });
   } catch (error) {
     return apiError(request, 'library.save', error);
@@ -146,12 +137,4 @@ export async function POST(request: Request) {
 
   invalidateRecommendations(userId);
   return Response.json({ entry }, { headers: { 'Cache-Control': 'private, no-store' } });
-}
-
-function readTicket(value: unknown) {
-  if (!value || typeof value !== 'object') return undefined;
-  const ticket = value as Record<string, unknown>;
-  return Object.fromEntries(ticketFields.map(([key]) => [
-    key, typeof ticket[key] === 'string' ? ticket[key].trim().slice(0, 160) : '',
-  ])) as Ticket;
 }

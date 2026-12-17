@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import {
   createContext, useContext, useEffect, useMemo, useSyncExternalStore, type PropsWithChildren,
 } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { backdropUrl, posterUrl } from '@/constants/tokens';
 import { api, subscribeToApiMutations } from '@/lib/api';
@@ -86,9 +86,22 @@ function createAccountStore(userId?: string) {
   function storedFeed(snapshot?: LineupSnapshot): LineupSnapshot | null {
     const key = `cineyra.lineup.v3.${userId}`;
     try {
-      const file = new File(Paths.cache, key);
-      if (snapshot) void Promise.resolve(file.write(JSON.stringify(snapshot))).catch(() => undefined);
-      else if (file.exists) return JSON.parse(file.textSync()) as LineupSnapshot;
+      if (Platform.OS === 'web') {
+        // sessionStorage, not localStorage: the snapshot is taste-derived
+        // personal data and must not outlive the browser session on a shared
+        // device (a killed tab never runs the sign-out cleanup). It still
+        // survives reloads within the tab, which is the UX we need.
+        if (snapshot) sessionStorage.setItem(key, JSON.stringify(snapshot));
+        else {
+          // Purge any legacy localStorage copy from before this change.
+          localStorage.removeItem(key);
+          return JSON.parse(sessionStorage.getItem(key) ?? 'null') as LineupSnapshot | null;
+        }
+      } else {
+        const file = new File(Paths.cache, key);
+        if (snapshot) void Promise.resolve(file.write(JSON.stringify(snapshot))).catch(() => undefined);
+        else if (file.exists) return JSON.parse(file.textSync()) as LineupSnapshot;
+      }
     } catch {
       // A missing or evicted snapshot is handled by the session fetch.
     }
@@ -172,8 +185,13 @@ function createAccountStore(userId?: string) {
     if (!userId) return;
     const key = `cineyra.lineup.v3.${userId}`;
     try {
-      const file = new File(Paths.cache, key);
-      if (file.exists) void Promise.resolve(file.delete()).catch(() => undefined);
+      if (Platform.OS === 'web') {
+        sessionStorage.removeItem(key);
+        localStorage.removeItem(key);
+      } else {
+        const file = new File(Paths.cache, key);
+        if (file.exists) void Promise.resolve(file.delete()).catch(() => undefined);
+      }
     } catch {
       // Best-effort cleanup.
     }
@@ -184,6 +202,7 @@ function createAccountStore(userId?: string) {
     const key = `cineyra.backfill.${userId}`;
     try {
       const today = new Date().toISOString().slice(0, 10);
+      if (Platform.OS === 'web') return localStorage.getItem(key) === today;
       const file = new File(Paths.cache, key);
       return file.exists && file.textSync().trim() === today;
     } catch {
@@ -196,7 +215,8 @@ function createAccountStore(userId?: string) {
     const key = `cineyra.backfill.${userId}`;
     const today = new Date().toISOString().slice(0, 10);
     try {
-      void Promise.resolve(new File(Paths.cache, key).write(today)).catch(() => undefined);
+      if (Platform.OS === 'web') localStorage.setItem(key, today);
+      else void Promise.resolve(new File(Paths.cache, key).write(today)).catch(() => undefined);
     } catch {
       // Best-effort.
     }

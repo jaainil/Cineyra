@@ -20,8 +20,6 @@ Built with **Expo SDK 58**, **Expo Router**, **Neon Postgres + Managed Better Au
 - **Taste DNA** — a visible, confidence-scored profile of genre, emotional, industry and language affinity built from consolidated signals. Correlated actions (favourite + 10/10 + Perfection for one film) count once, ratings are normalised per person, and old signals decay over time.
 - **Mood Match** — pick up to three feelings, a runtime, who you are watching with and a discovery level. The same ranker returns a context-aware lineup without a generative AI call.
 - **AI taste profile** — describe your taste in one line and AI turns it into industries, genres and directors during onboarding. Onboarding now keeps industry, original language, genre and emotional mood as separate signals, and adds films you already love. Edit everything later or skip any step.
-- **Ticket scanning** — AI reads ticket photos and screenshots, with native OCR and manual entry as fallbacks. Confirm the film, cinema, date/time, screen and seats before saving.
-- **Import from screenshots or recordings** — upload a screenshot or a short recording of a film list, post or reel. Large recordings are compressed on-device with their audio intact, then matched to TMDB. Add matched films to your watchlist or mark them watched. No link scraping.
 - **Community safety** — report reviews, block people, hide removed content, and accept or decline being tagged. Removal is reflected in the feed, film pages, profiles, notifications and search.
 - **Accounts** — email/password sign-up and sign-in by email or profile username through Neon Auth, with JWT-protected APIs, privacy settings, data export and in-app account deletion.
 - **Privacy and legal** — in-app privacy policy, terms, about/support and a public account-deletion page (`/legal/*`, also the store URLs), TMDB attribution, plus consent-first tagging.
@@ -37,13 +35,13 @@ cp .env.example .env.local   # fill in the values below
 npm start                    # development build (recommended)
 ```
 
-The app runs on iOS and Android. `npm start` targets a development build so native
-features such as ticket OCR and on-device video compression are available.
+The app runs on iOS, Android and web. `npm start` targets a development build;
+`npm run web` runs the full web app on the same origin as the API routes.
 
 For Expo Go (limited preview):
 
 ```bash
-npm run start:go             # Expo Go; videos over 3 MB cannot be compressed
+npm run start:go             # Expo Go
 ```
 
 Build the native app once, then use `npm start`:
@@ -52,9 +50,6 @@ Build the native app once, then use `npm start`:
 npx expo run:android         # local Android development build
 npx expo run:ios             # local iOS development build
 ```
-
-Expo Go supports AI ticket scanning and manual entry, but it cannot run the native video
-compressor. Use a development or production build to import large reels.
 
 ### Environment
 
@@ -85,7 +80,7 @@ Home should not make the database work harder each time it opens:
 - **One exclusion check** covers only the retrieved candidates, so an old watch or an explicit “not interested” can never resurface.
 - **No per-user TMDB calls for candidate pools.** Trending, quality, genre, industry, language, mood, company and director pools are shared and cached for an hour; in-flight requests are de-duplicated. At most three per-user seed pools are read.
 - **The saved lineup is reused for 30 minutes.** New activity clears it after a four-second debounce and the next lineup is staged in the background; direct recommendation feedback refreshes immediately. The server does not cache a user lineup in memory because API routes are separate module instances; shared candidate pools remain cached.
-- **Zero generative AI calls** serve the standard feed or Mood Match. AI stays limited to explicit onboarding/review/ticket requests.
+- **Zero generative AI calls** serve the standard feed or Mood Match. AI stays limited to explicit onboarding and review requests.
 - **Discover reuses the staged lineup**, so its For you grid adds no recommendation request; only the visible subset is logged as a separate surface.
 - **Impressions are logged once per shown lineup** (`recommendation_impressions`) so future experiments can separate ranker quality from popularity bias.
 
@@ -192,12 +187,14 @@ npm run cleanup                         # prune rate limits, old AI usage, delet
 
 ```bash
 npm start              # Expo dev server for a development build
-npm run start:go       # Expo Go (limited; no large-video compression)
+npm run start:go       # Expo Go
 npm run start:dev      # same as npm start
 npm run ios            # iOS (Expo Go)
 npm run android        # Android (Expo Go)
+npm run web            # Web
 npm run lint           # ESLint (expo lint)
 npm test               # Vitest unit tests and disposable PostgreSQL integration tests
+npm run test:web       # Production web export + browser smoke with local fixtures
 npx tsc --noEmit       # Typecheck
 npm run migrate        # Apply db/migrations to DATABASE_URL
 npm run cleanup        # Retention: rate limits, AI usage, deletion audit, impressions
@@ -210,14 +207,14 @@ npm run test:api       # End-to-end API test (needs `npx expo serve --port 8099`
 
 ## Testing and CI
 
-`.github/workflows/ci.yml` verifies pushes to `master` and pull requests: typecheck, lint, Vitest, Expo Doctor, and iOS/Android bundle exports.
+`.github/workflows/ci.yml` verifies pushes to `master` and pull requests: typecheck, lint, Vitest, Expo Doctor, the production web smoke, and iOS/Android bundle exports.
 
-Vitest creates a disposable in-memory PostgreSQL database, applies the schema and migrations, and checks community writes, settings, TV progress, and account export.
+Vitest creates a disposable in-memory PostgreSQL database, applies the schema and migrations, and checks community writes, settings, TV progress, and account export. The browser smoke uses local auth and API fixtures. To run it locally, install Chromium with `npx playwright install chromium` or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to an installed Chromium executable.
 
 The live API scripts create test users and are opt-in. Put the disposable Neon branch credentials in `.env.test.local`, set `TEST_NEON_AUTH_URL` to that branch’s exact Auth URL, and set `TEST_NEON_DATABASE_HOST` to the database URL’s hostname. Start the local API with those same credentials; the scripts reject a remote API origin. `test:p0` marks its throwaway users verified directly.
 
 ```bash
-EXPO_NO_WEB_SETUP=1 EXPO_NO_DOTENV=1 node --env-file=.env.test.local node_modules/expo/bin/cli export --platform web --no-ssg
+EXPO_NO_DOTENV=1 node --env-file=.env.test.local node_modules/expo/bin/cli export --platform web
 EXPO_NO_DOTENV=1 node --env-file=.env.test.local node_modules/expo/bin/cli serve --port 8099
 npm run test:p0
 ```
@@ -230,12 +227,12 @@ Run the [native Maestro smoke](.maestro/p1-native.yaml) against a build pointed 
 > linking, store assets (`store-assets/`), account/credential setup and
 > the exact build + submit commands for Google Play and the App Store.
 
-Production origin: **`https://cineyar.altctrlai.com`**. The mobile API routes are hosted on this origin; native builds call the same host.
+Production origin: **`https://cineyar.altctrlai.com`**. The web app and the API routes share this origin; native builds call the same host.
 
-1. Deploy the Expo Router API routes as a server-only build (EAS Hosting or any `expo-server` adapter):
+1. Deploy the Expo Router server and API routes (EAS Hosting, Vercel, or any `expo-server` adapter):
 
    ```bash
-   EXPO_NO_WEB_SETUP=1 npx expo export --platform web --no-ssg
+   npx expo export -p web
    eas deploy
    ```
 
@@ -294,7 +291,7 @@ Production origin: **`https://cineyar.altctrlai.com`**. The mobile API routes ar
 
 ### Auth and email
 
-- Add `https://cineyar.altctrlai.com` to the Neon Auth trusted origins; otherwise native sign-in requests are rejected.
+- Add `https://cineyar.altctrlai.com` to the Neon Auth trusted origins; otherwise auth requests from the app are rejected.
 - Password-reset and verification emails must link back to the production origin.
 - If you send auth email through SMTP, configure SPF, DKIM and DMARC for the sending domain.
 

@@ -57,9 +57,9 @@ export default function TermsScreen() {
 
       <LegalSection title="AI features">
         <LegalText>
-          AI transcription, taste suggestions, and review prompts are assistive. They can be
-          incomplete or wrong. You are responsible for confirming details before saving them and
-          for the content you submit for processing.
+          AI taste suggestions and review prompts are assistive. They can be incomplete or wrong.
+          You are responsible for reviewing them before saving and for the content you submit for
+          processing.
         </LegalText>
       </LegalSection>
 

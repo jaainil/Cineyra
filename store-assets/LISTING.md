@@ -83,7 +83,7 @@ Full paste-ready copy: [`app-store.md`](./app-store.md), machine-readable in
   access). Confirm the generated rating in App Store Connect.
 - App Privacy ("nutrition labels") draft: mirror the Data safety table
   below — Contact Info (email, name, user ID) linked to identity for
-  account; User Content (photos, reviews) linked to identity; Location
+  account; User Content (reviews) linked to identity; Location
   (coarse) not linked; Diagnostics (crash data) not linked; no tracking
   (no ATT prompt needed — no third-party ad tracking).
 
@@ -147,9 +147,8 @@ none. Target age: **13+** (matches the in-app minimum age in
 
 **Target audience:** 13 and over. Not directed at children.
 
-**Photo/video permissions declaration:** Photos/camera are core
-functionality — users photograph tickets and pick screenshots to log
-screenings and import film lists. No background photo access.
+**Photo/video permissions declaration:** None requested — camera, photos
+and video capture are not used by the app.
 
 **Data safety draft:**
 
@@ -157,7 +156,6 @@ screenings and import film lists. No background photo access.
 | --- | --- | --- | --- | --- |
 | Name, email address, username | Yes (account) | No | Account management, authentication | Email verification enforced server-side |
 | User IDs | Yes | No | Account, reviews, library sync | |
-| Photos (user-selected) | Yes | Server processors* | Ticket scanning, import from screenshots | *Sent to backend; AI OCR only when the user uses scan/import |
 | App activity (watchlist, ratings, reviews, favourites, follows) | Yes (optional account) | Public reviews only, per privacy settings | Core functionality | Private library items are not public |
 | Approximate location (country) | Yes, only when user taps "use my location" | No | Streaming availability & release dates for the user's country | Coarse country only is stored |
 | Precise location | No — `ACCESS_FINE_LOCATION` is blocked in `app.json`; only coarse/low-accuracy country detection is requested | — | — | Declare approximate location only in Console |
@@ -174,7 +172,7 @@ screenings and import film lists. No background photo access.
 - Server processors: Neon (database/auth hosting), hosting provider for
   the API/static origin, TMDB (catalogue data via server API routes),
   OpenRouter (only when the user explicitly uses AI features such as
-  ticket scanning or review help). Bugsink receives crash diagnostics.
+  taste suggestions or review help). Bugsink receives crash diagnostics.
 
 **News / government / financial features declarations:** None apply
 (not a news, government-affiliated, financial, health, or kids app).

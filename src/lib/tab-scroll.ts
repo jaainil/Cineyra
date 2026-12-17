@@ -20,7 +20,7 @@ export function scrollTabToTop(name: string) {
   registry.get(name)?.();
 }
 
-/** Android reselects tabs through this callback; iOS scrolls natively. */
+/** Web and Android reselect tabs through this callback; iOS scrolls natively. */
 export function useTabScrollToTop(
   routeName: string,
   ref: RefObject<Scrollable | null>,

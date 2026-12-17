@@ -17,8 +17,11 @@ credentials.json
 
 # Local build & tool output
 dist/
+web-build/
 .expo/
 store-assets/raw-captures/
+playwright-report/
+test-results/
 
 # Repository tooling not needed on build servers
 .github/

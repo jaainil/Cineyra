@@ -28,17 +28,19 @@ let notifications: Promise<LocalNotifications | null> | null = null;
 
 /** Local device alerts mirror the in-app reminder on native builds. */
 function localNotifications() {
-  notifications ??= import('expo-notifications').then((module) => {
-    module.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: false,
-        shouldSetBadge: false,
-      }),
-    });
-    return module;
-  }).catch(() => null);
+  notifications ??= Platform.OS === 'web'
+    ? Promise.resolve(null)
+    : import('expo-notifications').then((module) => {
+        module.setNotificationHandler({
+          handleNotification: async () => ({
+            shouldShowBanner: true,
+            shouldShowList: true,
+            shouldPlaySound: false,
+            shouldSetBadge: false,
+          }),
+        });
+        return module;
+      }).catch(() => null);
   return notifications;
 }
 

@@ -1,14 +1,8 @@
-import { AI_MEDIA_LIMIT_LABEL, MAX_AI_MEDIA_BASE64, MAX_AI_MEDIA_BYTES } from '@/constants/uploads';
 import { getUserId, unauthorized } from '@/server/auth';
 import { apiError } from '@/server/log';
 import { enforceAiQuota, enforceRateLimit, refundAiQuota } from '@/server/rate-limit';
 
 const AI_DEADLINE_MS = 12_000;
-const AI_MEDIA_DEADLINE_MS = 44_000;
-
-export function msUntil(deadlineAt: number) {
-  return deadlineAt - Date.now();
-}
 
 export function aiError(status: number, code: string, error: string) {
   return Response.json({ code, error }, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -55,22 +49,6 @@ export async function readAiJson(request: Request, limit: number, signal: AbortS
   throw aiError(400, 'invalid_input', 'Expected a JSON object.');
 }
 
-export function readAiMedia(value: unknown, kind: 'image' | 'video') {
-  if (typeof value !== 'string') return null;
-  const prefix = kind === 'image'
-    ? /^data:image\/(?:jpeg|png|webp|gif);base64,/
-    : /^data:video\/(?:mp4|mov|quicktime|webm);base64,/;
-  const match = prefix.exec(value);
-  if (!match) return null;
-  const encoded = value.slice(match[0].length);
-  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
-  if (encoded.length > MAX_AI_MEDIA_BASE64 || encoded.length * 0.75 - padding > MAX_AI_MEDIA_BYTES) {
-    throw aiError(413, 'payload_too_large', `Choose a file no larger than ${AI_MEDIA_LIMIT_LABEL}.`);
-  }
-  if (!encoded.length || encoded.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return null;
-  return kind === 'video' ? value.replace(/^data:video\/quicktime;/, 'data:video/mov;') : value;
-}
-
 export function withinAiDeadline<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason);
@@ -92,14 +70,13 @@ type AiRequest = {
 
 export function aiRoute(
   route: string,
-  options: { hourly: number; daily: number; media?: boolean },
+  options: { hourly: number; daily: number },
   handle: (context: AiRequest) => Promise<Response>,
 ) {
   return async function POST(request: Request) {
     const startedAt = Date.now();
-    const duration = options.media ? AI_MEDIA_DEADLINE_MS : AI_DEADLINE_MS;
-    const deadlineAt = startedAt + duration;
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(duration)]);
+    const deadlineAt = startedAt + AI_DEADLINE_MS;
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(AI_DEADLINE_MS)]);
     async function run() {
       const userId = await getUserId(request);
       if (!userId) return unauthorized();
@@ -108,7 +85,7 @@ export function aiRoute(
         name: `ai-${route}`, limit: options.hourly, windowSeconds: 3600, userId, failClosed: true,
       });
       if (limited) return limited;
-      const body = await readAiJson(request, options.media ? MAX_AI_MEDIA_BASE64 + 4096 : 16_384, signal);
+      const body = await readAiJson(request, 16_384, signal);
       let charged = false;
       let refunded = false;
       return handle({

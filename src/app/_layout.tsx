@@ -16,7 +16,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -30,12 +30,15 @@ import { AccountDataProvider } from '@/lib/account-data';
 import { AuthProvider } from '@/lib/auth-context';
 import { LibraryProvider } from '@/lib/library-context';
 
-void SplashScreen.preventAutoHideAsync().catch(() => {});
-if (!isRunningInExpoGo()) {
-  try {
-    SplashScreen.setOptions({ duration: 0, fade: false });
-  } catch {
-    // Older dev clients without setOptions still fall back cleanly.
+const hasNativeSplash = Platform.OS !== 'web';
+if (hasNativeSplash) {
+  void SplashScreen.preventAutoHideAsync().catch(() => {});
+  if (!isRunningInExpoGo()) {
+    try {
+      SplashScreen.setOptions({ duration: 0, fade: false });
+    } catch {
+      // Older dev clients without setOptions still fall back cleanly.
+    }
   }
 }
 void startErrorTracking();
@@ -96,7 +99,7 @@ export default function RootLayout() {
     Manrope_700Bold,
     Manrope_800ExtraBold,
   });
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(hasNativeSplash);
   const reducedMotion = useReducedMotion();
 
   const handleSplashFinish = useCallback(() => setShowSplash(false), []);

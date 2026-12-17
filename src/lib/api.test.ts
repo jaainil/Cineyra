@@ -8,6 +8,7 @@ const auth = vi.hoisted(() => ({
   refreshAuthToken: vi.fn(async () => 'fresh-token'),
 }));
 vi.mock('@/lib/auth-client', () => auth);
+vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 
 afterEach(() => {
   auth.authSessionVersion.mockReset();

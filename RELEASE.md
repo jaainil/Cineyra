@@ -11,7 +11,7 @@ Status key: ✅ done in repo · ⚠️ needs you · ⛔ blocker
 returned **200** on 6 Dec 2026. Production native builds use this origin.
 Repeat these checks against the version being released:
 
-1. Run `npm run lint`, `npx tsc --noEmit`, `npm test`,
+1. Run `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run test:web`,
    `npx expo-doctor` and `npm audit --omit=dev`.
 2. Validate migrations on a staging Neon branch using its direct
    connection before applying them to production. Use the existing
@@ -23,8 +23,8 @@ Repeat these checks against the version being released:
 3. On signed preview builds, run through verified email sign-up,
    password reset, library changes, offline/reconnect, account export
    and account deletion with a disposable staging account. Check
-   VoiceOver/TalkBack, larger device text, and the camera, photo picker
-   and reminders on devices. Use the updated app build for store captures.
+   VoiceOver/TalkBack, larger device text, and location and reminders on
+   devices. Use the updated app build for store captures.
 4. Verify `/api/health` and the listing legal URLs again after deployment.
    Confirm review access in both store consoles for features requiring
    an account.
@@ -40,11 +40,10 @@ locally that the Expo Vercel adapter serves the site and API routes):
    npx vercel link        # creates/links the Vercel project; Node 22+ via package.json engines
    ```
    The repo already contains `api/index.ts` (expo-server Vercel
-   adapter) and `vercel.json` (build
-   `EXPO_NO_WEB_SETUP=1 npx expo export --platform web --no-ssg`,
-   output `dist/client`, function bundles `dist/server/**`, 60 s timeout).
+   adapter) and `vercel.json` (build `npx expo export -p web`, output
+   `dist/client`, function bundles `dist/server/**`, 60 s timeout).
    `app.json` keeps `web.output: "server"` so Expo Router serves and exports
-   the API routes locally and in production while `platforms` remains iOS/Android only.
+   the web app and API routes locally and in production.
 2. Add Production environment variables in the Vercel dashboard
    (Settings → Environment Variables) — values are in `.env.local`:
    `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`,
@@ -81,10 +80,10 @@ locally that the Expo Vercel adapter serves the site and API routes):
    paste this into Play Console's account deletion URL field)
 
 Notes: the Expo Vercel adapter is marked experimental in Expo's docs
-(it is the documented third-party path; verified working here for
-API routes). The mobile app itself is iOS/Android only; the web export is
-used solely to produce server-side API route handlers. Vercel function timeout is set to 60 s — the AI ticket
-routes are the heaviest; raise/confirm on your plan if they time out.
+(it is the documented third-party path; verified working here for SSR
++ API routes). The web app and API share this origin, and native builds
+call the same host. Vercel function timeout is set to 60 s — the AI taste
+and review routes are the heaviest; raise/confirm on your plan if they time out.
 The daily scripts (`cleanup`, `send-release-reminders`) are plain Node
 scripts — run them from GitHub Actions/cron with `DATABASE_URL` as a
 secret; release reminders also materialize in-app on open.
@@ -161,7 +160,7 @@ Original setup steps, for reference if a second app/key is ever needed:
    from `store-assets/play/mockups/` (or `play/screenshots/`).
 3. **Policy sections**: App access (no login needed — state that),
    Ads = none, Data safety + Content rating + Target audience drafts
-   are in LISTING.md; photo-permission declaration for ticket scanning.
+   are in LISTING.md.
 4. **Service account key for `eas submit`** (follow
    https://expo.fyi/creating-google-service-account):
    Google Cloud → create project → enable Google Play Android Developer
@@ -294,6 +293,7 @@ place them in `store-assets/raw-captures/` before running
 npx tsc --noEmit
 npm run lint
 npm test
+npm run test:web
 npx expo-doctor
 npx expo export --platform ios --platform android
 npm run doctor        # alias of expo-doctor

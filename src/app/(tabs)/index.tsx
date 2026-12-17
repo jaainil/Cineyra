@@ -738,6 +738,7 @@ export default function HomeScreen() {
         ItemSeparatorComponent={SectionSeparator}
         contentContainerStyle={{
           paddingBottom: Platform.select({
+            web: 132,
             ios: insets.bottom + spacing.xxl,
             default: spacing.xxl,
           }),
