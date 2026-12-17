@@ -351,7 +351,6 @@ export type RecommendationMovie = MovieSummary & {
 export type RecommendationRail = {
   key: string;
   title: string;
-  eyebrow: string;
   movies: RecommendationMovie[];
 };
 

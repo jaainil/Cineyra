@@ -98,7 +98,6 @@ export default function ProfileScreen() {
   if (!user) {
     return (
       <AuthWall
-        eyebrow="Profile"
         title="Your watchlist, ratings and reviews."
         subtitle="Sign in to keep a diary of films you have watched and rate them out of 10."
         bullets={[
@@ -225,7 +224,6 @@ export default function ProfileScreen() {
         />
       }>
       <View style={styles.headerRow}>
-        <Text style={styles.eyebrow}>{user.name?.split(' ')[0] ?? 'Profile'}</Text>
         <PressScale
           accessibilityRole="button"
           accessibilityLabel="Sign out"
@@ -386,7 +384,7 @@ export default function ProfileScreen() {
           <Ionicons name="time-outline" size={18} color={colors.gold} />
         </View>
         <View style={styles.watchTimeText}>
-              <Text style={styles.watchTimeEyebrow}>Watch time</Text>
+          <Text style={styles.watchTimeLabel}>Watch time</Text>
           <Text style={styles.watchTimeValue}>{formatWatchTime(stats.watchMinutes)}</Text>
           <Text style={styles.watchTimeBody}>Films, series and episodes together.</Text>
         </View>
@@ -396,7 +394,6 @@ export default function ProfileScreen() {
         <View style={styles.dnaCard}>
           <View style={styles.dnaHeader}>
             <View style={styles.dnaHeaderText}>
-              <Text style={styles.dnaEyebrow}>Taste profile</Text>
               <Text style={styles.dnaTitle}>What your ratings say</Text>
             </View>
             <View style={styles.dnaScore}>
@@ -430,7 +427,6 @@ export default function ProfileScreen() {
         <View style={styles.tasteCard}>
           <View style={styles.tasteHeader}>
             <View style={styles.tasteHeaderText}>
-              <Text style={styles.tasteEyebrow}>Taste</Text>
               <Text style={styles.tasteSummary}>{tasteSummary || 'Genres and industries you rate highly'}</Text>
             </View>
             <PressScale
@@ -494,7 +490,6 @@ export default function ProfileScreen() {
           {movieFavorites.length > 0 ? (
             <MovieRail
               title="Favourite films"
-              eyebrow="The ones you keep coming back to"
               movies={movieFavorites}
               cardWidth={120}
               actionLabel="See all"
@@ -504,7 +499,6 @@ export default function ProfileScreen() {
           {seriesFavorites.length > 0 ? (
             <MovieRail
               title="Favourite series"
-              eyebrow="The shows you keep coming back to"
               movies={seriesFavorites}
               mediaType="tv"
               cardWidth={120}
@@ -530,7 +524,6 @@ export default function ProfileScreen() {
       <View style={styles.reviewsSection}>
         <SectionHeader
           title="Your reviews"
-          eyebrow="In your own words"
           actionLabel={reviews.length ? 'See all' : undefined}
           onAction={() => router.push('/library-sheet?segment=reviews')}
         />
@@ -719,13 +712,7 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10.5,
-    letterSpacing: 1.6,
+    justifyContent: 'flex-end',
   },
   signOutTop: {
     width: 38,
@@ -814,10 +801,9 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   fieldLabel: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontSize: 11.5,
     marginTop: 4,
   },
   input: {
@@ -915,11 +901,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(233,182,76,0.09)',
   },
   watchTimeText: { flex: 1, gap: 1 },
-  watchTimeEyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.3,
+  watchTimeLabel: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
   },
   watchTimeValue: {
     color: colors.text,
@@ -947,12 +932,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   dnaHeaderText: { flex: 1, gap: 2 },
-  dnaEyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.3,
-  },
   dnaTitle: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -977,10 +956,9 @@ const styles = StyleSheet.create({
   },
   dnaColumn: { flex: 1, gap: 7 },
   dnaColumnTitle: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1,
+    fontSize: 11.5,
   },
   dnaBarRow: { gap: 3 },
   dnaBarTop: {
@@ -1060,12 +1038,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   tasteHeaderText: { flex: 1, gap: 2 },
-  tasteEyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.3,
-  },
   tasteSummary: {
     color: colors.text,
     fontFamily: fonts.semibold,
@@ -1176,10 +1148,10 @@ const styles = StyleSheet.create({
   settings: { gap: 2 },
   loading: { paddingVertical: 30 },
   settingsTitle: {
-    color: colors.textFaint,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.3,
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 17,
+    lineHeight: 21,
     paddingTop: 6,
     paddingBottom: 4,
   },

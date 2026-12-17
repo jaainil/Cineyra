@@ -16,7 +16,7 @@ uploaded (see [`../RELEASE.md`](../RELEASE.md)).
 
 ## SEO / ASO strategy
 
-One shared description (2,362 chars, under every store's 4,000 limit) is
+One shared description (2,140 chars, under every store's 4,000 limit) is
 reused verbatim on all three stores; only the title/short fields differ,
 because each store indexes fields differently.
 
@@ -54,7 +54,7 @@ Full paste-ready copy: [`google-play.md`](./google-play.md).
 | Title (30/30) | Cineyra: Movie Diary & Reviews |
 | Short description (71/80) | Movie diary & watchlist — track films & TV. Find what to watch tonight. |
 | Category | Entertainment |
-| Tags (pick up to 5 in Console) | Movies & TV themes: movies, TV shows, reviews & ratings, watchlist & tracking, recommendations |
+| Tags (5/5 set in Console) | Entertainment, Movie, Movie tickets, reviews & listings, TV, TV guide |
 | Contact email | support@altctrlai.com |
 | Website | https://cineyar.altctrlai.com |
 | Phone | TODO: add a monitored support number in Play Console store settings |

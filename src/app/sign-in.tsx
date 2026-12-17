@@ -651,8 +651,7 @@ const styles = StyleSheet.create({
   brandName: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 11.5,
-    letterSpacing: 2.8,
+    fontSize: 13,
   },
   closeButton: {
     width: 38,

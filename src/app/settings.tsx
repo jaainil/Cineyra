@@ -583,10 +583,9 @@ const styles = StyleSheet.create({
   },
   placeholder: { width: 38 },
   topTitle: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.6,
+    fontSize: 14,
   },
   title: {
     color: colors.text,
@@ -598,10 +597,10 @@ const styles = StyleSheet.create({
   },
   section: { gap: 6 },
   sectionTitle: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.4,
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 17,
+    lineHeight: 21,
   },
   sectionBody: {
     borderRadius: radius.lg,

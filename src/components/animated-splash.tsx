@@ -195,7 +195,7 @@ export function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
             styles.tagline,
             { opacity: taglineOpacity, transform: [{ translateY: taglineY }] },
           ]}>
-          CINEMA THAT UNDERSTANDS YOU
+          Cinema that understands you
         </Animated.Text>
       </Animated.View>
     </Animated.View>
@@ -251,9 +251,8 @@ const styles = StyleSheet.create({
   tagline: {
     marginTop: 10,
     color: colors.textFaint,
-    fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 2,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
     textAlign: 'center',
   },
 });

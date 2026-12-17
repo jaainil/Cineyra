@@ -9,7 +9,7 @@ import type { MediaKind, MovieSummary, RecommendationMovie } from '@/types/movie
 
 type MovieRailProps = {
   title: string;
-  eyebrow?: string;
+  caption?: string;
   movies: MovieSummary[];
   ranked?: boolean;
   rankOffset?: number;
@@ -28,7 +28,7 @@ type MovieRailProps = {
 
 export const MovieRail = memo(function MovieRail({
   title,
-  eyebrow,
+  caption,
   movies,
   ranked,
   rankOffset = 0,
@@ -53,7 +53,7 @@ export const MovieRail = memo(function MovieRail({
         {hideHeader ? null : (
           <SectionHeader
             title={title}
-            eyebrow={eyebrow}
+            caption={caption}
             actionLabel={actionLabel}
             onAction={onAction}
           />
@@ -68,7 +68,7 @@ export const MovieRail = memo(function MovieRail({
       {hideHeader ? null : (
         <SectionHeader
           title={title}
-          eyebrow={eyebrow}
+          caption={caption}
           actionLabel={actionLabel}
           onAction={onAction}
         />

@@ -6,22 +6,17 @@ import { colors, fonts, spacing } from '@/constants/tokens';
 
 type SectionHeaderProps = {
   title: string;
-  eyebrow?: string;
+  caption?: string;
   actionLabel?: string;
   onAction?: () => void;
 };
 
-export function SectionHeader({ title, eyebrow, actionLabel, onAction }: SectionHeaderProps) {
+export function SectionHeader({ title, caption, actionLabel, onAction }: SectionHeaderProps) {
   return (
     <View style={styles.wrap}>
       <View style={styles.textWrap}>
-        {eyebrow ? (
-          <View style={styles.eyebrowRow}>
-            <View style={styles.eyebrowDot} />
-            <Text style={styles.eyebrow} numberOfLines={1}>{eyebrow}</Text>
-          </View>
-        ) : null}
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        {caption ? <Text style={styles.caption}>{caption}</Text> : null}
       </View>
       {actionLabel && onAction ? (
         <PressScale
@@ -50,25 +45,13 @@ const styles = StyleSheet.create({
   textWrap: {
     flex: 1,
     minWidth: 0,
-    gap: 3,
+    gap: 2,
   },
-  eyebrowRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  eyebrowDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.gold,
-  },
-  eyebrow: {
-    flexShrink: 1,
-    color: colors.textSecondary,
-    fontFamily: fonts.semibold,
+  caption: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
     fontSize: 11,
-    letterSpacing: 0.2,
+    lineHeight: 15,
   },
   title: {
     color: colors.text,

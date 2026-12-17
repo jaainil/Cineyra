@@ -172,7 +172,6 @@ function FeedContent() {
           <View style={styles.header}>
             <View style={styles.titleRow}>
               <View>
-                <Text style={styles.eyebrow}>Community reviews</Text>
                 <Text accessibilityRole="header" style={styles.title}>The Reel</Text>
               </View>
               <View style={styles.headerActions}>
@@ -313,12 +312,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10.5,
-    letterSpacing: 1.5,
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -410,10 +403,10 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   listLabel: {
-    color: colors.textSecondary,
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-    letterSpacing: 0.4,
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 16,
+    lineHeight: 20,
   },
   listCount: {
     color: colors.textFaint,

@@ -63,7 +63,6 @@ export default function CollectionsScreen() {
               <Ionicons name="arrow-back" size={19} color={colors.text} />
             </PressScale>
             <View style={styles.headerText}>
-              <Text style={styles.eyebrow}>Curated collections</Text>
               <Text accessibilityRole="header" style={styles.title}>Collections</Text>
             </View>
           </View>
@@ -228,12 +227,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   headerText: { flex: 1, gap: 2 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.5,
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,

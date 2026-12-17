@@ -15,7 +15,7 @@ Cineyra: Movie Diary & Reviews
 Movie diary & watchlist — track films & TV. Find what to watch tonight.
 ```
 
-## Full description (2,362/4,000)
+## Full description (2,140/4,000)
 
 ```
 Cineyra is a movie diary and TV tracker for people who stay for the credits. Log what you watch, rate films out of 10, build a private watchlist, track TV episodes, and write reviews — then discover what to watch next with recommendations built from your own taste.
@@ -54,7 +54,7 @@ Free to use. No ads. No subscriptions.
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 ```
 
-## What's new — 1.0.0 (versionCode 1)
+## What's new — 1.0.0 (versionCode 11)
 
 ```
 Welcome to Cineyra 1.0 — your movie diary and TV tracker. Log, rate, and review films and series, track episodes, build your Taste DNA, and find what to watch tonight. New in 1.0: personalised recommendations with reasons, Mood Match, release reminders, and The Reel community feed.
@@ -65,7 +65,7 @@ Welcome to Cineyra 1.0 — your movie diary and TV tracker. Log, rate, and revie
 | Field | Value |
 | --- | --- |
 | Category | Entertainment |
-| Tags (pick up to 5 in Console) | Movies & TV / Entertainment themes: movies, TV shows, reviews & ratings, watchlist & tracking, recommendations |
+| Tags (5/5 set in Console) | Entertainment, Movie, Movie tickets, reviews & listings, TV, TV guide |
 | Contact email | support@altctrlai.com |
 | Website | https://cineyar.altctrlai.com |
 | Privacy policy | https://cineyar.altctrlai.com/legal/privacy |

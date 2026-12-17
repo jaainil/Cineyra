@@ -86,10 +86,9 @@ const styles = StyleSheet.create({
   },
   placeholder: { width: 38 },
   topTitle: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.6,
+    fontSize: 14,
   },
   heading: { gap: 4 },
   title: {
@@ -112,10 +111,10 @@ const styles = StyleSheet.create({
   },
   section: { gap: 7 },
   sectionTitle: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.2,
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 17,
+    lineHeight: 21,
   },
   body: {
     color: colors.textSecondary,

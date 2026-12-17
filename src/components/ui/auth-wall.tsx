@@ -16,13 +16,12 @@ const POSTERS = [
 ];
 
 type AuthWallProps = {
-  eyebrow: string;
   title: string;
   subtitle: string;
   bullets?: string[];
 };
 
-export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
+export function AuthWall({ title, subtitle, bullets }: AuthWallProps) {
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   return (
@@ -66,7 +65,6 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
           </View>
 
           <View style={styles.hero}>
-            <Text style={styles.eyebrow}>{eyebrow}</Text>
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
 
@@ -184,12 +182,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: spacing.md,
     marginTop: spacing.xxxl,
-  },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 11.5,
-    letterSpacing: 0.3,
   },
   title: {
     color: colors.text,

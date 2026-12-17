@@ -545,7 +545,6 @@ export default function OnboardingScreen() {
 
             <Animated.View key={stepKey} entering={stepEntering} style={styles.stepBody}>
             <View style={styles.heading}>
-              <Text style={styles.eyebrow}>Your taste profile</Text>
               <Text accessibilityRole="header" style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
@@ -558,9 +557,8 @@ export default function OnboardingScreen() {
                       <Ionicons name="location" size={18} color={colors.gold} />
                     </View>
                     <View style={styles.locationText}>
-                      <Text style={styles.locationEyebrow}>Watching from</Text>
                       <Text style={styles.locationCountry}>
-                        {countryLabel(country)}
+                        Watching from {countryLabel(country)}
                       </Text>
                     </View>
                     <PressScale
@@ -1155,8 +1153,7 @@ const styles = StyleSheet.create({
   brand: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 3,
+    fontSize: 13,
   },
   skip: {
     color: colors.textSecondary,
@@ -1183,18 +1180,11 @@ const styles = StyleSheet.create({
   progressLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 9,
-    letterSpacing: 0.6,
+    fontSize: 10.5,
   },
   progressLabelActive: { color: colors.gold },
   stepBody: { gap: 18 },
   heading: { gap: 6 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.6,
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -1231,11 +1221,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(233,182,76,0.12)',
   },
   locationText: { flex: 1, gap: 2 },
-  locationEyebrow: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11,
-  },
   locationCountry: {
     color: colors.text,
     fontFamily: fonts.semibold,
@@ -1348,10 +1333,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   aiTitle: {
-    color: colors.gold,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 11,
-    letterSpacing: 0.4,
+    fontSize: 13,
   },
   aiHint: {
     color: colors.textFaint,

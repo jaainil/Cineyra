@@ -784,21 +784,21 @@ function assembleRails(input: {
   const rails: RecommendationRail[] = [];
   const pool = [...selected, ...input.rest.slice(0, 120)];
 
-  function take(items: Scored[], limit: number, key: string, title: string, eyebrow: string) {
+  function take(items: Scored[], limit: number, key: string, title: string) {
     const movies = items.filter((item) => !used.has(item.movie.id)).slice(0, limit).map((item) => item.movie);
     if (movies.length < 4 || rails.length >= 6) return;
     for (const movie of movies) used.add(movie.id);
-    rails.push({ key, title, eyebrow, movies });
+    rails.push({ key, title, movies });
   }
 
-  take(selected.slice(1), 11, 'for-you', 'Picked for you', 'Based on your taste');
+  take(selected.slice(1), 11, 'for-you', 'Picked for you');
 
   const topSeed = liked[0];
   if (topSeed) {
     const because = pool
       .filter((item) => item.candidate.seed?.movie.id === topSeed.movie.id)
       .sort((a, b) => b.score - a.score);
-    take(because, 10, 'because-you-loved', `More like ${topSeed.movie.title}`, 'Similar films');
+    take(because, 10, 'because-you-loved', `More like ${topSeed.movie.title}`);
   }
 
   const moodBars = profile.dna.emotions.filter((bar) => bar.affinity > 0.55).slice(0, 2);
@@ -806,8 +806,7 @@ function assembleRails(input: {
     const moodItems = pool
       .filter((item) => item.parts.emotion > 0.1 || item.parts.moodGenre > 0.4)
       .sort((a, b) => b.parts.emotion - a.parts.emotion || b.score - a.score);
-    take(moodItems, 10, 'matching-your-mood', 'Matching your mood',
-      moodBars.map((bar) => bar.label).join(' · '));
+    take(moodItems, 10, 'matching-your-mood', 'Matching your mood');
   }
 
   const hidden = pool.filter((item) =>
@@ -816,12 +815,12 @@ function assembleRails(input: {
     (b.parts.quality * 0.6 + b.parts.learnedGenre * 0.4) -
     (a.parts.quality * 0.6 + a.parts.learnedGenre * 0.4)
   );
-  take(hidden, 10, 'hidden-gems', 'Hidden gems for you', 'Loved by few, made for you');
+  take(hidden, 10, 'hidden-gems', 'Hidden gems for you');
 
   if (watchlist.length) {
     const movies = watchlist.slice(0, 12);
     if (movies.length >= 4) {
-      rails.push({ key: 'watchlist', title: 'From your watchlist', eyebrow: 'Saved, not forgotten', movies });
+      rails.push({ key: 'watchlist', title: 'From your watchlist', movies });
     }
   }
 
@@ -829,8 +828,7 @@ function assembleRails(input: {
     .filter((item) => item.candidate.filmmakerName)
     .sort((a, b) => b.score - a.score);
   if (filmmakers.length) {
-    take(filmmakers, 10, 'directors-you-love', 'From your favorite filmmakers',
-      [...new Set(filmmakers.map((item) => item.candidate.filmmakerName))].slice(0, 2).join(' · '));
+    take(filmmakers, 10, 'directors-you-love', 'From your favorite filmmakers');
   }
 
   const beyond = pool.filter((item) =>
@@ -839,7 +837,7 @@ function assembleRails(input: {
   ).sort((a, b) =>
     (b.parts.content + b.parts.novelty) - (a.parts.content + a.parts.novelty)
   );
-  take(beyond, 10, 'beyond-comfort', 'Beyond your comfort zone', 'A controlled detour');
+  take(beyond, 10, 'beyond-comfort', 'Beyond your comfort zone');
 
   const reserve = [...selected.slice(1), ...input.rest.slice(0, 60)]
     .filter((item) => !used.has(item.movie.id))

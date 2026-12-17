@@ -115,7 +115,6 @@ function LibraryContent() {
   if (!user) {
     return (
       <AuthWall
-        eyebrow="Library"
         title="Your watchlist, watched films and ratings."
         subtitle="Save titles for later, mark them watched, and rate each one out of 10."
         bullets={[
@@ -161,7 +160,6 @@ function LibraryContent() {
           <View style={styles.header}>
             <View style={styles.titleRow}>
               <View style={styles.titleBlock}>
-                <Text style={styles.eyebrow}>Your archive</Text>
                 <Text accessibilityRole="header" style={styles.title}>Library</Text>
               </View>
               <PressScale
@@ -317,12 +315,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   titleBlock: { gap: 2 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10.5,
-    letterSpacing: 1.5,
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,

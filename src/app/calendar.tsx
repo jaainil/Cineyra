@@ -470,10 +470,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   headerTitle: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 11,
-    letterSpacing: 1.5,
+    fontSize: 14,
   },
   todayButton: {
     minHeight: 36,
@@ -531,8 +530,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 0.4,
+    fontSize: 10.5,
   },
   grid: {
     flexDirection: 'column',

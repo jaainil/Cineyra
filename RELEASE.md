@@ -180,6 +180,13 @@ open.
   [`store-assets/LISTING.md`](store-assets/LISTING.md); the listing
   and every App content declaration from submission #1 were carried
   over into #3 unchanged.
+- ✅ Store listing updated 17 Dec 2026 after removing ticket scanning
+  and reel/screenshot import: submitted the trimmed full description
+  (2,140 chars) for review, set all 5 Play tags (**Entertainment**,
+  **Movie**, **Movie tickets, reviews & listings**, **TV**,
+  **TV guide**), and saved release notes on the production 1.0.0
+  release (versionCode 11) without the removed features. Calendar
+  and canonical copy updated in `store-assets/google-play.md`.
 
 Original setup steps, for reference if a second app/key is ever needed:
 

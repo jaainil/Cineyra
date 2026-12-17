@@ -149,7 +149,6 @@ function DiscoverContent() {
         ? [{
             key: 'for-you',
             title: 'For you',
-            eyebrow: 'Your Taste DNA',
             movies: personalizedResults.slice(1),
           }]
         : [],
@@ -434,7 +433,6 @@ function DiscoverContent() {
                         <ActivityIndicator size="small" color={colors.gold} />
                       </View>
                       <View style={styles.forYouText}>
-                        <Text style={styles.forYouEyebrow}>Reading your taste profile</Text>
                         <Text style={styles.forYouTitle}>Finding recommendations from your ratings…</Text>
                       </View>
                     </View>
@@ -444,7 +442,6 @@ function DiscoverContent() {
                         <Ionicons name="sparkles" size={17} color={colors.gold} />
                       </View>
                       <View style={styles.forYouText}>
-                        <Text style={styles.forYouEyebrow}>From your taste profile</Text>
                         <Text style={styles.forYouTitle} numberOfLines={2}>
                           {recommendations.tasteDna?.genres.length
                             ? `Because you love ${recommendations.tasteDna.genres.slice(0, 3).map((bar) => bar.label).join(' · ')}`
@@ -473,7 +470,6 @@ function DiscoverContent() {
                         <Ionicons name="options-outline" size={17} color={colors.gold} />
                       </View>
                       <View style={styles.forYouText}>
-                        <Text style={styles.forYouEyebrow}>Recommendations</Text>
                         <Text style={styles.forYouTitle}>
                           Rate films in your library to get recommendations here.
                         </Text>
@@ -571,11 +567,11 @@ function DiscoverContent() {
                             colors={[`${collection.colors[0]}CC`, 'rgba(8,8,11,0.92)']}
                             style={StyleSheet.absoluteFill}
                           />
-                          <Text style={styles.collectionEyebrow}>
-                            {collection.count ? `${collection.count} films` : 'Curated'}
-                          </Text>
                           <Text style={styles.collectionTitle} numberOfLines={2}>
                             {collection.title}
+                          </Text>
+                          <Text style={styles.collectionMeta}>
+                            {collection.count ? `${collection.count} films` : 'Curated'}
                           </Text>
                         </PressScale>
                       ))}
@@ -782,11 +778,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(233,182,76,0.09)',
   },
   forYouText: { flex: 1, gap: 2 },
-  forYouEyebrow: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
-  },
   forYouTitle: {
     color: colors.text,
     fontFamily: fonts.medium,
@@ -828,10 +819,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   collectionsTitle: {
-    color: colors.textSecondary,
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-    letterSpacing: 0.3,
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 16,
+    lineHeight: 20,
   },
   collectionsLink: {
     flexDirection: 'row',
@@ -861,17 +852,16 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  collectionEyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 9.5,
-    letterSpacing: 0.8,
-  },
   collectionTitle: {
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 17,
     lineHeight: 19,
+  },
+  collectionMeta: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 10.5,
   },
   searchMeta: {
     paddingTop: 2,

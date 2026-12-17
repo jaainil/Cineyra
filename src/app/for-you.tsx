@@ -200,7 +200,7 @@ export default function ForYouScreen() {
               </View>
             ) : null}
 
-            <Text style={styles.groupLabel}>HOW DO YOU WANT TO FEEL?</Text>
+            <Text style={styles.groupLabel}>How do you want to feel?</Text>
               <Text style={styles.moodHint}>
                 Pick up to 3 moods{moods.length ? ` · ${moods.length}/3 selected` : ''} — tap a selected mood to remove it.
               </Text>
@@ -223,7 +223,7 @@ export default function ForYouScreen() {
               })}
             </View>
 
-            <Text style={styles.groupLabel}>HOW MUCH TIME DO YOU HAVE?</Text>
+            <Text style={styles.groupLabel}>How much time do you have?</Text>
             <View style={styles.chipWrap}>
               {DURATIONS.map((item) => {
                 const active = duration === item.key;
@@ -244,7 +244,7 @@ export default function ForYouScreen() {
               })}
             </View>
 
-            <Text style={styles.groupLabel}>WHO ARE YOU WATCHING WITH?</Text>
+            <Text style={styles.groupLabel}>Who are you watching with?</Text>
             <View style={styles.chipWrap}>
               {COMPANIES.map((item) => {
                 const active = company === item.key;
@@ -266,7 +266,7 @@ export default function ForYouScreen() {
             </View>
 
             <View style={styles.exploreHeader}>
-              <Text style={styles.groupLabel}>DISCOVERY LEVEL</Text>
+              <Text style={styles.groupLabel}>Discovery level</Text>
               <Text style={styles.exploreValue}>{exploration}% new</Text>
             </View>
             <View style={styles.exploreRow}>
@@ -412,10 +412,9 @@ const styles = StyleSheet.create({
   },
   backPlaceholder: { width: 38 },
   topTitle: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.6,
+    fontSize: 14,
   },
   heading: { gap: 6, marginTop: spacing.xs },
   moodHint: {
@@ -448,10 +447,9 @@ const styles = StyleSheet.create({
   dnaTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dnaTitle: {
     flex: 1,
-    color: colors.gold,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.2,
+    fontSize: 13,
   },
   dnaConfidence: {
     color: colors.textFaint,
@@ -465,10 +463,9 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   groupLabel: {
-    color: colors.textFaint,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.3,
+    fontSize: 13.5,
     marginTop: 2,
   },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },

@@ -182,10 +182,10 @@ const styles = StyleSheet.create({
   },
   placeholder: { width: 40 },
   brand: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 2.4,
+    fontSize: 12,
+    letterSpacing: 1,
   },
   title: {
     color: colors.text,

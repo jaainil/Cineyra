@@ -186,7 +186,7 @@ export default function UserProfileScreen() {
               <Ionicons name="time-outline" size={17} color={colors.gold} />
             </View>
             <View style={styles.watchTimeText}>
-              <Text style={styles.watchTimeLabel}>COLLECTIVE WATCH TIME</Text>
+              <Text style={styles.watchTimeLabel}>Watch time</Text>
               <Text style={styles.watchTimeValue}>{formatWatchTime(profile.stats.watchMinutes)}</Text>
             </View>
           </View>
@@ -194,10 +194,7 @@ export default function UserProfileScreen() {
 
         {profile.taste ? (
           <View style={styles.taste}>
-            <SectionHeader
-              title="Taste"
-              eyebrow={`${profile.displayName.split(' ')[0]}'s film DNA`}
-            />
+            <SectionHeader title="Taste" />
             <View style={styles.tasteBody}>
               <View style={styles.tasteChips}>
                 {profile.taste.industries.map((key) => (
@@ -254,7 +251,6 @@ export default function UserProfileScreen() {
         {movieFavorites.length ? (
           <MovieRail
             title="Favourite films"
-            eyebrow={`The canon of ${profile.displayName.split(' ')[0]}`}
             movies={movieFavorites}
             cardWidth={120}
           />
@@ -262,7 +258,6 @@ export default function UserProfileScreen() {
         {seriesFavorites.length ? (
           <MovieRail
             title="Favourite series"
-            eyebrow={`The canon of ${profile.displayName.split(' ')[0]}`}
             movies={seriesFavorites}
             mediaType="tv"
             cardWidth={120}
@@ -270,10 +265,7 @@ export default function UserProfileScreen() {
         ) : null}
 
         <View style={styles.reviews}>
-          <SectionHeader
-            title="Reviews"
-            eyebrow={`${profile.stats.reviews} ${profile.stats.reviews === 1 ? 'review' : 'reviews'}`}
-          />
+          <SectionHeader title="Reviews" />
           {profile.reviews.length ? (
             <View style={styles.reviewList}>
               {profile.stats.reviews > profile.reviews.length ? (
@@ -360,10 +352,9 @@ const styles = StyleSheet.create({
   },
   iconPlaceholder: { width: 38 },
   topTitle: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 11,
-    letterSpacing: 1.4,
+    fontSize: 14,
   },
   identity: {
     alignItems: 'center',
@@ -442,10 +433,9 @@ const styles = StyleSheet.create({
   },
   watchTimeText: { flex: 1, gap: 1 },
   watchTimeLabel: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.3,
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
   },
   watchTimeValue: {
     color: colors.text,

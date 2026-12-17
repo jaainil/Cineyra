@@ -528,7 +528,6 @@ export default function HomeScreen() {
     { key: 'now-playing', node: nowPlayingVisible ? (
           <RegionalMovieRail
             title={`In theatres in ${countryName}`}
-            eyebrow="Now playing"
             movies={data.nowPlaying ?? []}
             source={data.sections?.nowPlaying}
             loading={feedLoading}
@@ -548,7 +547,6 @@ export default function HomeScreen() {
     { key: 'regional', node: regionalVisible ? (
           <RegionalMovieRail
             title={countryCode === 'IN' ? 'Indian cinema spotlight' : `Local cinema in ${countryName}`}
-            eyebrow={`Fresh releases from ${countryName}`}
             movies={data.regional ?? []}
             source={data.sections?.regional}
             loading={feedLoading}
@@ -558,7 +556,7 @@ export default function HomeScreen() {
             <View style={styles.streamingSection}>
               <SectionHeader
                 title="By streaming service"
-                eyebrow={`Where to watch in ${countryName}`}
+                caption={`Where to watch in ${countryName}`}
               />
               <ScrollView
                 horizontal
@@ -630,7 +628,6 @@ export default function HomeScreen() {
           <View style={styles.community}>
             <SectionHeader
               title="From the community"
-              eyebrow="Fresh from the Reel"
               actionLabel={feedReviews.length ? 'See the reel' : undefined}
               onAction={openFeed}
             />
@@ -651,7 +648,7 @@ export default function HomeScreen() {
     ) },
     { key: 'talk', node: talkVisible ? (
           <View style={styles.talkSection}>
-            <SectionHeader title="Talk of the town" eyebrow="Community pulse" />
+            <SectionHeader title="Talk of the town" />
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -697,7 +694,6 @@ export default function HomeScreen() {
     { key: 'top-rated', node: data.topRated.length > 0 || feedLoading ? (
           <MovieRail
             title="Top rated of all time"
-            eyebrow="Highest rated"
             movies={data.topRated}
             loading={feedLoading}
           />
@@ -705,7 +701,6 @@ export default function HomeScreen() {
     { key: 'upcoming', node: upcomingVisible ? (
           <RegionalMovieRail
             title={`Coming soon in ${countryName}`}
-            eyebrow="Upcoming releases"
             movies={data.upcoming}
             source={data.sections?.upcoming}
             loading={feedLoading}
@@ -855,9 +850,8 @@ export default function HomeScreen() {
   );
 }
 
-function RegionalMovieRail({ title, eyebrow, movies, source, loading }: {
+function RegionalMovieRail({ title, movies, source, loading }: {
   title: string;
-  eyebrow: string;
   movies: MovieSummary[];
   source?: HomeSectionSource;
   loading: boolean;
@@ -867,11 +861,11 @@ function RegionalMovieRail({ title, eyebrow, movies, source, loading }: {
     : null;
   const verified = !source || source.status === 'live' || source.status === 'stale';
   if (loading || (verified && movies.length > 0)) {
-    return <MovieRail title={title} eyebrow={staleLabel ?? eyebrow} movies={movies} loading={loading} />;
+    return <MovieRail title={title} caption={staleLabel ?? undefined} movies={movies} loading={loading} />;
   }
   return (
     <View style={styles.talkSection}>
-      <SectionHeader title={title} eyebrow={staleLabel ?? undefined} />
+      <SectionHeader title={title} caption={staleLabel ?? undefined} />
       <Text style={styles.interestNote}>
         {verified ? 'No releases found for this country.' : 'Release information is temporarily unavailable.'}
       </Text>
@@ -1003,8 +997,7 @@ const styles = StyleSheet.create({
   brandName: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 2.8,
+    fontSize: 13,
   },
   headerActions: {
     flexDirection: 'row',
@@ -1071,9 +1064,7 @@ const styles = StyleSheet.create({
   heroLabel: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.1,
-    textTransform: 'uppercase',
+    fontSize: 11.5,
   },
   heroTitle: {
     color: colors.text,
@@ -1337,7 +1328,6 @@ const styles = StyleSheet.create({
   footerText: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 10,
-    letterSpacing: 0.2,
+    fontSize: 11,
   },
 });

@@ -293,7 +293,7 @@ export default function PersonScreen() {
 
             {person.biography ? (
               <View style={styles.section}>
-                <Text style={styles.eyebrow}>Biography</Text>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>Biography</Text>
                 <Text style={styles.bio} numberOfLines={expanded ? undefined : BIO_PREVIEW_LINES}>
                   {person.biography}
                 </Text>
@@ -321,7 +321,6 @@ export default function PersonScreen() {
               <View style={styles.railWrap}>
                 <MovieRail
                   title="Known for"
-                  eyebrow="Career highlights"
                   movies={knownFor}
                   cardWidth={120}
                 />
@@ -331,7 +330,6 @@ export default function PersonScreen() {
             <View style={styles.filmographyHead}>
               <View style={styles.sectionHead}>
                 <View style={styles.sectionHeadText}>
-                  <Text style={styles.eyebrow}>Filmography</Text>
                   <Text accessibilityRole="header" style={styles.sectionTitle}>
                     {sectionTitle}
                   </Text>
@@ -395,10 +393,9 @@ const styles = StyleSheet.create({
   },
   iconPlaceholder: { width: 38 },
   topTitle: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 11,
-    letterSpacing: 1.4,
+    fontSize: 14,
   },
   identity: {
     flexDirection: 'row',
@@ -444,12 +441,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   section: { gap: 8 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.6,
-  },
   bio: {
     color: colors.textSecondary,
     fontFamily: fonts.body,

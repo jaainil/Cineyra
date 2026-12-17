@@ -47,7 +47,6 @@ export function RecommendationFeedbackSheet({
         onPress={onClose}>
         <Pressable onPress={(event) => event.stopPropagation()}>
           <Animated.View style={styles.sheet} entering={entering}>
-          <Text style={styles.eyebrow}>TUNE YOUR RECOMMENDATIONS</Text>
           <Text style={styles.title} numberOfLines={2}>{movie?.title}</Text>
           <Text style={styles.hint}>
             Your feedback changes the next lineup. It never changes your ratings or reviews.
@@ -114,18 +113,11 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 10,
   },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 1.4,
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 21,
     lineHeight: 24,
-    marginTop: -4,
   },
   hint: {
     color: colors.textFaint,

@@ -175,14 +175,12 @@ export default function CompanyScreen() {
 
             {company.description ? (
               <View style={styles.section}>
-                <Text style={styles.eyebrow}>About</Text>
                 <Text style={styles.description}>{company.description}</Text>
               </View>
             ) : null}
 
             <View style={styles.sectionHead}>
               <View style={styles.sectionHeadText}>
-                <Text style={styles.eyebrow}>Films</Text>
                 <Text accessibilityRole="header" style={styles.sectionTitle}>From this studio</Text>
               </View>
               <Text style={styles.count}>{company.movies.length}</Text>
@@ -241,10 +239,9 @@ const styles = StyleSheet.create({
   },
   iconPlaceholder: { width: 38 },
   topTitle: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 11,
-    letterSpacing: 1.4,
+    fontSize: 14,
   },
   identity: {
     flexDirection: 'row',
@@ -287,12 +284,6 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
   },
   section: { gap: 8 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.6,
-  },
   description: {
     color: colors.textSecondary,
     fontFamily: fonts.body,

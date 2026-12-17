@@ -29,7 +29,6 @@ type Segment = 'watchlist' | 'watched' | 'favorites';
 const SEGMENTS: Record<
   Segment,
   {
-    eyebrow: string;
     title: string;
     emptyTitle: string;
     emptyBody: string;
@@ -37,21 +36,18 @@ const SEGMENTS: Record<
   }
 > = {
   watchlist: {
-    eyebrow: 'Saved for later',
     title: 'Watchlist',
     emptyTitle: 'Your watchlist is empty',
     emptyBody: 'Titles you save will appear here.',
     icon: 'bookmark-outline',
   },
   watched: {
-    eyebrow: 'Viewing history',
     title: 'Watched',
     emptyTitle: 'Nothing watched yet',
     emptyBody: 'Mark a film as watched and it will live here.',
     icon: 'checkmark-circle-outline',
   },
   favorites: {
-    eyebrow: 'Favourites',
     title: 'Favourites',
     emptyTitle: 'No favourites yet',
     emptyBody: 'Tap the heart on a film to save it here.',
@@ -205,7 +201,6 @@ function MoviesSheet({ requested }: { requested: string }) {
         <View style={styles.handle} />
         <View style={styles.topBar}>
           <View style={styles.heading}>
-            <Text style={styles.eyebrow}>{config.eyebrow}</Text>
             <Text accessibilityRole="header" style={styles.title}>{config.title}</Text>
           </View>
           <PressScale
@@ -296,12 +291,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   heading: { flex: 1, gap: 2 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 10.5,
-    letterSpacing: 1.5,
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
