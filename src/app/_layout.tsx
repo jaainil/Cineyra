@@ -17,6 +17,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { AnimatedSplash } from '@/components/animated-splash';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -99,9 +100,10 @@ export default function RootLayout() {
   }
 
   return (
-    <AuthProvider>
-      <AccountDataProvider>
-      <LibraryProvider>
+    <KeyboardProvider>
+      <AuthProvider>
+        <AccountDataProvider>
+        <LibraryProvider>
         <ThemeProvider value={theme}>
           <NavigationBar style="dark" hidden={false} />
           <StatusBar style="light" />
@@ -137,9 +139,10 @@ export default function RootLayout() {
             {showSplash ? <AnimatedSplash onFinish={handleSplashFinish} /> : null}
           </View>
         </ThemeProvider>
-      </LibraryProvider>
-      </AccountDataProvider>
-    </AuthProvider>
+        </LibraryProvider>
+        </AccountDataProvider>
+      </AuthProvider>
+    </KeyboardProvider>
   );
 }
 
