@@ -59,7 +59,7 @@ function LibraryContent() {
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState<number>();
   const width = containerWidth ?? windowWidth;
-  const { entries, refresh, isLoading, loadError } = useLibrary();
+  const { entries, refresh, refreshIfStale, isLoading, loadError } = useLibrary();
   const { segment: segmentParam } = useLocalSearchParams<{ segment?: string }>();
   const requestedSegment = Array.isArray(segmentParam) ? segmentParam[0] : segmentParam;
   const segment: Segment = SEGMENTS.some((item) => item.key === requestedSegment)
@@ -71,7 +71,7 @@ function LibraryContent() {
   const [kind, setKind] = useState<KindFilter>('all');
 
   useRefreshOnFocus(() => {
-    void refresh();
+    void refreshIfStale();
   }, user?.id);
 
   const all = useMemo(() => Object.values(entries), [entries]);
@@ -80,15 +80,15 @@ function LibraryContent() {
     [all, kind]
   );
 
-  const watched = scoped.filter((entry) => entry.status === 'watched');
-  const watchlist = scoped.filter((entry) => entry.status === 'watchlist');
-  const favorites = scoped.filter((entry) => entry.favorite);
-
-  const rated = watched.filter((entry) => entry.rating !== null);
-  const average =
-    rated.length > 0
-      ? rated.reduce((sum, entry) => sum + (entry.rating ?? 0), 0) / rated.length
-      : 0;
+  const { watched, watchlist, favorites, average } = useMemo(() => {
+    const watched = scoped.filter((entry) => entry.status === 'watched');
+    const watchlist = scoped.filter((entry) => entry.status === 'watchlist');
+    const favorites = scoped.filter((entry) => entry.favorite);
+    const rated = watched.filter((entry) => entry.rating !== null);
+    const average = rated.length
+      ? rated.reduce((sum, entry) => sum + (entry.rating ?? 0), 0) / rated.length : 0;
+    return { watched, watchlist, favorites, average };
+  }, [scoped]);
 
   const list =
     segment === 'watchlist' ? watchlist : segment === 'watched' ? watched : favorites;

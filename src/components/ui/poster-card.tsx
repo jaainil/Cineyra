@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
@@ -50,10 +51,10 @@ function PosterCardComponent({
   mediaType,
 }: PosterCardProps) {
   const kind = mediaType ?? movie.mediaType;
+  const reducedMotion = useReducedMotion();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const posterSize = width <= 110 ? 'w185' : width <= 170 ? 'w342' : 'w500';
   const uri = posterUrl(movie.posterPath, posterSize);
-  const backdrop = movie.backdropPath ? backdropUrl(movie.backdropPath, 'w1280') : null;
   const release = getReleaseStatus(movie.releaseDate);
   const tone = countdownTone(release);
   const statusLabel = badgeLabel || (
@@ -65,10 +66,16 @@ function PosterCardComponent({
   function open() {
     // Warm the detail screen's artwork while the route pushes, so the cover is
     // already in the cache instead of reloading on the next screen.
-    const urls = [uri, backdrop].filter((url): url is string => !!url);
+    if (onPress) {
+      onPress();
+      return;
+    }
+    const urls = [
+      posterUrl(movie.posterPath, 'w500'),
+      movie.backdropPath ? backdropUrl(movie.backdropPath, 'w1280') : posterUrl(movie.posterPath, 'w780'),
+    ].filter((url): url is string => !!url);
     if (urls.length) void Image.prefetch(urls, 'memory-disk').catch(() => {});
-    if (onPress) onPress();
-    else router.push(`/${kind}/${movie.id}`);
+    router.push(`/${kind}/${movie.id}`);
   }
 
   const card = (
@@ -98,8 +105,8 @@ function PosterCardComponent({
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             cachePolicy="memory-disk"
-            recyclingKey={`${kind}:${movie.id}`}
-            transition={200}
+            recyclingKey={`${kind}:${movie.id}:${uri}`}
+            transition={reducedMotion ? 0 : 200}
             onError={() => setFailedUri(uri)}
           />
         ) : (

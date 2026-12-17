@@ -156,6 +156,7 @@ describe('P1 database integrity', () => {
     await saveSettings(author, { profileVisibility: 'private' });
     expect(await getMovieReviews(20, viewer)).toEqual([]);
     expect(await getMovieStats(20)).toMatchObject({ reviewCount: 0, ratingCount: 0 });
+    expect((await getMovieStats(20)).ratingDistribution).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(await respondToTag(viewer, review.id, 'accept')).toBeNull();
     await saveSettings(author, { profileVisibility: 'public' });
     const responses = await Promise.all([
@@ -166,7 +167,12 @@ describe('P1 database integrity', () => {
     expect(await respondToTag(viewer, review.id, 'accept')).toEqual(responses[0]);
     expect((await getLibrary(viewer)).filter(({ movieId }) => movieId === 20)).toHaveLength(responses[0] ? 1 : 0);
     expect((await getMovieReviews(20, null))[0].tagged).toEqual([]);
-    expect(await getMovieStats(20)).toMatchObject({ reviewCount: 1, ratingCount: 1, averageRating: 9 });
+    expect(await getMovieStats(20)).toMatchObject({
+      reviewCount: 1,
+      ratingCount: 1,
+      averageRating: 9,
+      ratingDistribution: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+    });
   });
 
   it('clears every notification and dismisses pending tag requests', async () => {

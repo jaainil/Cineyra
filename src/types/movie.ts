@@ -273,6 +273,8 @@ export type CommunityStats = {
   ratingCount: number;
   averageRating: number;
   reviewCount: number;
+  /** Counts for scores 1 through 10, in order. Absent on older cached payloads. */
+  ratingDistribution?: number[];
   vibes: { label: Vibe; count: number }[];
   verdicts: { verdict: Verdict; count: number }[];
 };

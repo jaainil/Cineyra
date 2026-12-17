@@ -1,6 +1,6 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { parseJsonBody } from '@/server/body';
-import { decodeLibraryCursor, deleteEntry, ensureProfile, getLibrary, getLibraryPage, saveEntry } from '@/server/community';
+import { decodeLibraryCursor, deleteEntry, ensureProfile, getLibrary, getLibraryPage, getLibraryRevision, saveEntry } from '@/server/community';
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
@@ -40,8 +40,19 @@ export async function GET(request: Request) {
     if (cursor !== null && decodeLibraryCursor(cursor) === undefined) {
       return Response.json({ error: 'Invalid cursor' }, { status: 400 });
     }
+    // Opt-in protocol; older clients continue to receive the original shape.
+    const revision = !cursor && url.searchParams.get('sync') === '1'
+      ? await getLibraryRevision(userId)
+      : undefined;
+    if (revision && url.searchParams.get('revision') === revision) {
+      return Response.json({ entries: [], nextCursor: null, revision, unchanged: true }, {
+        headers: { 'Cache-Control': 'private, no-store' },
+      });
+    }
     const page = await getLibraryPage(userId, { limit: limit ?? 100, cursor });
-    return Response.json(page, { headers: { 'Cache-Control': 'private, no-store' } });
+    return Response.json({ ...page, ...(revision ? { revision } : {}) }, {
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   } catch (error) {
     return apiError(request, 'library.read', error);
   }

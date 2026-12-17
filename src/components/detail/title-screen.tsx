@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { router } from 'expo-router';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -26,7 +26,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ReviewsSection } from '@/components/detail/reviews-section';
+import { ReviewsSection, useReviewsSectionState } from '@/components/detail/reviews-section';
 import { Avatar } from '@/components/ui/avatar';
 import { CommunityPulse } from '@/components/ui/community-pulse';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -160,7 +160,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const movieId = id;
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { getEntryFor, toggleWatchlist, toggleWatched, toggleFavorite, refresh } = useLibrary();
+  const { getEntryFor, toggleWatchlist, toggleWatched, toggleFavorite, refresh, refreshIfStale } = useLibrary();
   const isMovie = mediaType === 'movie';
 
   const movieQuery = useApi<MovieDetail>(
@@ -197,6 +197,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const entry = getEntryFor(mediaType, movieId);
   const reviews = reviewsQuery.data?.reviews ?? [];
   const myReview = reviews.find((review) => review.isMine);
+  const reviewsSectionState = useReviewsSectionState();
   const releaseReminder = useReleaseReminder(mediaType, movieId, !!user);
   const selectedSeason =
     detail?.seasons?.find((item) => item.number === season) ??
@@ -222,7 +223,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [reviewPrompt, setReviewPrompt] = useState(false);
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const scrollY = useSharedValue(0);
   const reducedMotion = useReducedMotion();
   const onScroll = useAnimatedScrollHandler((event) => {
@@ -236,7 +236,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     movieQuery.refresh();
     showQuery.refresh();
     progressQuery.refresh();
-    void refresh();
+    void refreshIfStale();
   }, `${mediaType}:${movieId}`);
 
   async function logEpisodes(watched: boolean, episode?: number, wholeSeason = false) {
@@ -469,19 +469,447 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     ? posterUrl(detail.collection.backdropPath ?? detail.collection.posterPath, 'w342')
     : null;
 
+  // Keep the hero/actions in the header; mount lower sections only as the
+  // list window approaches them rather than mounting all artwork on entry.
+  const detailSections: { key: string; visible: boolean; render: () => ReactNode }[] = [
+    { key: 'collection', visible: Boolean(isMovie && detail.collection), render: () => isMovie && detail.collection ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Part of the collection</Text>
+              <View style={styles.collectionCard}>
+                {collectionArtwork ? (
+                  <Image
+                    source={{ uri: collectionArtwork }}
+                    style={styles.collectionArt}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    transition={200}
+                    recyclingKey={`collection:${detail.id}:${detail.collection.id}`}
+                  />
+                ) : (
+                  <View style={[styles.collectionArt, styles.collectionFallback]}>
+                    <Ionicons name="albums-outline" size={18} color={colors.textFaint} />
+                  </View>
+                )}
+                <View style={styles.collectionText}>
+                  <Text style={styles.collectionName} numberOfLines={2}>
+                    {detail.collection.name}
+                  </Text>
+                  <Text style={styles.collectionMeta}>Film collection</Text>
+                </View>
+                <Ionicons name="film-outline" size={15} color={colors.textFaint} />
+              </View>
+            </View>
+          ) : null },
+    { key: 'networks', visible: Boolean(!isMovie && detail.networks?.length), render: () => !isMovie && detail.networks?.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Network</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.networkRow}>
+                {detail.networks.map((network) => (
+                  <View key={network.id} style={styles.network}>
+                    {network.logoPath ? (
+                      <View style={styles.networkLogoWrap}>
+                        <Image
+                          source={{ uri: posterUrl(network.logoPath, 'w185') ?? '' }}
+                          style={styles.networkLogo}
+                          contentFit="contain"
+                          cachePolicy="memory-disk"
+                          transition={200}
+                          recyclingKey={`network:${network.id}`}
+                        />
+                      </View>
+                    ) : (
+                      <View style={[styles.networkLogoWrap, styles.networkLogoFallback]}>
+                        <Ionicons name="tv-outline" size={16} color={colors.textFaint} />
+                      </View>
+                    )}
+                    <Text style={styles.networkName} numberOfLines={2}>
+                      {network.name}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null },
+    { key: 'episode-tracker', visible: Boolean(!isMovie && (detail.lastEpisodeToAir || detail.nextEpisodeToAir)), render: () => !isMovie && (detail.lastEpisodeToAir || detail.nextEpisodeToAir) ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Episode tracker</Text>
+              {detail.nextEpisodeToAir ? (
+                <EpisodeCallout label="Next episode" episode={detail.nextEpisodeToAir} />
+              ) : null}
+              {detail.lastEpisodeToAir ? (
+                <EpisodeCallout label="Last aired" episode={detail.lastEpisodeToAir} />
+              ) : null}
+            </View>
+          ) : null },
+    { key: 'episodes', visible: Boolean(!isMovie), render: () => !isMovie ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Episodes</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.seasonRow}>
+                {(detail.seasons ?? []).map((item) => {
+                  const active = selectedSeason?.number === item.number;
+                  return (
+                    <PressScale
+                      key={item.number}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={item.title}
+                      haptic="selection"
+                      onPress={() => setSeason(item.number)}
+                      style={styles.seasonCard}>
+                      <Animated.View
+                        style={[styles.seasonPoster, seasonMotion.poster, active && styles.seasonPosterActive]}>
+                        <Image
+                          source={posterUrl(item.posterPath ?? detail.posterPath, 'w185')}
+                          style={StyleSheet.absoluteFill}
+                          contentFit="cover"
+                          transition={200}
+                          recyclingKey={`season:${detail.id}:${item.number}`}
+                        />
+                      </Animated.View>
+                      <Text
+                        style={[styles.seasonName, active && styles.seasonNameActive]}
+                        numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                    </PressScale>
+                  );
+                })}
+              </ScrollView>
+
+              {selectedSeason ? (
+                <Text style={styles.overview}>
+                  {loggedEpisodes.filter((item) => item.season === selectedSeason.number).length} of{' '}
+                  {selectedSeason.count} episodes watched
+                </Text>
+              ) : null}
+
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Mark aired episodes watched"
+                accessibilityState={{ busy: episodeBusy, disabled: episodeBusy || !selectedSeason }}
+                haptic="light"
+                disabled={episodeBusy || !selectedSeason}
+                onPress={() => void logEpisodes(true, undefined, true)}
+                style={[styles.episodeAction, (episodeBusy || !selectedSeason) && styles.actionButtonDisabled]}>
+                {episodeBusy ? <ActivityIndicator size="small" color={colors.gold} /> : null}
+                <Text style={styles.episodeActionText}>
+                  {episodeBusy ? 'Saving…' : 'Mark aired episodes watched'}
+                </Text>
+              </PressScale>
+              <Text style={styles.episodeHint}>
+                Tap an episode below to log it. You can adjust the watch date in your review.
+              </Text>
+
+              {(episodeError || progressQuery.error) ? (
+                <Text accessibilityLiveRegion="polite" style={styles.episodeError}>
+                  {episodeError || progressQuery.error}
+                </Text>
+              ) : null}
+              {episodesQuery.isLoading ? (
+                <View
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={styles.episodeSkeletonList}>
+                  {[0, 1].map((index) => (
+                    <View key={index} style={styles.episodeSkeletonRow}>
+                      <View style={styles.episodeSkeletonText}>
+                        <Skeleton width="68%" height={12} />
+                        <Skeleton width="34%" height={9} />
+                      </View>
+                      <Skeleton width={22} height={22} radius={11} />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {episodesQuery.error && !episodesQuery.data ? (
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading episodes"
+                  haptic="selection"
+                  hitSlop={8}
+                  onPress={episodesQuery.refresh}>
+                  <Text style={styles.episodeError}>
+                    Couldn’t load episodes. {episodesQuery.error} Tap to retry.
+                  </Text>
+                </PressScale>
+              ) : null}
+              {visibleEpisodes.length ? (
+                <View style={styles.episodeListWrap}>
+                  <View style={styles.episodeList}>
+                    {visibleEpisodes.map((episode) => {
+                      const log = loggedEpisodes.find(
+                        (item) => item.season === selectedSeason?.number && item.episode === episode.number
+                      );
+                      const waiting = !episode.airDate || getReleaseStatus(episode.airDate).kind === 'upcoming';
+                      return (
+                        <PressScale
+                          key={episode.number}
+                          accessibilityRole="checkbox"
+                          accessibilityLabel={`Episode ${episode.number}: ${episode.title}${
+                            log ? ', watched' : waiting ? ', not aired yet' : ''
+                          }`}
+                          accessibilityState={{ checked: !!log, disabled: waiting }}
+                          disabled={waiting || episodeBusy}
+                          haptic="selection"
+                          onPress={() => void logEpisodes(!log, episode.number)}
+                          style={[
+                            styles.episodeRow,
+                            log && styles.episodeRowDone,
+                            waiting && styles.episodeRowWaiting,
+                          ]}>
+                          <View style={styles.episodeText}>
+                            <Text style={styles.episodeTitle} numberOfLines={2}>
+                              {episode.number}. {episode.title}
+                            </Text>
+                            <Text style={styles.episodeMeta}>
+                              {log ? `Watched ${log.watchedAt.slice(0, 10)}` : episode.airDate ?? 'Date TBA'}
+                            </Text>
+                          </View>
+                          <Ionicons
+                            name={log ? 'checkmark-circle' : waiting ? 'time-outline' : 'ellipse-outline'}
+                            size={22}
+                            color={log ? colors.gold : colors.textSecondary}
+                          />
+                        </PressScale>
+                      );
+                    })}
+                  </View>
+                  {episodesCollapsible && !episodesExpanded ? (
+                    <LinearGradient
+                      pointerEvents="none"
+                      colors={['rgba(11,10,8,0)', 'rgba(11,10,8,0)', colors.ink]}
+                      locations={[0, 0.4, 1]}
+                      style={styles.episodeFade}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+              {episodesCollapsible ? (
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    episodesExpanded
+                      ? 'Show fewer episodes'
+                      : `Show all ${seasonEpisodes.length} episodes`
+                  }
+                  accessibilityState={{ expanded: episodesExpanded }}
+                  haptic="selection"
+                  hitSlop={6}
+                  onPress={() =>
+                    setExpandedSeason((current) =>
+                      current === selectedSeason?.number ? null : (selectedSeason?.number ?? null)
+                    )
+                  }
+                  containerStyle={styles.episodeToggleWrap}
+                  style={styles.episodeToggle}>
+                  <Text style={styles.episodeToggleText}>
+                    {episodesExpanded
+                      ? 'Show fewer episodes'
+                      : `Show all ${seasonEpisodes.length} episodes`}
+                  </Text>
+                  <Ionicons
+                    name={episodesExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={15}
+                    color={colors.gold}
+                  />
+                </PressScale>
+              ) : null}
+            </View>
+          ) : null },
+    { key: 'providers', visible: Boolean(detail.providers.length), render: () => detail.providers.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Where to watch</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.providerRow}>
+                {detail.providers.map((provider) => (
+                  <View key={provider.id} style={styles.provider}>
+                    {provider.logoPath ? (
+                      <Image
+                        source={{ uri: posterUrl(provider.logoPath, 'w185') ?? '' }}
+                        style={styles.providerLogo}
+                        contentFit="cover"
+                        transition={200}
+                        recyclingKey={`provider:${provider.id}`}
+                      />
+                    ) : (
+                      <View style={[styles.providerLogo, styles.providerFallback]}>
+                        <Ionicons name="tv-outline" size={16} color={colors.textFaint} />
+                      </View>
+                    )}
+                    <Text style={styles.providerName} numberOfLines={1}>
+                      {provider.name}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null },
+    { key: 'cast', visible: Boolean(detail.cast.length), render: () => detail.cast.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Cast</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.castRow}>
+                {detail.cast.slice(0, 14).map((person) => (
+                  <PressScale
+                    key={`${person.id}-${person.order}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${person.name} as ${person.character}. View filmography`}
+                    haptic="selection"
+                    onPress={() => router.push(`/person/${person.id}`)}
+                    style={styles.castCard}>
+                    {person.profilePath ? (
+                      <Image
+                        source={{ uri: posterUrl(person.profilePath, 'w185') ?? '' }}
+                        style={styles.castImage}
+                        contentFit="cover"
+                        transition={200}
+                      />
+                    ) : (
+                      <View style={[styles.castImage, styles.castFallback]}>
+                        <Avatar name={person.name} size={44} />
+                      </View>
+                    )}
+                    <Text style={styles.castName} numberOfLines={2}>
+                      {person.name}
+                    </Text>
+                    <Text style={styles.castRole} numberOfLines={1}>
+                      {person.character}
+                    </Text>
+                  </PressScale>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null },
+    { key: 'crew', visible: Boolean(keyCrew.length), render: () => keyCrew.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Key crew</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.crewRow}>
+                {keyCrew.map((person) => (
+                  <PressScale
+                    key={`${person.id}-${person.job}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${person.name}, ${person.job}. View filmography`}
+                    haptic="selection"
+                    onPress={() => router.push(`/person/${person.id}`)}
+                    style={styles.crewCard}>
+                    {person.profilePath ? (
+                      <Image
+                        source={{ uri: posterUrl(person.profilePath, 'w185') ?? '' }}
+                        style={styles.crewImage}
+                        contentFit="cover"
+                        transition={200}
+                      />
+                    ) : (
+                      <View style={[styles.crewImage, styles.castFallback]}>
+                        <Avatar name={person.name} size={36} />
+                      </View>
+                    )}
+                    <Text style={styles.crewName} numberOfLines={2}>
+                      {person.name}
+                    </Text>
+                    <Text style={styles.crewRole} numberOfLines={1}>
+                      {person.job}
+                    </Text>
+                  </PressScale>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null },
+    { key: 'companies', visible: Boolean(detail.productionCompanies.length), render: () => detail.productionCompanies.length ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Production</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.companyRow}>
+                {detail.productionCompanies.map((company) => (
+                  <PressScale
+                    key={company.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${company.name}. View production house`}
+                    haptic="selection"
+                    onPress={() => router.push(`/company/${company.id}`)}
+                    style={styles.companyCard}>
+                    {company.logoPath ? (
+                      <View style={styles.companyLogoWrap}>
+                        <Image
+                          source={{ uri: posterUrl(company.logoPath, 'w185') ?? '' }}
+                          style={styles.companyLogo}
+                          contentFit="contain"
+                          transition={200}
+                        />
+                      </View>
+                    ) : (
+                      <View style={[styles.companyLogoWrap, styles.companyLogoFallback]}>
+                        <Ionicons name="business-outline" size={20} color={colors.textFaint} />
+                      </View>
+                    )}
+                    <Text style={styles.companyName} numberOfLines={2}>
+                      {company.name}
+                    </Text>
+                  </PressScale>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null },
+    { key: 'community', visible: true, render: () => (<View style={styles.communitySection}>
+            <CommunityPulse stats={community} />
+            <ReviewsSection
+              reviews={reviews}
+              state={reviewsSectionState}
+              loading={reviewsQuery.isLoading}
+              error={reviewsQuery.error}
+              onRetry={reviewsQuery.refresh}
+              onWrite={openReview}
+              noun={noun}
+              canWrite={!unreleased}
+            />
+          </View>) },
+    { key: 'similar', visible: Boolean(detail.similar.length), render: () => detail.similar.length ? (
+            <View style={styles.similarWrap}>
+              <MovieRail
+                title="More like this"
+                movies={detail.similar}
+                mediaType={mediaType}
+                cardWidth={124}
+              />
+            </View>
+          ) : null },
+  ].filter((section) => section.visible);
+
   return (
     <View style={styles.root}>
-      <Animated.ScrollView
-        ref={scrollRef}
+      <Animated.FlatList
+        data={detailSections}
+        keyExtractor={(section) => section.key}
+        renderItem={({ item }) => <View style={styles.detailRow}>{item.render()}</View>}
+        initialNumToRender={1}
+        maxToRenderPerBatch={2}
+        windowSize={5}
+        removeClippedSubviews={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={<>
         <View style={styles.hero}>
           {backdrop ? (
             <DetailBackdrop
               uri={backdrop}
-              recyclingKey={`backdrop:${detail.id}`}
+              recyclingKey={`backdrop:${mediaType}:${detail.id}:${backdrop}`}
               scrollY={scrollY}
             />
           ) : null}
@@ -560,8 +988,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   style={styles.poster}
                   contentFit="cover"
                   cachePolicy="memory-disk"
-                  recyclingKey={`poster:${detail.id}`}
-                  transition={200}
+                  recyclingKey={`poster:${mediaType}:${detail.id}:${poster}`}
+                  transition={reducedMotion ? 0 : 200}
                 />
               ) : (
                 <View style={[styles.poster, styles.posterFallback]}>
@@ -773,432 +1201,9 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             ) : null}
           </View>
 
-          {isMovie && detail.collection ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Part of the collection</Text>
-              <View style={styles.collectionCard}>
-                {collectionArtwork ? (
-                  <Image
-                    source={{ uri: collectionArtwork }}
-                    style={styles.collectionArt}
-                    contentFit="cover"
-                    cachePolicy="memory-disk"
-                    transition={200}
-                    recyclingKey={`collection:${detail.id}:${detail.collection.id}`}
-                  />
-                ) : (
-                  <View style={[styles.collectionArt, styles.collectionFallback]}>
-                    <Ionicons name="albums-outline" size={18} color={colors.textFaint} />
-                  </View>
-                )}
-                <View style={styles.collectionText}>
-                  <Text style={styles.collectionName} numberOfLines={2}>
-                    {detail.collection.name}
-                  </Text>
-                  <Text style={styles.collectionMeta}>Film collection</Text>
-                </View>
-                <Ionicons name="film-outline" size={15} color={colors.textFaint} />
-              </View>
-            </View>
-          ) : null}
-
-          {!isMovie && detail.networks?.length ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Network</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.networkRow}>
-                {detail.networks.map((network) => (
-                  <View key={network.id} style={styles.network}>
-                    {network.logoPath ? (
-                      <View style={styles.networkLogoWrap}>
-                        <Image
-                          source={{ uri: posterUrl(network.logoPath, 'w185') ?? '' }}
-                          style={styles.networkLogo}
-                          contentFit="contain"
-                          cachePolicy="memory-disk"
-                          transition={200}
-                          recyclingKey={`network:${network.id}`}
-                        />
-                      </View>
-                    ) : (
-                      <View style={[styles.networkLogoWrap, styles.networkLogoFallback]}>
-                        <Ionicons name="tv-outline" size={16} color={colors.textFaint} />
-                      </View>
-                    )}
-                    <Text style={styles.networkName} numberOfLines={2}>
-                      {network.name}
-                    </Text>
-                  </View>
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          {!isMovie && (detail.lastEpisodeToAir || detail.nextEpisodeToAir) ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Episode tracker</Text>
-              {detail.nextEpisodeToAir ? (
-                <EpisodeCallout label="Next episode" episode={detail.nextEpisodeToAir} />
-              ) : null}
-              {detail.lastEpisodeToAir ? (
-                <EpisodeCallout label="Last aired" episode={detail.lastEpisodeToAir} />
-              ) : null}
-            </View>
-          ) : null}
-
-          {!isMovie ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Episodes</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.seasonRow}>
-                {(detail.seasons ?? []).map((item) => {
-                  const active = selectedSeason?.number === item.number;
-                  return (
-                    <PressScale
-                      key={item.number}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={item.title}
-                      haptic="selection"
-                      onPress={() => setSeason(item.number)}
-                      style={styles.seasonCard}>
-                      <Animated.View
-                        style={[styles.seasonPoster, seasonMotion.poster, active && styles.seasonPosterActive]}>
-                        <Image
-                          source={posterUrl(item.posterPath ?? detail.posterPath, 'w185')}
-                          style={StyleSheet.absoluteFill}
-                          contentFit="cover"
-                          transition={200}
-                          recyclingKey={`season:${detail.id}:${item.number}`}
-                        />
-                      </Animated.View>
-                      <Text
-                        style={[styles.seasonName, active && styles.seasonNameActive]}
-                        numberOfLines={2}>
-                        {item.title}
-                      </Text>
-                    </PressScale>
-                  );
-                })}
-              </ScrollView>
-
-              {selectedSeason ? (
-                <Text style={styles.overview}>
-                  {loggedEpisodes.filter((item) => item.season === selectedSeason.number).length} of{' '}
-                  {selectedSeason.count} episodes watched
-                </Text>
-              ) : null}
-
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel="Mark aired episodes watched"
-                accessibilityState={{ busy: episodeBusy, disabled: episodeBusy || !selectedSeason }}
-                haptic="light"
-                disabled={episodeBusy || !selectedSeason}
-                onPress={() => void logEpisodes(true, undefined, true)}
-                style={[styles.episodeAction, (episodeBusy || !selectedSeason) && styles.actionButtonDisabled]}>
-                {episodeBusy ? <ActivityIndicator size="small" color={colors.gold} /> : null}
-                <Text style={styles.episodeActionText}>
-                  {episodeBusy ? 'Saving…' : 'Mark aired episodes watched'}
-                </Text>
-              </PressScale>
-              <Text style={styles.episodeHint}>
-                Tap an episode below to log it. You can adjust the watch date in your review.
-              </Text>
-
-              {(episodeError || progressQuery.error) ? (
-                <Text accessibilityLiveRegion="polite" style={styles.episodeError}>
-                  {episodeError || progressQuery.error}
-                </Text>
-              ) : null}
-              {episodesQuery.isLoading ? (
-                <View
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={styles.episodeSkeletonList}>
-                  {[0, 1].map((index) => (
-                    <View key={index} style={styles.episodeSkeletonRow}>
-                      <View style={styles.episodeSkeletonText}>
-                        <Skeleton width="68%" height={12} />
-                        <Skeleton width="34%" height={9} />
-                      </View>
-                      <Skeleton width={22} height={22} radius={11} />
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-              {episodesQuery.error && !episodesQuery.data ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Retry loading episodes"
-                  haptic="selection"
-                  hitSlop={8}
-                  onPress={episodesQuery.refresh}>
-                  <Text style={styles.episodeError}>
-                    Couldn’t load episodes. {episodesQuery.error} Tap to retry.
-                  </Text>
-                </PressScale>
-              ) : null}
-              {visibleEpisodes.length ? (
-                <View style={styles.episodeListWrap}>
-                  <View style={styles.episodeList}>
-                    {visibleEpisodes.map((episode) => {
-                      const log = loggedEpisodes.find(
-                        (item) => item.season === selectedSeason?.number && item.episode === episode.number
-                      );
-                      const waiting = !episode.airDate || getReleaseStatus(episode.airDate).kind === 'upcoming';
-                      return (
-                        <PressScale
-                          key={episode.number}
-                          accessibilityRole="checkbox"
-                          accessibilityLabel={`Episode ${episode.number}: ${episode.title}${
-                            log ? ', watched' : waiting ? ', not aired yet' : ''
-                          }`}
-                          accessibilityState={{ checked: !!log, disabled: waiting }}
-                          disabled={waiting || episodeBusy}
-                          haptic="selection"
-                          onPress={() => void logEpisodes(!log, episode.number)}
-                          style={[
-                            styles.episodeRow,
-                            log && styles.episodeRowDone,
-                            waiting && styles.episodeRowWaiting,
-                          ]}>
-                          <View style={styles.episodeText}>
-                            <Text style={styles.episodeTitle} numberOfLines={2}>
-                              {episode.number}. {episode.title}
-                            </Text>
-                            <Text style={styles.episodeMeta}>
-                              {log ? `Watched ${log.watchedAt.slice(0, 10)}` : episode.airDate ?? 'Date TBA'}
-                            </Text>
-                          </View>
-                          <Ionicons
-                            name={log ? 'checkmark-circle' : waiting ? 'time-outline' : 'ellipse-outline'}
-                            size={22}
-                            color={log ? colors.gold : colors.textSecondary}
-                          />
-                        </PressScale>
-                      );
-                    })}
-                  </View>
-                  {episodesCollapsible && !episodesExpanded ? (
-                    <LinearGradient
-                      pointerEvents="none"
-                      colors={['rgba(11,10,8,0)', 'rgba(11,10,8,0)', colors.ink]}
-                      locations={[0, 0.4, 1]}
-                      style={styles.episodeFade}
-                    />
-                  ) : null}
-                </View>
-              ) : null}
-              {episodesCollapsible ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    episodesExpanded
-                      ? 'Show fewer episodes'
-                      : `Show all ${seasonEpisodes.length} episodes`
-                  }
-                  accessibilityState={{ expanded: episodesExpanded }}
-                  haptic="selection"
-                  hitSlop={6}
-                  onPress={() =>
-                    setExpandedSeason((current) =>
-                      current === selectedSeason?.number ? null : (selectedSeason?.number ?? null)
-                    )
-                  }
-                  containerStyle={styles.episodeToggleWrap}
-                  style={styles.episodeToggle}>
-                  <Text style={styles.episodeToggleText}>
-                    {episodesExpanded
-                      ? 'Show fewer episodes'
-                      : `Show all ${seasonEpisodes.length} episodes`}
-                  </Text>
-                  <Ionicons
-                    name={episodesExpanded ? 'chevron-up' : 'chevron-down'}
-                    size={15}
-                    color={colors.gold}
-                  />
-                </PressScale>
-              ) : null}
-            </View>
-          ) : null}
-
-          {detail.providers.length ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Where to watch</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.providerRow}>
-                {detail.providers.map((provider) => (
-                  <View key={provider.id} style={styles.provider}>
-                    {provider.logoPath ? (
-                      <Image
-                        source={{ uri: posterUrl(provider.logoPath, 'w185') ?? '' }}
-                        style={styles.providerLogo}
-                        contentFit="cover"
-                        transition={200}
-                        recyclingKey={`provider:${provider.id}`}
-                      />
-                    ) : (
-                      <View style={[styles.providerLogo, styles.providerFallback]}>
-                        <Ionicons name="tv-outline" size={16} color={colors.textFaint} />
-                      </View>
-                    )}
-                    <Text style={styles.providerName} numberOfLines={1}>
-                      {provider.name}
-                    </Text>
-                  </View>
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          {detail.cast.length ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Cast</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.castRow}>
-                {detail.cast.slice(0, 14).map((person) => (
-                  <PressScale
-                    key={`${person.id}-${person.order}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${person.name} as ${person.character}. View filmography`}
-                    haptic="selection"
-                    onPress={() => router.push(`/person/${person.id}`)}
-                    style={styles.castCard}>
-                    {person.profilePath ? (
-                      <Image
-                        source={{ uri: posterUrl(person.profilePath, 'w185') ?? '' }}
-                        style={styles.castImage}
-                        contentFit="cover"
-                        transition={200}
-                      />
-                    ) : (
-                      <View style={[styles.castImage, styles.castFallback]}>
-                        <Avatar name={person.name} size={44} />
-                      </View>
-                    )}
-                    <Text style={styles.castName} numberOfLines={2}>
-                      {person.name}
-                    </Text>
-                    <Text style={styles.castRole} numberOfLines={1}>
-                      {person.character}
-                    </Text>
-                  </PressScale>
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          {keyCrew.length ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Key crew</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.crewRow}>
-                {keyCrew.map((person) => (
-                  <PressScale
-                    key={`${person.id}-${person.job}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${person.name}, ${person.job}. View filmography`}
-                    haptic="selection"
-                    onPress={() => router.push(`/person/${person.id}`)}
-                    style={styles.crewCard}>
-                    {person.profilePath ? (
-                      <Image
-                        source={{ uri: posterUrl(person.profilePath, 'w185') ?? '' }}
-                        style={styles.crewImage}
-                        contentFit="cover"
-                        transition={200}
-                      />
-                    ) : (
-                      <View style={[styles.crewImage, styles.castFallback]}>
-                        <Avatar name={person.name} size={36} />
-                      </View>
-                    )}
-                    <Text style={styles.crewName} numberOfLines={2}>
-                      {person.name}
-                    </Text>
-                    <Text style={styles.crewRole} numberOfLines={1}>
-                      {person.job}
-                    </Text>
-                  </PressScale>
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          {detail.productionCompanies.length ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Production</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.companyRow}>
-                {detail.productionCompanies.map((company) => (
-                  <PressScale
-                    key={company.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${company.name}. View production house`}
-                    haptic="selection"
-                    onPress={() => router.push(`/company/${company.id}`)}
-                    style={styles.companyCard}>
-                    {company.logoPath ? (
-                      <View style={styles.companyLogoWrap}>
-                        <Image
-                          source={{ uri: posterUrl(company.logoPath, 'w185') ?? '' }}
-                          style={styles.companyLogo}
-                          contentFit="contain"
-                          transition={200}
-                        />
-                      </View>
-                    ) : (
-                      <View style={[styles.companyLogoWrap, styles.companyLogoFallback]}>
-                        <Ionicons name="business-outline" size={20} color={colors.textFaint} />
-                      </View>
-                    )}
-                    <Text style={styles.companyName} numberOfLines={2}>
-                      {company.name}
-                    </Text>
-                  </PressScale>
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          <View style={styles.communitySection}>
-            <CommunityPulse stats={community} />
-            <ReviewsSection
-              reviews={reviews}
-              loading={reviewsQuery.isLoading}
-              error={reviewsQuery.error}
-              onRetry={reviewsQuery.refresh}
-              onWrite={openReview}
-              noun={noun}
-              canWrite={!unreleased}
-            />
-          </View>
-
-          {detail.similar.length ? (
-            <View style={styles.similarWrap}>
-              <MovieRail
-                title="More like this"
-                movies={detail.similar}
-                mediaType={mediaType}
-                cardWidth={124}
-              />
-            </View>
-          ) : null}
         </Reveal>
-      </Animated.ScrollView>
+        </>}
+      />
 
       {reviewPrompt ? (
         <Animated.View
@@ -1302,7 +1307,7 @@ function DetailBackdrop({
         contentFit="cover"
         cachePolicy="memory-disk"
         recyclingKey={recyclingKey}
-        transition={300}
+        transition={reducedMotion ? 0 : 300}
       />
     </Animated.View>
   );
@@ -1370,6 +1375,7 @@ function ActionButton({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingBottom: 60 },
+  detailRow: { paddingHorizontal: 20, marginTop: 20 },
   loadingRoot: {
     flex: 1,
     backgroundColor: colors.ink,

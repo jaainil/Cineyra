@@ -223,6 +223,18 @@ export function decodeLibraryCursor(cursor: string | null | undefined) {
   }
 }
 
+/** A viewer-scoped fingerprint of the full entry snapshot, including deletions.
+ * Compute only on opt-in first-page requests, never on subsequent pages. */
+export async function getLibraryRevision(userId: string): Promise<string> {
+  const sql = getSql();
+  const rows = await sql`
+    select md5(coalesce(string_agg(to_jsonb(e)::text, E'\\n' order by e.id), '')) as revision
+    from public.entries e
+    where e.user_id = ${userId}::uuid
+  `;
+  return String(rows[0].revision);
+}
+
 /** Cursor-paginated library read for large accounts (newest updated first). */
 export async function getLibraryPage(
   userId: string,
@@ -716,16 +728,23 @@ export async function getMovieStats(movieId: number, mediaType = 'movie'): Promi
       where label = any(${VIBES}::text[]) group by label
     ), verdict_counts as (
       select verdict, count(*)::int as count from visible where verdict is not null group by verdict
+    ), rating_counts as (
+      select rating, count(*)::int as count from visible group by rating
     )
     select count(*)::int as count, coalesce(avg(rating), 0)::float as average,
       coalesce((select json_agg(v order by v.count desc, v.label) from vibe_counts v), '[]') as vibes,
-      coalesce((select json_object_agg(verdict, count) from verdict_counts), '{}') as verdicts
+      coalesce((select json_object_agg(verdict, count) from verdict_counts), '{}') as verdicts,
+      coalesce((select json_object_agg(rating, count) from rating_counts), '{}') as ratings
     from visible
   `;
+  const ratings = (row?.ratings ?? {}) as Record<string, number>;
   return {
     ratingCount: Number(row?.count ?? 0),
     averageRating: Number(row?.average ?? 0),
     reviewCount: Number(row?.count ?? 0),
+    ratingDistribution: Array.from({ length: 10 }, (_, index) =>
+      Number(ratings[String(index + 1)] ?? 0)
+    ),
     vibes: row?.vibes ?? [],
     verdicts: VERDICTS.map((item) => ({
       verdict: item.id,
