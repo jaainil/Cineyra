@@ -1,7 +1,5 @@
-import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -16,6 +14,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { DURATION, EASE_IN_OUT } from '@/constants/motion';
 import { colors, fonts, radius } from '@/constants/tokens';
 
@@ -82,19 +81,20 @@ export function SegmentedTabs<T extends string>({
       {tabs.map((tab) => {
         const selected = tab.key === active;
         return (
-          <Pressable
+          <PressScale
             key={tab.key}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
+            hitSlop={{ top: 6, bottom: 6 }}
+            haptic={selected ? 'none' : 'selection'}
             onLayout={(event) => measure(tab.key, event)}
             onPress={() => {
-              if (selected) return;
-              void Haptics.selectionAsync();
-              onChange(tab.key);
+              if (!selected) onChange(tab.key);
             }}
-            style={styles.tab}>
+            containerStyle={styles.tab}
+            style={styles.tabSurface}>
             <Text style={[styles.label, selected && styles.labelActive]}>{tab.label}</Text>
-          </Pressable>
+          </PressScale>
         );
       })}
     </View>
@@ -120,10 +120,14 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 38,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabSurface: {
     paddingVertical: 6,
     paddingHorizontal: 4,
-    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },

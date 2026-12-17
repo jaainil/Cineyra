@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { AuthButton, AuthPage } from '@/components/ui/auth-page';
+import { AuthButton, AuthLink, AuthPage } from '@/components/ui/auth-page';
 import { colors, fonts } from '@/constants/tokens';
 import { authClient } from '@/lib/auth-client';
 import { useAuth } from '@/lib/auth-context';
@@ -28,13 +29,18 @@ export default function VerifyEmailScreen() {
         if (!alive) return;
         if (result.error) {
           setState('error');
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
           return;
         }
         setState('ok');
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         void refresh();
       })
       .catch(() => {
-        if (alive) setState('error');
+        if (alive) {
+          setState('error');
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        }
       });
     return () => {
       alive = false;
@@ -61,7 +67,10 @@ export default function VerifyEmailScreen() {
             color={state === 'ok' ? colors.success : colors.danger}
           />
         )}
-        <Text style={styles.statusText}>
+        <Text
+          accessibilityRole={state === 'error' ? 'alert' : undefined}
+          accessibilityLiveRegion="polite"
+          style={styles.statusText}>
           {state === 'checking'
             ? 'One moment…'
             : state === 'ok'
@@ -70,10 +79,20 @@ export default function VerifyEmailScreen() {
         </Text>
       </View>
 
-      <AuthButton
-        label="Go to sign in"
-        onPress={() => router.replace('/sign-in?mode=signin')}
-      />
+      {state !== 'checking' ? (
+        <>
+          <AuthButton
+            label="Go to sign in"
+            onPress={() => router.replace('/sign-in?mode=signin')}
+          />
+          {state === 'error' ? (
+            <AuthLink
+              label="Send me a new link"
+              onPress={() => router.replace('/forgot-password')}
+            />
+          ) : null}
+        </>
+      ) : null}
     </AuthPage>
   );
 }

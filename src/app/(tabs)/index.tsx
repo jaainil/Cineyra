@@ -16,9 +16,12 @@ import {
 } from 'react-native';
 import Animated, {
   Extrapolation,
+  FadeIn,
+  Keyframe,
   interpolate,
   useAnimatedScrollHandler,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -32,6 +35,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { Chip } from '@/components/ui/chip';
 import { PressScale } from '@/components/ui/press-scale';
 import { DEFAULT_COUNTRY_CODE, countryLabel } from '@/constants/countries';
+import { DURATION, EASE_OUT } from '@/constants/motion';
 import { OTT_PROVIDERS, type OttProvider } from '@/constants/providers';
 import { colors, fonts, backdropUrl, posterUrl, radius, spacing, typeSize } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
@@ -71,9 +75,33 @@ const INTEREST_WINDOWS: { key: InterestWindow; label: string }[] = [
   { key: 'all', label: 'All time' },
 ];
 
+/** Height of the pinned header row, below the status bar inset. */
+const HEADER_ROW_HEIGHT = 52;
+
+const HERO_ENTER = new Keyframe({
+  0: { opacity: 0, transform: [{ translateY: 14 }] },
+  100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
+}).duration(DURATION.enter);
+
+const openDiscover = () => router.navigate('/discover');
+const openFeed = () => router.navigate('/feed');
+
+function SectionSeparator() {
+  return <View style={styles.sectionGap} />;
+}
+
+function regionalSectionVisible(
+  source: HomeSectionSource | undefined,
+  movies: MovieSummary[],
+  loading: boolean
+) {
+  const verified = !source || source.status === 'live' || source.status === 'stale';
+  return loading || !verified || movies.length > 0;
+}
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const { user, isLoading: authLoading } = useAuth();
   const { entries, getEntry, toggleWatchlist, refresh: refreshLibrary } = useLibrary();
 
@@ -111,6 +139,16 @@ export default function HomeScreen() {
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.set(event.contentOffset.y);
   });
+  const headerBackgroundStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.get(), [8, 72], [0, 1], Extrapolation.CLAMP),
+  }));
+  const reducedMotion = useReducedMotion();
+  const heroEntering = useMemo(
+    () => reducedMotion
+      ? FadeIn.duration(DURATION.state).easing(EASE_OUT)
+      : HERO_ENTER,
+    [reducedMotion]
+  );
   useTabScrollToTop('index', listRef);
 
   const data = resolveHomeFeed(feed.data);
@@ -197,16 +235,26 @@ export default function HomeScreen() {
     void logRecommendationImpressions(recommendations).catch(() => undefined);
   }, [recommendationRequestId, recommendations]);
 
+  function scrollHomeToTop() {
+    listRef.current?.scrollToOffset({ offset: 0, animated: !reducedMotion });
+  }
+
   async function onRefresh() {
     setRefreshing(true);
-    feed.refresh();
-    reviews.refresh();
-    interest.refresh();
-    providersQuery.refresh();
-    newReleases.refresh();
-    streaming.refresh();
-    await Promise.all([refreshRecommendations(true), refreshLibrary()]);
-    setRefreshing(false);
+    try {
+      await Promise.all([
+        feed.refreshAndWait(),
+        reviews.refreshAndWait(),
+        interest.refreshAndWait(),
+        providersQuery.refreshAndWait(),
+        newReleases.refreshAndWait(),
+        streaming.refreshAndWait(),
+        refreshRecommendations(true),
+        refreshLibrary(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   async function sendFeedback(action: FeedbackAction) {
@@ -261,10 +309,79 @@ export default function HomeScreen() {
     router.push(`/movie/${hero.id}`);
   }
 
+  const headerOverlay = (
+    <View pointerEvents="box-none" style={[styles.headerOverlay, { paddingTop: insets.top }]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.headerBackground, headerBackgroundStyle]}
+      />
+      <View pointerEvents="box-none" style={styles.headerRow}>
+        <PressScale
+          accessibilityRole="button"
+          accessibilityLabel="Cineyra, scroll to top"
+          hitSlop={8}
+          scaleTo={0.96}
+          onPress={scrollHomeToTop}
+          style={styles.brand}>
+          <View style={styles.brandMark}>
+            <Ionicons name="film" size={15} color={colors.ink} />
+          </View>
+          <Text style={styles.brandName}>CINEYRA</Text>
+        </PressScale>
+
+        <View style={styles.headerActions}>
+          {user ? (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Notifications"
+              haptic="selection"
+              hitSlop={4}
+              onPress={() => router.push('/notifications')}
+              style={styles.headerIcon}>
+              <Ionicons name="notifications-outline" size={18} color={colors.text} />
+            </PressScale>
+          ) : null}
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Release calendar"
+            haptic="selection"
+            hitSlop={4}
+            onPress={() => router.push('/calendar')}
+            style={styles.headerIcon}>
+            <Ionicons name="calendar-outline" size={18} color={colors.text} />
+          </PressScale>
+          {user ? (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Your profile"
+              haptic="selection"
+              hitSlop={4}
+              onPress={() => router.navigate('/profile')}
+              style={styles.account}>
+              <Avatar name={user.name || user.email} seed={user.id} size={32} />
+            </PressScale>
+          ) : !authLoading ? (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Sign in"
+              haptic="selection"
+              hitSlop={4}
+              onPress={() => router.push('/sign-in?mode=signin')}
+              style={styles.signInButton}>
+              <Text style={styles.signInText}>Sign in</Text>
+            </PressScale>
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+
   if (!hero) {
-    return <View style={styles.root} />;
+    return <View style={styles.root}>{headerOverlay}</View>;
   }
 
+  const heroTitleSize = width >= 700 ? 44 : width >= 420 ? 38 : width >= 360 ? 34 : 30;
+  const heroTitleLineHeight = Math.round(heroTitleSize * 1.09);
   const backdrop = hero.backdropPath
     ? backdropUrl(hero.backdropPath, 'w1280')
     : posterUrl(hero.posterPath, 'w780');
@@ -277,12 +394,32 @@ export default function HomeScreen() {
   const heroTone = countdownTone(heroRelease);
   const saved = inWatchlist || isWatched;
   const watchlistLabel = isWatched ? 'Watched' : inWatchlist ? 'In watchlist' : 'Save';
+  const trendingMovies = heroIsTrendingLead ? data.trending.slice(1) : data.trending;
+  const feedLoading = authLoading || feed.isLoading;
+  const nowPlayingVisible = regionalSectionVisible(
+    data.sections?.nowPlaying,
+    data.nowPlaying ?? [],
+    feedLoading
+  );
+  const regionalVisible = regionalSectionVisible(
+    data.sections?.regional,
+    data.regional ?? [],
+    feedLoading
+  );
+  const upcomingVisible = regionalSectionVisible(
+    data.sections?.upcoming,
+    data.upcoming ?? [],
+    feedLoading
+  );
+  const talkVisible = talkMovies.length > 0 || talkLoading || !!interest.error;
+  const tvReleasesVisible = tvReleaseMovies.length > 0 || newReleases.isLoading;
 
   const detailsButton = (
     <PressScale
       accessibilityRole="button"
       accessibilityLabel="View details"
       haptic="selection"
+      hitSlop={4}
       onPress={openHero}
       style={[
         styles.heroButton,
@@ -299,6 +436,9 @@ export default function HomeScreen() {
         isWatched ? 'Watched, view details' : inWatchlist ? 'Remove from watchlist' : 'Save to watchlist'
       }
       accessibilityHint={user ? undefined : 'Opens sign-up to start a watchlist'}
+      accessibilityState={{ disabled: actionBusy }}
+      haptic="light"
+      hitSlop={4}
       onPress={() => void onWatchlist()}
       disabled={actionBusy}
       style={[
@@ -356,17 +496,18 @@ export default function HomeScreen() {
               onFeedback={setFeedbackMovie}
             />
           ) : null},
-    { key: 'trending', node: (
+    { key: 'trending', node: trendingMovies.length > 0 || feedLoading ? (
           <MovieRail
             title={data.sections?.trending?.status === 'offline' ? 'Trending in the saved catalog' : 'Trending now'}
-            movies={heroIsTrendingLead ? data.trending.slice(1) : data.trending}
+            movies={trendingMovies}
             ranked
             rankOffset={heroIsTrendingLead ? 1 : 0}
             cardWidth={138}
             actionLabel="Discover more"
-            onAction={() => router.navigate('/discover')}
+            onAction={openDiscover}
+            loading={feedLoading}
           />
-    ) },
+    ) : null },
     { key: 'guest', node: !user && !authLoading ? (
             <View style={styles.guestInvite}>
               <Text accessibilityRole="header" style={styles.guestTitle}>Keep a watchlist</Text>
@@ -377,6 +518,7 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Create an account"
                 haptic="selection"
+                hitSlop={4}
                 onPress={() => router.push('/sign-in')}
                 containerStyle={styles.guestActionWrap}
                 style={styles.guestAction}>
@@ -385,19 +527,18 @@ export default function HomeScreen() {
               </PressScale>
             </View>
           ) : null},
-    { key: 'now-playing', node: (
+    { key: 'now-playing', node: nowPlayingVisible ? (
           <RegionalMovieRail
             title={`In theatres in ${countryName}`}
-                eyebrow="Now playing"
+            eyebrow="Now playing"
             movies={data.nowPlaying ?? []}
             source={data.sections?.nowPlaying}
-            loading={authLoading || feed.isLoading}
+            loading={feedLoading}
           />
-    ) },
-    { key: 'tv-releases', node: (
+    ) : null },
+    { key: 'tv-releases', node: tvReleasesVisible ? (
           <MovieRail
             title="New seasons & episodes"
-            eyebrow={undefined}
             movies={tvReleaseMovies}
             mediaType="tv"
             badgeLabels={tvReleaseBadges}
@@ -405,16 +546,16 @@ export default function HomeScreen() {
             cardWidth={136}
             loading={newReleases.isLoading}
           />
-    ) },
-    { key: 'regional', node: (
+    ) : null },
+    { key: 'regional', node: regionalVisible ? (
           <RegionalMovieRail
             title={countryCode === 'IN' ? 'Indian cinema spotlight' : `Local cinema in ${countryName}`}
             eyebrow={`Fresh releases from ${countryName}`}
             movies={data.regional ?? []}
             source={data.sections?.regional}
-            loading={authLoading || feed.isLoading}
+            loading={feedLoading}
           />
-    ) },
+    ) : null },
     { key: 'streaming', node: selectedProvider ? (
             <View style={styles.streamingSection}>
               <SectionHeader
@@ -433,6 +574,7 @@ export default function HomeScreen() {
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       haptic="selection"
+                      hitSlop={4}
                       onPress={() => setProvider(item.id)}
                       style={[styles.providerChip, active && styles.providerChipActive]}>
                       {item.logoPath ? (
@@ -457,9 +599,13 @@ export default function HomeScreen() {
                 loading={streamingLoading}
               />
               <Text style={styles.providerNote}>
-                {streaming.isLoading ? 'Checking availability…' : streamingMovies.length
-                  ? `Popular on ${selectedProvider.name} · Availability by JustWatch`
-                  : `No verified results for ${selectedProvider.name} right now.`}
+                {streaming.isLoading
+                  ? 'Checking availability…'
+                  : streaming.error
+                    ? `Availability for ${selectedProvider.name} is temporarily unavailable.`
+                    : streamingMovies.length
+                      ? `Popular on ${selectedProvider.name} · Availability by JustWatch`
+                      : `No verified results for ${selectedProvider.name} right now.`}
               </Text>
             </View>
           ) : null},
@@ -486,8 +632,9 @@ export default function HomeScreen() {
           <View style={styles.community}>
             <SectionHeader
               title="From the community"
+              eyebrow="Fresh from the Reel"
               actionLabel={feedReviews.length ? 'See the reel' : undefined}
-              onAction={() => router.navigate('/feed')}
+              onAction={openFeed}
             />
             {feedReviews.length ? (
               <View style={styles.reviewList}>
@@ -499,14 +646,14 @@ export default function HomeScreen() {
               <HomeShortcut
                 icon="chatbubble-ellipses-outline"
                 title="Explore the Reel"
-                onPress={() => router.navigate('/feed')}
+                onPress={openFeed}
               />
             )}
           </View>
     ) },
-    { key: 'talk', node: (
+    { key: 'talk', node: talkVisible ? (
           <View style={styles.talkSection}>
-            <SectionHeader title="Talk of the town" />
+            <SectionHeader title="Talk of the town" eyebrow="Community pulse" />
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -516,9 +663,9 @@ export default function HomeScreen() {
                   key={item.key}
                   label={item.label}
                   active={interestWindow === item.key}
+                  haptic={item.key !== interestWindow}
                   onPress={() => {
                     if (item.key === interestWindow) return;
-                    void Haptics.selectionAsync();
                     setInterestWindow(item.key);
                   }}
                 />
@@ -541,26 +688,31 @@ export default function HomeScreen() {
               loading={talkLoading}
             />
           </View>
-    ) },
-    { key: 'popular', node: (
-          <MovieRail title={data.sections?.popular?.status === 'offline' ? 'Popular in the saved catalog' : 'Popular right now'} movies={data.popular} />
-    ) },
-    { key: 'top-rated', node: (
+    ) : null },
+    { key: 'popular', node: data.popular.length > 0 || feedLoading ? (
+          <MovieRail
+            title={data.sections?.popular?.status === 'offline' ? 'Popular in the saved catalog' : 'Popular right now'}
+            movies={data.popular}
+            loading={feedLoading}
+          />
+    ) : null },
+    { key: 'top-rated', node: data.topRated.length > 0 || feedLoading ? (
           <MovieRail
             title="Top rated of all time"
             eyebrow="Highest rated"
             movies={data.topRated}
+            loading={feedLoading}
           />
-    ) },
-    { key: 'upcoming', node: (
+    ) : null },
+    { key: 'upcoming', node: upcomingVisible ? (
           <RegionalMovieRail
             title={`Coming soon in ${countryName}`}
             eyebrow="Upcoming releases"
             movies={data.upcoming}
             source={data.sections?.upcoming}
-            loading={authLoading || feed.isLoading}
+            loading={feedLoading}
           />
-    ) },
+    ) : null },
     { key: 'footer', node: (
           <View style={styles.footer}>
             <View style={styles.footerMark}>
@@ -575,6 +727,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root}>
+      {headerOverlay}
       <Animated.FlatList
         ref={listRef}
         data={homeSections}
@@ -582,7 +735,7 @@ export default function HomeScreen() {
         scrollEventThrottle={16}
         keyExtractor={(item) => item.key}
         renderItem={({ item }) => item.node}
-        ItemSeparatorComponent={() => <View style={styles.sectionGap} />}
+        ItemSeparatorComponent={SectionSeparator}
         contentContainerStyle={{
           paddingBottom: Platform.select({
             ios: insets.bottom + spacing.xxl,
@@ -596,127 +749,88 @@ export default function HomeScreen() {
         maxToRenderPerBatch={4}
         ListHeaderComponent={
           <>
-<View style={[styles.hero, { minHeight: Math.min(430, height * (user ? 0.44 : 0.5)) }]}>
-          {backdrop ? (
-            <HeroBackdrop uri={backdrop} recyclingKey={`hero:${hero.id}`} scrollY={scrollY} />
-          ) : null}
-          <LinearGradient
-            colors={['transparent', 'rgba(8,8,11,0.18)', 'rgba(8,8,11,0.94)', colors.ink]}
-            locations={[0, 0.28, 0.74, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-          <LinearGradient
-            colors={['rgba(8,8,11,0.85)', 'transparent']}
-            style={styles.topFade}
-          />
-
-          <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-            <View style={styles.brand}>
-              <View style={styles.brandMark}>
-                <Ionicons name="film" size={15} color={colors.ink} />
-              </View>
-              <Text style={styles.brandName}>CINEYRA</Text>
-            </View>
-
-            <View style={styles.headerActions}>
-              {user ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Notifications"
-                  haptic="selection"
-                  onPress={() => router.push('/notifications')}
-                  style={styles.headerIcon}>
-                  <Ionicons name="notifications-outline" size={18} color={colors.text} />
-                </PressScale>
+            <View style={[styles.hero, { minHeight: Math.min(460, height * (user ? 0.46 : 0.52)) }]}>
+              {backdrop ? (
+                <HeroBackdrop uri={backdrop} recyclingKey={`hero:${hero.id}`} scrollY={scrollY} />
               ) : null}
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel="Release calendar"
-                haptic="selection"
-                onPress={() => router.push('/calendar')}
-                style={styles.headerIcon}>
-                <Ionicons name="calendar-outline" size={18} color={colors.text} />
-              </PressScale>
-              {user ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Your profile"
-                  haptic="selection"
-                  onPress={() => router.navigate('/profile')}
-                  style={styles.account}>
-                  <Avatar name={user.name || user.email} seed={user.id} size={32} />
-                </PressScale>
-              ) : !authLoading ? (
-                <PressScale
-                  accessibilityRole="button"
-                  haptic="selection"
-                  onPress={() => router.push('/sign-in?mode=signin')}
-                  style={styles.account}>
-                  <Text style={styles.signInText}>Sign in</Text>
-                </PressScale>
-              ) : null}
-            </View>
-          </View>
+              <LinearGradient
+                colors={['rgba(8,8,11,0)', 'rgba(8,8,11,0.24)', 'rgba(8,8,11,0.88)', colors.ink]}
+                locations={[0, 0.3, 0.68, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+              <LinearGradient
+                colors={['rgba(8,8,11,0.9)', 'rgba(8,8,11,0.45)', 'transparent']}
+                locations={[0, 0.5, 1]}
+                style={styles.topFade}
+              />
 
-          <View style={styles.heroContent}>
-            <Text accessibilityRole="header" style={styles.heroTitle} numberOfLines={3}>
-              {hero.title}
-            </Text>
-            <View style={styles.liveRow}>
-              <Text style={styles.heroLabel}>
-                {personalized?.hero ? 'From your recommendations' : heroIsTrendingLead && data.sections?.trending?.status !== 'offline' ? '#1 trending' : 'Featured'}
-              </Text>
-              {heroRelease.kind === 'upcoming' || heroRelease.kind === 'new' ? (
-                <View style={[styles.heroStatus, { backgroundColor: COUNTDOWN_COLORS[heroTone] }]}>
-                  <Text
-                    style={[
-                      styles.heroStatusText,
-                      heroTone === 'brand' && styles.heroStatusTextOnGold,
-                    ]}>
-                    {heroRelease.kind === 'new' ? 'New release' : `In ${heroRelease.days} days`}
+              <Animated.View
+                key={hero.id}
+                entering={heroEntering}
+                style={[styles.heroContent, { paddingTop: insets.top + HEADER_ROW_HEIGHT + 16 }]}>
+                <View style={styles.liveRow}>
+                  <Text style={styles.heroLabel}>
+                    {personalized?.hero ? 'From your recommendations' : heroIsTrendingLead && data.sections?.trending?.status !== 'offline' ? '#1 trending' : 'Featured'}
                   </Text>
+                  {heroRelease.kind === 'upcoming' || heroRelease.kind === 'new' ? (
+                    <View style={[styles.heroStatus, { backgroundColor: COUNTDOWN_COLORS[heroTone] }]}>
+                      <Text
+                        style={[
+                          styles.heroStatusText,
+                          heroTone === 'brand' && styles.heroStatusTextOnGold,
+                        ]}>
+                        {heroRelease.kind === 'new' ? 'New release' : `In ${heroRelease.days} days`}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
-              ) : null}
-            </View>
-            <View style={styles.metaRow}>
-              <Text style={styles.metaText}>{releaseYear(hero.releaseDate)}</Text>
-              <View style={styles.dotSeparator} />
-              <View style={styles.ratingRow}>
-                <Ionicons name="star" size={12} color={colors.gold} />
-                <Text style={styles.metaText}>{formatScore(hero.voteAverage)}</Text>
-              </View>
-              {heroGenres ? (
-                <>
-                  <View style={styles.dotSeparator} />
-                  <Text style={styles.metaText} numberOfLines={1}>
-                    {heroGenres}
-                  </Text>
-                </>
-              ) : null}
-            </View>
-            {hero.overview ? (
-              <Text style={styles.overview} numberOfLines={2}>{hero.overview}</Text>
-            ) : null}
-            {personalized?.hero?.reason ? (
-              <View style={styles.heroReason}>
-                <Ionicons name="sparkles" size={11} color={colors.gold} />
-                <Text style={styles.heroReasonText} numberOfLines={1}>
-                  {personalized.hero.reason}
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.heroTitle, { fontSize: heroTitleSize, lineHeight: heroTitleLineHeight }]}
+                  numberOfLines={3}>
+                  {hero.title}
                 </Text>
-              </View>
-            ) : null}
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaText}>{releaseYear(hero.releaseDate)}</Text>
+                  <View style={styles.dotSeparator} />
+                  <View style={styles.ratingRow}>
+                    <Ionicons name="star" size={12} color={colors.gold} />
+                    <Text style={[styles.metaText, styles.metaScore]}>
+                      {formatScore(hero.voteAverage)}
+                    </Text>
+                  </View>
+                  {heroGenres ? (
+                    <>
+                      <View style={styles.dotSeparator} />
+                      <Text style={styles.metaText} numberOfLines={1}>
+                        {heroGenres}
+                      </Text>
+                    </>
+                  ) : null}
+                </View>
+                {hero.overview ? (
+                  <Text style={styles.overview} numberOfLines={2}>{hero.overview}</Text>
+                ) : null}
+                {personalized?.hero?.reason ? (
+                  <View style={styles.heroReason}>
+                    <Ionicons name="sparkles" size={11} color={colors.gold} style={styles.heroReasonIcon} />
+                    <Text style={styles.heroReasonText} numberOfLines={2}>
+                      {personalized.hero.reason}
+                    </Text>
+                  </View>
+                ) : null}
 
-            <View style={styles.actions}>
-              {user ? watchlistButton : detailsButton}
-              {user ? detailsButton : !authLoading ? watchlistButton : null}
+                <View style={styles.actions}>
+                  {user ? watchlistButton : detailsButton}
+                  {user ? detailsButton : !authLoading ? watchlistButton : null}
+                </View>
+                {actionError ? (
+                  <Text accessibilityLiveRegion="polite" style={styles.actionErrorText}>
+                    {actionError}
+                  </Text>
+                ) : null}
+              </Animated.View>
             </View>
-            {actionError ? (
-              <Text accessibilityLiveRegion="polite" style={styles.actionErrorText}>
-                {actionError}
-              </Text>
-            ) : null}
-          </View>
-        </View>
             <View style={styles.sectionTopGap} />
           </>
         }
@@ -810,7 +924,11 @@ function HeroBackdrop({
   recyclingKey: string;
   scrollY: SharedValue<number>;
 }) {
+  const reducedMotion = useReducedMotion();
   const parallaxStyle = useAnimatedStyle(() => {
+    if (reducedMotion) {
+      return { transform: [{ translateY: 0 }, { scale: 1 }] };
+    }
     const offset = scrollY.get();
     return {
       transform: [
@@ -828,7 +946,9 @@ function HeroBackdrop({
         contentFit="cover"
         cachePolicy="memory-disk"
         recyclingKey={recyclingKey}
-        transition={350}
+        transition={300}
+        priority="high"
+        accessible={false}
       />
     </Animated.View>
   );
@@ -837,7 +957,7 @@ function HeroBackdrop({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   hero: {
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     backgroundColor: colors.panel,
     overflow: 'hidden',
   },
@@ -846,9 +966,27 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 150,
+    height: 170,
   },
-  header: {
+  headerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+  },
+  headerBackground: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(11,10,8,0.94)',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  headerRow: {
+    height: HEADER_ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -885,17 +1023,29 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.18)',
   },
   account: {
-    minWidth: 40,
-    minHeight: 40,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
+    backgroundColor: 'rgba(8,8,11,0.45)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  signInButton: {
+    height: 38,
+    paddingHorizontal: 13,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(8,8,11,0.45)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   signInText: { color: colors.text, fontFamily: fonts.bold, fontSize: 12.5 },
   heroContent: {
     paddingHorizontal: 20,
-    paddingTop: 32,
-    paddingBottom: 18,
+    paddingBottom: 20,
     maxWidth: 560,
     gap: 7,
   },
@@ -920,9 +1070,11 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   heroLabel: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: typeSize.caption,
+    color: colors.gold,
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
   },
   heroTitle: {
     color: colors.text,
@@ -944,6 +1096,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  metaScore: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+  },
   dotSeparator: {
     width: 2.5,
     height: 2.5,
@@ -966,16 +1122,26 @@ const styles = StyleSheet.create({
   },
   heroReason: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 6,
     alignSelf: 'flex-start',
     maxWidth: '100%',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(233,182,76,0.12)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.28)',
+  },
+  heroReasonIcon: {
+    marginTop: 2,
   },
   heroReasonText: {
     flexShrink: 1,
-    color: colors.textSecondary,
-    fontFamily: fonts.body,
-    fontSize: typeSize.caption,
+    color: '#F0DDB0',
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   actions: {
     flexDirection: 'row',
@@ -1017,10 +1183,6 @@ const styles = StyleSheet.create({
   },
   sectionTopGap: {
     height: 6,
-  },
-  sections: {
-    gap: 24,
-    paddingTop: spacing.sm,
   },
   moreRecommendations: {
     gap: 24,
@@ -1064,12 +1226,11 @@ const styles = StyleSheet.create({
   guestInvite: {
     marginHorizontal: 20,
     padding: spacing.lg,
-    paddingBottom: spacing.sm,
-    gap: spacing.xs,
+    gap: 6,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
+    borderColor: 'rgba(233,182,76,0.26)',
   },
   guestTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 20, lineHeight: 24 },
   guestBody: {
@@ -1078,12 +1239,17 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
   },
-  guestActionWrap: { alignSelf: 'flex-start' },
+  guestActionWrap: { alignSelf: 'flex-start', marginTop: 6 },
   guestAction: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 36,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(233,182,76,0.12)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(233,182,76,0.34)',
   },
   guestActionText: {
     color: colors.gold,
@@ -1103,7 +1269,8 @@ const styles = StyleSheet.create({
   interestNote: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 11,
+    lineHeight: 15,
     paddingHorizontal: 20,
     marginTop: -2,
   },
@@ -1140,7 +1307,8 @@ const styles = StyleSheet.create({
   providerNote: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 11,
+    lineHeight: 15,
     paddingHorizontal: 20,
     marginTop: -4,
   },

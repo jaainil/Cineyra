@@ -3,6 +3,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { ChartCard } from '@/components/ui/chart-card';
 import { arcPath, gapToDegrees, percentShares } from '@/components/ui/chart-utils';
+import { Reveal } from '@/components/ui/reveal';
 import { colors, fonts } from '@/constants/tokens';
 import type { CommunityStats } from '@/types/movie';
 
@@ -57,6 +58,7 @@ export function VibeChart({ stats }: { stats?: CommunityStats | null }) {
   });
 
   return (
+    <Reveal delay={60}>
     <ChartCard
       label="VIBE CHART"
       meta={`${stats.reviewCount} ${stats.reviewCount === 1 ? 'review' : 'reviews'}`}
@@ -128,6 +130,7 @@ export function VibeChart({ stats }: { stats?: CommunityStats | null }) {
         ))}
       </View>
     </ChartCard>
+    </Reveal>
   );
 }
 

@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Text, StyleSheet } from 'react-native';
 
 import { AuthButton, AuthField, AuthLink, AuthPage } from '@/components/ui/auth-page';
-import { colors, fonts } from '@/constants/tokens';
+import { triggerHaptic } from '@/components/ui/press-scale';
+import { colors, fonts, radius } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
 
 export default function ForgotPasswordScreen() {
@@ -25,6 +26,7 @@ export default function ForgotPasswordScreen() {
     setBusy(false);
     if (!result.ok) {
       setError(result.error);
+      triggerHaptic('error');
       return;
     }
     router.replace({
@@ -59,8 +61,12 @@ export default function ForgotPasswordScreen() {
 const styles = StyleSheet.create({
   error: {
     color: colors.danger,
+    backgroundColor: colors.dangerTint,
+    borderRadius: radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
 });

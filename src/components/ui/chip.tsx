@@ -22,9 +22,9 @@ export function Chip({ label, icon, active, disabled, onPress, style, haptic }: 
       accessibilityState={{ selected: active, disabled }}
       disabled={disabled || !onPress}
       hitSlop={6}
-      haptic={haptic ? 'selection' : 'none'}
+      haptic={haptic === false ? 'none' : 'selection'}
       onPress={onPress}
-      style={[styles.chip, active && styles.chipActive, disabled && styles.pressed, style]}>
+      style={[styles.chip, active && styles.chipActive, disabled && styles.disabled, style]}>
       {icon ? (
         <Ionicons
           name={icon}
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: fonts.semibold,
   },
-  pressed: {
-    opacity: 0.75,
+  disabled: {
+    opacity: 0.45,
   },
 });

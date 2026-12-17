@@ -42,7 +42,9 @@ type PressScaleProps = Omit<PressableProps, 'style' | 'children'> & {
 
 const styles = css.create({
   press: {
-    transitionProperty: ['transform', 'opacity'],
+    // Color transitions let active chips and stateful buttons settle smoothly
+    // as their style array changes, without extra animated wrappers.
+    transitionProperty: ['transform', 'opacity', 'backgroundColor', 'borderColor'],
     transitionDuration: DURATION.press,
     transitionTimingFunction: CSS_EASE_OUT,
   },

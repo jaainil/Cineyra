@@ -1,5 +1,6 @@
-import { Linking, Pressable, StyleSheet, Text } from 'react-native';
+import { Linking, StyleSheet, Text } from 'react-native';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts } from '@/constants/tokens';
 
 /**
@@ -8,16 +9,19 @@ import { colors, fonts } from '@/constants/tokens';
  */
 export function TmdbAttribution({ compact = false }: { compact?: boolean }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="link"
       accessibilityLabel="Open The Movie Database website"
-      onPress={() => void Linking.openURL('https://www.themoviedb.org/')}
-      style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}>
+      scaleTo={0.99}
+      onPress={() => {
+        void Linking.openURL('https://www.themoviedb.org/').catch(() => undefined);
+      }}
+      style={styles.wrap}>
       <Text style={[styles.text, compact && styles.compact]}>
         This product uses the TMDB API but is not endorsed or certified by TMDB. Metadata and
         images are provided by The Movie Database.
       </Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -32,5 +36,4 @@ const styles = StyleSheet.create({
     lineHeight: 15,
   },
   compact: { fontSize: 9.5, lineHeight: 13 },
-  pressed: { opacity: 0.7 },
 });

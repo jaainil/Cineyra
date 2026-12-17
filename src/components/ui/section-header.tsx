@@ -15,12 +15,19 @@ export function SectionHeader({ title, eyebrow, actionLabel, onAction }: Section
   return (
     <View style={styles.wrap}>
       <View style={styles.textWrap}>
-        {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
+        {eyebrow ? (
+          <View style={styles.eyebrowRow}>
+            <View style={styles.eyebrowDot} />
+            <Text style={styles.eyebrow} numberOfLines={1}>{eyebrow}</Text>
+          </View>
+        ) : null}
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       </View>
       {actionLabel && onAction ? (
         <PressScale
           accessibilityRole="button"
+          haptic="selection"
+          hitSlop={6}
           onPress={onAction}
           containerStyle={styles.actionWrap}
           style={styles.action}>
@@ -43,12 +50,25 @@ const styles = StyleSheet.create({
   textWrap: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: 3,
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  eyebrowDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.gold,
   },
   eyebrow: {
+    flexShrink: 1,
     color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    letterSpacing: 0.2,
   },
   title: {
     color: colors.text,

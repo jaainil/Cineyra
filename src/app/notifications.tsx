@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressScale } from '@/components/ui/press-scale';
+import { Skeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius } from '@/constants/tokens';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -23,9 +24,29 @@ import { timeAgo } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
 import type { AppNotification } from '@/types/movie';
 
+function NotificationsSkeleton() {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.skeletonList}>
+      {[0, 1, 2].map((index) => (
+        <View key={index} style={styles.skeletonRow}>
+          <Skeleton width={38} height={38} radius={19} />
+          <View style={styles.skeletonText}>
+            <Skeleton width="58%" height={12} />
+            <Skeleton width="86%" height={10} />
+            <Skeleton width="24%" height={9} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const { refresh: refreshLibrary } = useLibrary();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -47,8 +68,13 @@ export default function NotificationsScreen() {
       setNotifications(result.notifications);
       setLoadError('');
       setClearError('');
-      // Mark everything read once the screen has been seen.
-      void api('/api/notifications', { method: 'POST' }).catch(() => undefined);
+      // Mark everything read once the screen has been seen, and clear the
+      // unread dots locally so the UI doesn't contradict the server.
+      void api('/api/notifications', { method: 'POST' })
+        .then(() => {
+          setNotifications((previous) => previous.map((item) => ({ ...item, read: true })));
+        })
+        .catch(() => undefined);
     } catch (error) {
       // Keep any already-loaded list; only an empty, failed first load shows
       // the error state (previously masqueraded as "Nothing yet").
@@ -66,8 +92,11 @@ export default function NotificationsScreen() {
 
   async function onRefresh() {
     setRefreshing(true);
-    await load();
-    setRefreshing(false);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   async function clearAll() {
@@ -161,11 +190,12 @@ export default function NotificationsScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
                 haptic="selection"
+                hitSlop={4}
                 onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
                 style={styles.back}>
                 <Ionicons name="arrow-back" size={18} color={colors.text} />
               </PressScale>
-              <Text style={styles.title}>Notifications</Text>
+              <Text accessibilityRole="header" style={styles.title}>Notifications</Text>
             </View>
             {user && notifications.length > 0 ? (
               <View style={styles.clearRow}>
@@ -173,6 +203,8 @@ export default function NotificationsScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Clear all notifications"
                   accessibilityState={{ disabled: clearing, busy: clearing }}
+                  haptic="selection"
+                  hitSlop={4}
                   disabled={clearing}
                   onPress={() => void clearAll()}
                   style={[styles.clear, clearing && styles.disabled]}>
@@ -245,25 +277,33 @@ export default function NotificationsScreen() {
                   <PressScale
                     accessibilityRole="button"
                     accessibilityLabel="Save to watchlist"
+                    accessibilityState={{ busy: busyId === item.id, disabled: busyId === item.id }}
+                    haptic="selection"
+                    hitSlop={6}
                     disabled={busyId === item.id}
                     onPress={(event) => {
                       event.stopPropagation?.();
                       void respond(item, 'accept');
                     }}
                     style={styles.tagAccept}>
-                    <Text style={styles.tagAcceptText}>
-                      {busyId === item.id ? '…' : 'Save'}
-                    </Text>
+                    {busyId === item.id ? (
+                      <ActivityIndicator size="small" color={colors.ink} />
+                    ) : (
+                      <Text style={styles.tagAcceptText}>Save</Text>
+                    )}
                   </PressScale>
                   <PressScale
                     accessibilityRole="button"
                     accessibilityLabel="Dismiss request"
+                    accessibilityState={{ disabled: busyId === item.id }}
+                    haptic="selection"
+                    hitSlop={6}
                     disabled={busyId === item.id}
                     onPress={(event) => {
                       event.stopPropagation?.();
                       void respond(item, 'decline');
                     }}
-                    style={styles.tagDecline}>
+                    style={[styles.tagDecline, busyId === item.id && styles.disabled]}>
                     <Text style={styles.tagDeclineText}>Dismiss</Text>
                   </PressScale>
                 </View>
@@ -275,10 +315,8 @@ export default function NotificationsScreen() {
         }}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={
-          loading ? (
-            <View style={styles.loading}>
-              <ActivityIndicator color={colors.gold} />
-            </View>
+          loading || authLoading ? (
+            <NotificationsSkeleton />
           ) : loadError && user ? (
             <EmptyState
               icon="cloud-offline-outline"
@@ -296,6 +334,8 @@ export default function NotificationsScreen() {
                   ? 'When someone tags you in a review, it will show up here.'
                   : 'Notifications are tied to your Cineyra profile.'
               }
+              actionLabel={user ? undefined : 'Sign in'}
+              onAction={user ? undefined : () => router.replace('/sign-in?mode=signin')}
             />
           )
         }
@@ -341,7 +381,7 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   clear: {
-    minHeight: 32,
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -402,7 +442,7 @@ const styles = StyleSheet.create({
   time: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 11,
     marginTop: 2,
   },
   unread: {
@@ -418,7 +458,7 @@ const styles = StyleSheet.create({
   },
   tagAccept: {
     paddingHorizontal: 10,
-    height: 28,
+    minHeight: 32,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -431,7 +471,7 @@ const styles = StyleSheet.create({
   },
   tagDecline: {
     paddingHorizontal: 9,
-    height: 28,
+    minHeight: 32,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -448,5 +488,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border,
   },
   loading: { paddingVertical: 60, alignItems: 'center' },
-  pressed: { opacity: 0.75 },
+  skeletonList: { paddingVertical: 8 },
+  skeletonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+  },
+  skeletonText: { flex: 1, gap: 5 },
 });

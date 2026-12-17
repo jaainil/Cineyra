@@ -22,6 +22,13 @@ export const colors = {
   danger: '#E4573D',
   white: '#FFFFFF',
   overlay: 'rgba(11,10,8,0.72)',
+  goldWash: 'rgba(233,182,76,0.04)',
+  goldTint: 'rgba(233,182,76,0.10)',
+  goldTintStrong: 'rgba(233,182,76,0.16)',
+  goldBorder: 'rgba(233,182,76,0.28)',
+  goldBorderStrong: 'rgba(233,182,76,0.55)',
+  dangerTint: 'rgba(228,87,61,0.10)',
+  inkGlass: 'rgba(8,8,11,0.72)',
 } as const;
 
 export const fonts = {

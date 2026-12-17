@@ -8,8 +8,8 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryScreen, discoveryStyles as s } from '@/components/ui/discovery-screen';
-import { PressScale } from '@/components/ui/press-scale';
-import { colors, fonts, posterUrl } from '@/constants/tokens';
+import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
+import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { AI_MEDIA_LIMIT_LABEL, AI_MEDIA_REQUEST_TIMEOUT_MS } from '@/constants/uploads';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -120,6 +120,7 @@ export default function ImportReelScreen() {
       signInToImport();
     } else {
       setError(result.error ?? 'Could not save that film.');
+      triggerHaptic('error');
     }
   }
 
@@ -129,15 +130,26 @@ export default function ImportReelScreen() {
     setOperation('save');
     setError('');
     try {
+      let failed = false;
       for (const movie of movies) {
         if (getEntry(movie.id)) continue;
         const result = await addToLibrary(movie, 'watchlist');
-        if (!result.ok) setError('Some films could not be saved. Try again to add the rest.');
+        if (!result.ok) {
+          failed = true;
+          setError('Some films could not be saved. Try again to add the rest.');
+        }
       }
+      triggerHaptic(failed ? 'error' : 'success');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save those films.');
+      triggerHaptic('error');
     } finally {
       setOperation(null);
     }
   }
+
+  const allAdded = movies.length > 0 && movies.every((movie) => getEntry(movie.id));
+  const addAllDisabled = busy || addingId !== null || allAdded;
 
   return (
     <DiscoveryScreen title="Import from a reel">
@@ -157,9 +169,13 @@ export default function ImportReelScreen() {
         </Text>
       )}
 
-      {!!preview && <Image source={preview} style={{ height: 160 }} contentFit="contain" />}
+      {!!preview && (
+        <View style={styles.previewWrap}>
+          <Image source={preview} style={styles.preview} contentFit="contain" transition={200} />
+        </View>
+      )}
       {operation && operation !== 'pick' && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={styles.statusRow}>
           <ActivityIndicator color={colors.gold} />
           <Text style={s.body} accessibilityLiveRegion="polite">
             {operation === 'prepare' ? 'Preparing your upload…' :
@@ -168,98 +184,98 @@ export default function ImportReelScreen() {
         </View>
       )}
       {!!error && (
-        <Text accessibilityLiveRegion="polite" style={s.error}>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.error}>
           {error}
         </Text>
       )}
       {!!summary && <Text style={s.body}>{summary}</Text>}
 
       {movies.length ? (
-        <View style={{ gap: 10 }}>
-          <Text style={s.heading}>{movies.length} films found</Text>
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={s.heading}>{movies.length} films found</Text>
           <PressScale
             accessibilityRole="button"
-            disabled={busy || addingId !== null || movies.every((movie) => getEntry(movie.id))}
+            accessibilityLabel={allAdded ? 'All films are in your library' : 'Add all to watchlist'}
+            accessibilityState={{ busy: operation === 'save', disabled: addAllDisabled }}
+            haptic="light"
+            disabled={addAllDisabled}
             onPress={() => void addAll()}
-            style={[s.action, (busy || addingId !== null || movies.every((movie) => getEntry(movie.id))) && { opacity: 0.5 }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            style={[s.action, addAllDisabled && styles.disabledAction]}>
+            {operation === 'save' ? (
+              <ActivityIndicator size="small" color={colors.ink} />
+            ) : (
               <Ionicons name="add-circle-outline" size={15} color={colors.ink} />
-              <Text style={s.actionText}>
-                {movies.every((movie) => getEntry(movie.id)) ? 'All in your library' : 'Add all to watchlist'}
-              </Text>
-            </View>
+            )}
+            <Text style={s.actionText}>
+              {allAdded ? 'All in your library' : operation === 'save' ? 'Adding…' : 'Add all to watchlist'}
+            </Text>
           </PressScale>
           {movies.map((movie) => {
             const state = getEntry(movie.id)?.status;
             return (
-              <View
-                key={movie.id}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: 8,
-                  borderRadius: 12,
-                  backgroundColor: colors.panel,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: colors.border,
-                }}>
-                <PressScale haptic="selection" onPress={() => router.push(`/movie/${movie.id}`)}>
+              <View key={movie.id} style={styles.movieRow}>
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${movie.title}`}
+                  haptic="selection"
+                  onPress={() => router.push(`/movie/${movie.id}`)}>
                   <Image
                     source={posterUrl(movie.posterPath, 'w185')}
-                    style={{ width: 38, height: 57, borderRadius: 6 }}
+                    style={styles.poster}
+                    contentFit="cover"
+                    transition={200}
+                    recyclingKey={`import:${movie.id}`}
                   />
                 </PressScale>
-                <View style={{ flex: 1, gap: 1 }}>
-                  <Text
+                <View style={styles.movieText}>
+                  <PressScale
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open ${movie.title}`}
+                    haptic="selection"
+                    hitSlop={4}
                     onPress={() => router.push(`/movie/${movie.id}`)}
-                    style={{ color: colors.text, fontFamily: fonts.semibold, fontSize: 13 }}
-                    numberOfLines={2}>
-                    {movie.title}
-                  </Text>
-                  <Text style={{ color: colors.textFaint, fontFamily: fonts.body, fontSize: 10.5 }}>
+                    style={styles.movieTitlePress}>
+                    <Text style={styles.movieTitle} numberOfLines={2}>
+                      {movie.title}
+                    </Text>
+                  </PressScale>
+                  <Text style={styles.movieMeta}>
                     {releaseYear(movie.releaseDate)}
                     {movie.voteAverage ? ` · ★ ${movie.voteAverage.toFixed(1)}` : ''}
                   </Text>
                   {state ? (
-                    <Text style={{ color: colors.gold, fontFamily: fonts.medium, fontSize: 10 }}>
+                    <Text style={styles.movieState}>
                       {state === 'watchlist' ? 'In your watchlist' : 'Marked watched'}
                     </Text>
                   ) : null}
                 </View>
-                {state !== 'watched' ? (
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                {addingId === movie.id ? (
+                  <ActivityIndicator size="small" color={colors.gold} />
+                ) : state !== 'watched' ? (
+                  <View style={styles.rowActions}>
                     {!state && (
                       <PressScale
                         accessibilityRole="button"
                         accessibilityLabel={`Add ${movie.title} to watchlist`}
-                        hitSlop={6}
+                        accessibilityState={{ disabled: busy || addingId !== null }}
+                        haptic="selection"
+                        hitSlop={4}
                         disabled={busy || addingId !== null}
                         onPress={() => void add(movie, 'watchlist')}
-                        style={{
-                          width: 30, height: 30, borderRadius: 15,
-                          alignItems: 'center', justifyContent: 'center',
-                          backgroundColor: 'rgba(233,182,76,0.12)',
-                          borderWidth: StyleSheet.hairlineWidth,
-                          borderColor: 'rgba(233,182,76,0.35)',
-                        }}>
-                        <Ionicons name="bookmark-outline" size={15} color={colors.gold} />
+                        style={styles.iconAction}>
+                        <Ionicons name="bookmark-outline" size={16} color={colors.gold} />
                       </PressScale>
                     )}
                     <PressScale
                       accessibilityRole="button"
                       accessibilityLabel={`Mark ${movie.title} watched`}
-                      hitSlop={6}
+                      accessibilityState={{ disabled: busy || addingId !== null }}
+                      haptic="selection"
+                      hitSlop={4}
                       disabled={busy || addingId !== null}
                       onPress={() => void add(movie, 'watched')}
-                      style={{
-                        width: 30, height: 30, borderRadius: 15,
-                        alignItems: 'center', justifyContent: 'center',
-                        backgroundColor: colors.panelRaised,
-                        borderWidth: StyleSheet.hairlineWidth,
-                        borderColor: colors.border,
-                      }}>
-                      <Ionicons name="checkmark" size={15} color={colors.textSecondary} />
+                      style={styles.iconActionMuted}>
+                      <Ionicons name="checkmark" size={16} color={colors.textSecondary} />
                     </PressScale>
                   </View>
                 ) : null}
@@ -270,8 +286,8 @@ export default function ImportReelScreen() {
       ) : null}
 
       {unresolved.length > 0 && (
-        <View style={{ gap: 10 }}>
-          <Text style={s.heading}>Check the remaining titles</Text>
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={s.heading}>Check the remaining titles</Text>
           {unresolved.map((item) => (
             <View key={`${item.title}:${item.year ?? ''}`} style={{ gap: 5 }}>
               <Text style={s.itemText}>{item.title}{item.year ? ` (${item.year})` : ''}</Text>
@@ -287,7 +303,13 @@ export default function ImportReelScreen() {
                       ? previous : [...previous, candidate]);
                     setUnresolved((previous) => previous.filter((entry) => entry !== item));
                   }}>
-                  <Image source={posterUrl(candidate.posterPath, 'w185')} style={{ width: 36, height: 54, borderRadius: 5 }} />
+                  <Image
+                    source={posterUrl(candidate.posterPath, 'w185') ?? ''}
+                    style={styles.candidatePoster}
+                    contentFit="cover"
+                    transition={200}
+                    recyclingKey={`import-candidate:${candidate.id}`}
+                  />
                   <Text style={s.itemText}>{candidate.title} · {releaseYear(candidate.releaseDate)}</Text>
                 </PressScale>
               )) : <Text style={s.body}>No TMDB match found for this title.</Text>}
@@ -302,3 +324,60 @@ export default function ImportReelScreen() {
     </DiscoveryScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  previewWrap: {
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  preview: { height: 190 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  section: { gap: 10 },
+  disabledAction: { opacity: 0.5 },
+  movieRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  poster: { width: 40, height: 60, borderRadius: 6, backgroundColor: colors.panelRaised },
+  movieText: { flex: 1, gap: 1 },
+  movieTitlePress: { alignSelf: 'flex-start' },
+  movieTitle: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  movieMeta: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11 },
+  movieState: { color: colors.gold, fontFamily: fonts.medium, fontSize: 10.5 },
+  rowActions: { flexDirection: 'row', gap: 6 },
+  iconAction: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.goldTint,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+  },
+  iconActionMuted: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panelRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  candidatePoster: { width: 36, height: 54, borderRadius: 5, backgroundColor: colors.panelRaised },
+});

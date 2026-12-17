@@ -4,24 +4,35 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import Animated, { css } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/components/ui/press-scale';
 import { Reveal } from '@/components/ui/reveal';
+import { Skeleton } from '@/components/ui/skeleton';
+import { CSS_EASE_OUT, DURATION } from '@/constants/motion';
 import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import type { CollectionPreview } from '@/types/movie';
 
+const searchMotion = css.create({
+  bar: {
+    transitionProperty: ['borderColor', 'backgroundColor'],
+    transitionDuration: DURATION.state,
+    transitionTimingFunction: CSS_EASE_OUT,
+  },
+});
+
 export default function CollectionsScreen() {
   const query = useApi<{ collections: CollectionPreview[] }>('/api/collections');
   const [search, setSearch] = useState('');
+  const [focused, setFocused] = useState(false);
 
   const collections = useMemo(() => {
     const list = query.data?.collections ?? [];
@@ -46,13 +57,14 @@ export default function CollectionsScreen() {
               accessibilityRole="button"
               accessibilityLabel="Go back"
               haptic="selection"
+              hitSlop={4}
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}
               style={styles.iconButton}>
               <Ionicons name="arrow-back" size={19} color={colors.text} />
             </PressScale>
             <View style={styles.headerText}>
               <Text style={styles.eyebrow}>Curated collections</Text>
-              <Text style={styles.title}>Collections</Text>
+              <Text accessibilityRole="header" style={styles.title}>Collections</Text>
             </View>
           </View>
 
@@ -60,28 +72,43 @@ export default function CollectionsScreen() {
             Hand-picked shelves for every kind of night. Search the vault.
           </Text>
 
-          <View style={styles.searchBar}>
-            <Ionicons name="search" size={17} color={colors.textFaint} />
+          <Animated.View
+            style={[styles.searchBar, searchMotion.bar, focused && styles.searchBarFocused]}>
+            <Ionicons name="search" size={17} color={focused ? colors.gold : colors.textFaint} />
             <TextInput
+              accessibilityLabel="Search collections"
               value={search}
               onChangeText={setSearch}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
               placeholder="Search collections…"
               placeholderTextColor={colors.textFaint}
               selectionColor={colors.gold}
               autoCapitalize="none"
               autoCorrect={false}
+              returnKeyType="search"
               style={styles.searchInput}
             />
             {search.length ? (
-              <PressScale accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')} hitSlop={10}>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                haptic="selection"
+                hitSlop={10}
+                onPress={() => setSearch('')}>
                 <Ionicons name="close-circle" size={16} color={colors.textFaint} />
               </PressScale>
             ) : null}
-          </View>
+          </Animated.View>
 
           {query.isLoading ? (
-            <View style={styles.loading}>
-              <ActivityIndicator color={colors.gold} />
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={styles.loading}>
+              {[0, 1, 2].map((index) => (
+                <Skeleton key={index} width="100%" height={156} radius={radius.lg} />
+              ))}
             </View>
           ) : collections.length ? (
             <Reveal style={styles.list}>
@@ -91,6 +118,7 @@ export default function CollectionsScreen() {
                   <PressScale
                     key={collection.id}
                     accessibilityRole="button"
+                    accessibilityLabel={`${collection.title}${collection.count ? `, ${collection.count} films` : ''}`}
                     haptic="selection"
                     onPress={() => router.push(`/collection/${collection.id}`)}
                     style={styles.card}>
@@ -99,7 +127,8 @@ export default function CollectionsScreen() {
                         source={{ uri: cover }}
                         style={StyleSheet.absoluteFill}
                         contentFit="cover"
-                        transition={250}
+                        transition={200}
+                        recyclingKey={`collection:${collection.id}`}
                       />
                     ) : null}
                     <LinearGradient
@@ -134,6 +163,7 @@ export default function CollectionsScreen() {
                             style={styles.previewPoster}
                             contentFit="cover"
                             transition={200}
+                            recyclingKey={`preview:${collection.id}:${movie.id}`}
                           />
                         ))}
                       </View>
@@ -148,10 +178,13 @@ export default function CollectionsScreen() {
           ) : query.error && !query.data ? (
             <View style={styles.empty}>
               <Ionicons name="cloud-offline-outline" size={22} color={colors.danger} />
-              <Text style={styles.emptyTitle}>Collections didn’t load</Text>
-              <Text style={styles.emptyBody}>{query.error}</Text>
+              <Text accessibilityRole="header" style={styles.emptyTitle}>Collections didn’t load</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.emptyBody}>{query.error}</Text>
               <PressScale
                 accessibilityRole="button"
+                accessibilityLabel="Retry loading collections"
+                haptic="selection"
+                hitSlop={4}
                 onPress={query.refresh}
                 style={styles.retryButton}>
                 <Text style={styles.retryButtonText}>Retry</Text>
@@ -160,8 +193,8 @@ export default function CollectionsScreen() {
           ) : (
             <View style={styles.empty}>
               <Ionicons name="albums-outline" size={22} color={colors.textFaint} />
-              <Text style={styles.emptyTitle}>No collections found</Text>
-              <Text style={styles.emptyBody}>Try a different word.</Text>
+              <Text accessibilityRole="header" style={styles.emptyTitle}>No collections found</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.emptyBody}>Try a different word.</Text>
             </View>
           )}
         </ScrollView>
@@ -198,8 +231,8 @@ const styles = StyleSheet.create({
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.6,
+    fontSize: 10,
+    letterSpacing: 1.5,
   },
   title: {
     color: colors.text,
@@ -226,6 +259,10 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: 12,
   },
+  searchBarFocused: {
+    borderColor: colors.goldBorderStrong,
+    backgroundColor: colors.goldWash,
+  },
   searchInput: {
     flex: 1,
     color: colors.text,
@@ -245,7 +282,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: colors.panel,
   },
-  cardPressed: { opacity: 0.85, transform: [{ scale: 0.995 }] },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -310,9 +346,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.gold,
   },
-  loading: { paddingVertical: 60, alignItems: 'center' },
+  loading: { gap: 10, paddingVertical: 8 },
   retryButton: {
-    minHeight: 38,
+    minHeight: 44,
     paddingHorizontal: 18,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
@@ -341,5 +377,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 12,
   },
-  pressed: { opacity: 0.7 },
 });

@@ -26,6 +26,8 @@ export function LegalPage({
           <PressScale
             accessibilityRole="button"
             accessibilityLabel="Go back"
+            haptic="selection"
+            hitSlop={4}
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
             style={styles.back}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
@@ -34,8 +36,10 @@ export function LegalPage({
           <View style={styles.placeholder} />
         </View>
 
-        <Text style={styles.title}>{title}</Text>
-        {updated ? <Text style={styles.updated}>Last updated {updated}</Text> : null}
+        <View style={styles.heading}>
+          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+          {updated ? <Text style={styles.updated}>Last updated {updated}</Text> : null}
+        </View>
         {intro ? <View style={styles.intro}>{intro}</View> : null}
         {children}
       </ScrollView>
@@ -46,7 +50,7 @@ export function LegalPage({
 export function LegalSection({ title, children }: PropsWithChildren<{ title: string }>) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
       {children}
     </View>
   );
@@ -58,7 +62,13 @@ export function LegalText({ children }: PropsWithChildren) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
-  content: { paddingHorizontal: 20, gap: spacing.lg },
+  content: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
+    gap: spacing.lg,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -81,18 +91,17 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 1.6,
   },
+  heading: { gap: 4 },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 30,
     lineHeight: 34,
-    marginTop: spacing.sm,
   },
   updated: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
-    marginTop: -8,
+    fontSize: 11,
   },
   intro: {
     padding: 14,

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts } from '@/constants/tokens';
@@ -23,22 +24,29 @@ type AvatarProps = {
 };
 
 export function Avatar({ name, uri, size = 38, seed }: AvatarProps) {
+  const [failedUri, setFailedUri] = useState<string | null>(null);
   const dimensions = { width: size, height: size, borderRadius: size / 2 };
 
-  if (uri) {
+  if (uri && failedUri !== uri) {
     return (
       <Image
         source={{ uri }}
         style={[styles.avatar, dimensions]}
         contentFit="cover"
         transition={200}
+        accessibilityRole="image"
+        accessibilityLabel={name}
+        onError={() => setFailedUri(uri)}
       />
     );
   }
 
   const background = colorFor(seed ?? name);
   return (
-    <View style={[styles.avatar, dimensions, { backgroundColor: background }]}>
+    <View
+      accessibilityRole="image"
+      accessibilityLabel={name}
+      style={[styles.avatar, dimensions, { backgroundColor: background }]}>
       <Text style={[styles.initial, { fontSize: size * 0.36 }]}>{initials(name) || '?'}</Text>
     </View>
   );
@@ -47,6 +55,8 @@ export function Avatar({ name, uri, size = 38, seed }: AvatarProps) {
 export function SignedOutAvatar({ size = 38 }: { size?: number }) {
   return (
     <View
+      accessibilityRole="image"
+      accessibilityLabel="Signed out"
       style={[
         styles.avatar,
         styles.signedOut,

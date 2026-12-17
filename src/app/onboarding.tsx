@@ -9,7 +9,6 @@ import {
   BackHandler,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -450,18 +449,24 @@ export default function OnboardingScreen() {
           <Text style={styles.loadErrorTitle}>Couldn’t load your taste profile</Text>
           <Text style={styles.loadErrorBody}>{preferencesQuery.error}</Text>
           <View style={styles.loadErrorActions}>
-            <Pressable
+            <PressScale
               accessibilityRole="button"
+              accessibilityLabel="Retry loading your taste profile"
+              haptic="selection"
+              hitSlop={4}
               onPress={preferencesQuery.refresh}
-              style={[styles.loadErrorButton, styles.pressed]}>
+              style={styles.loadErrorButton}>
               <Text style={styles.loadErrorButtonText}>Retry</Text>
-            </Pressable>
-            <Pressable
+            </PressScale>
+            <PressScale
               accessibilityRole="button"
+              accessibilityLabel="Cancel"
+              haptic="selection"
+              hitSlop={4}
               onPress={goBack}
               style={styles.loadErrorButton}>
               <Text style={styles.loadErrorButtonText}>Cancel</Text>
-            </Pressable>
+            </PressScale>
           </View>
         </View>
       );
@@ -493,7 +498,12 @@ export default function OnboardingScreen() {
               <Ionicons name="arrow-back" size={19} color={colors.text} />
             </PressScale>
             <Text style={styles.brand}>CINEYRA</Text>
-            <PressScale accessibilityRole="button" hitSlop={10} onPress={skip}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={isEdit ? 'Cancel editing taste profile' : 'Skip taste setup'}
+              haptic="selection"
+              hitSlop={10}
+              onPress={skip}>
               <Text style={styles.skip}>{isEdit ? 'Cancel' : 'Skip'}</Text>
             </PressScale>
           </View>
@@ -503,12 +513,20 @@ export default function OnboardingScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {error ? (
-              <View style={styles.errorBox}>
+              <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBox}>
                 <Ionicons name="alert-circle" size={15} color={colors.danger} />
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             ) : null}
-            <View style={styles.progressRow}>
+            <View
+              accessibilityRole="progressbar"
+              accessibilityValue={{
+                min: 1,
+                max: steps.length,
+                now: step + 1,
+                text: `Step ${step + 1} of ${steps.length}: ${steps[step]?.label ?? ''}`,
+              }}
+              style={styles.progressRow}>
               {steps.map((item, index) => (
                 <View key={item.key} style={styles.progressItem}>
                   <Animated.View
@@ -528,7 +546,7 @@ export default function OnboardingScreen() {
             <Animated.View key={stepKey} entering={stepEntering} style={styles.stepBody}>
             <View style={styles.heading}>
               <Text style={styles.eyebrow}>Your taste profile</Text>
-              <Text style={styles.title}>{title}</Text>
+              <Text accessibilityRole="header" style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
 
@@ -548,6 +566,12 @@ export default function OnboardingScreen() {
                     <PressScale
                       accessibilityRole="button"
                       accessibilityLabel="Use my current location"
+                      accessibilityState={{
+                        busy: locationState === 'requesting' || locationState === 'locating',
+                        disabled: locationState === 'requesting' || locationState === 'locating',
+                      }}
+                      haptic="selection"
+                      hitSlop={4}
                       disabled={locationState === 'requesting' || locationState === 'locating'}
                       onPress={() => void requestCountryFromLocation()}
                       style={styles.locationButton}>
@@ -561,7 +585,9 @@ export default function OnboardingScreen() {
                       )}
                     </PressScale>
                   </View>
-                  <Text style={styles.locationMessage}>{LOCATION_MESSAGES[locationState]}</Text>
+                  <Text accessibilityLiveRegion="polite" style={styles.locationMessage}>
+                    {LOCATION_MESSAGES[locationState]}
+                  </Text>
                   <Text style={styles.locationPrivacy}>
                     Your location is used once to find your country. We store just the country.
                   </Text>
@@ -575,6 +601,7 @@ export default function OnboardingScreen() {
                         key={item.code}
                         label={item.name}
                         active={country === item.code}
+                        haptic={false}
                         onPress={() => selectCountry(item.code)}
                       />
                     ))}
@@ -589,14 +616,20 @@ export default function OnboardingScreen() {
                     onChangeText={setCountryQuery}
                     placeholder="Search all countries"
                     placeholderTextColor={colors.textFaint}
+                    selectionColor={colors.gold}
                     autoCapitalize="none"
                     autoCorrect={false}
                     style={styles.searchInput}
                   />
                   {countryQuery.length ? (
-                    <Pressable onPress={() => setCountryQuery('')} hitSlop={8}>
+                    <PressScale
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear country search"
+                      haptic="selection"
+                      hitSlop={8}
+                      onPress={() => setCountryQuery('')}>
                       <Ionicons name="close-circle" size={17} color={colors.textFaint} />
-                    </Pressable>
+                    </PressScale>
                   ) : null}
                 </View>
 
@@ -609,10 +642,11 @@ export default function OnboardingScreen() {
                     {countryResults.map((item: Country) => {
                       const active = country === item.code;
                       return (
-                        <Pressable
+                        <PressScale
                           key={item.code}
                           accessibilityRole="button"
                           accessibilityState={{ selected: active }}
+                          haptic="none"
                           onPress={() => selectCountry(item.code)}
                           style={[styles.countryRow, active && styles.countryRowActive]}>
                           <Text style={[styles.countryName, active && styles.countryNameActive]}>
@@ -621,7 +655,7 @@ export default function OnboardingScreen() {
                           {active ? (
                             <Ionicons name="checkmark-circle" size={18} color={colors.gold} />
                           ) : null}
-                        </Pressable>
+                        </PressScale>
                       );
                     })}
                     {!countryResults.length ? (
@@ -653,6 +687,7 @@ export default function OnboardingScreen() {
                 </Text>
                 <View style={styles.aiRow}>
                   <TextInput
+                    accessibilityLabel="Describe your taste in one line"
                     value={aiText}
                     onChangeText={setAiText}
                     placeholder="Warm Hindi comedies, Nolan, Korean thrillers…"
@@ -664,6 +699,9 @@ export default function OnboardingScreen() {
                   />
                   <PressScale
                     accessibilityRole="button"
+                    accessibilityLabel="Ask AI for taste suggestions"
+                    accessibilityState={{ busy: aiBusy, disabled: aiBusy || aiText.trim().length < 8 }}
+                    haptic="selection"
                     disabled={aiBusy || aiText.trim().length < 8}
                     onPress={() => void askAi()}
                     style={[
@@ -731,12 +769,13 @@ export default function OnboardingScreen() {
             {stepKey === 'languages' ? (
               <View style={styles.genreWrap}>
                 {LANGUAGES.map((language) => (
-                  <Chip
-                    key={language.code}
-                    label={language.label}
-                    active={languages.includes(language.code)}
-                    onPress={() => toggleLanguage(language.code)}
-                  />
+                    <Chip
+                      key={language.code}
+                      label={language.label}
+                      active={languages.includes(language.code)}
+                      haptic={false}
+                      onPress={() => toggleLanguage(language.code)}
+                    />
                 ))}
               </View>
             ) : null}
@@ -744,12 +783,13 @@ export default function OnboardingScreen() {
             {stepKey === 'genres' ? (
               <View style={styles.genreWrap}>
                 {GENRES.map((genre) => (
-                  <Chip
-                    key={genre.id}
-                    label={genre.name}
-                    active={genres.includes(genre.id)}
-                    onPress={() => toggleGenre(genre.id)}
-                  />
+                    <Chip
+                      key={genre.id}
+                      label={genre.name}
+                      active={genres.includes(genre.id)}
+                      haptic={false}
+                      onPress={() => toggleGenre(genre.id)}
+                    />
                 ))}
               </View>
             ) : null}
@@ -762,6 +802,7 @@ export default function OnboardingScreen() {
                       key={mood}
                       label={mood}
                       active={moods.includes(mood)}
+                      haptic={false}
                       onPress={() => toggleMood(mood)}
                     />
                   ))}
@@ -777,6 +818,7 @@ export default function OnboardingScreen() {
                 <View style={styles.searchBar}>
                   <Ionicons name="search" size={17} color={colors.textFaint} />
                   <TextInput
+                    accessibilityLabel="Search directors"
                     value={query}
                     onChangeText={setQuery}
                     placeholder="Search any director"
@@ -788,9 +830,14 @@ export default function OnboardingScreen() {
                     style={styles.searchInput}
                   />
                   {query.length ? (
-                    <Pressable onPress={() => setQuery('')} hitSlop={8}>
+                    <PressScale
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear director search"
+                      haptic="selection"
+                      hitSlop={8}
+                      onPress={() => setQuery('')}>
                       <Ionicons name="close-circle" size={17} color={colors.textFaint} />
-                    </Pressable>
+                    </PressScale>
                   ) : null}
                 </View>
 
@@ -799,6 +846,10 @@ export default function OnboardingScreen() {
                     {directors.map((director) => (
                       <PressScale
                         key={director.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${director.name}`}
+                        haptic="selection"
+                        hitSlop={4}
                         onPress={() => toggleDirector(director)}
                         style={styles.selectedChip}>
                         <Text style={styles.selectedName}>{director.name}</Text>
@@ -815,6 +866,10 @@ export default function OnboardingScreen() {
                       {suggestions.map((name) => (
                         <PressScale
                           key={name}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Search ${name}`}
+                          haptic="selection"
+                          hitSlop={4}
                           onPress={() => setQuery(name)}
                           style={styles.suggestionChip}>
                           <Text style={styles.suggestionText}>{name}</Text>
@@ -850,7 +905,8 @@ export default function OnboardingScreen() {
                                 }}
                                 style={styles.resultAvatar}
                                 contentFit="cover"
-                                transition={150}
+                                transition={200}
+                                recyclingKey={`director-result:${person.id}`}
                               />
                             ) : (
                               <View style={[styles.resultAvatar, styles.avatarFallback]}>
@@ -893,6 +949,9 @@ export default function OnboardingScreen() {
                     onChangeText={setFilmQuery}
                     placeholder="Search films you love"
                     placeholderTextColor={colors.textFaint}
+                    selectionColor={colors.gold}
+                    autoCorrect={false}
+                    returnKeyType="search"
                     style={styles.searchInput}
                   />
                 </View>
@@ -903,6 +962,8 @@ export default function OnboardingScreen() {
                         key={movie.id}
                         accessibilityRole="button"
                         accessibilityLabel={`Remove ${movie.title}`}
+                        haptic="selection"
+                        hitSlop={4}
                         style={styles.selectedChip}
                         onPress={() => setStarterFilms((current) => current.filter(({ id }) => id !== movie.id))}>
                         <Text style={styles.selectedName}>{movie.title}</Text>
@@ -965,7 +1026,10 @@ export default function OnboardingScreen() {
           <View style={styles.footer}>
             {step > 0 ? (
               <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Previous step"
                 haptic="selection"
+                hitSlop={4}
                 onPress={() => {
                   setStepDirection(-1);
                   setStep((value) => value - 1);
@@ -976,10 +1040,14 @@ export default function OnboardingScreen() {
             ) : null}
             <PressScale
               accessibilityRole="button"
+              accessibilityLabel={
+                step < steps.length - 1 ? 'Continue to next step' : isEdit ? 'Save taste' : 'Build my home'
+              }
+              accessibilityState={{ busy, disabled: busy }}
+              haptic="selection"
               disabled={busy}
               onPress={() => {
                 if (step < steps.length - 1) {
-                  void Haptics.selectionAsync();
                   setStepDirection(1);
                   setStep((value) => value + 1);
                 } else {
@@ -1044,7 +1112,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   loadErrorButton: {
-    minHeight: 38,
+    minHeight: 44,
     paddingHorizontal: 18,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
@@ -1178,7 +1246,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 10,
-    height: 30,
+    minHeight: 36,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(233,182,76,0.1)',
     borderWidth: StyleSheet.hairlineWidth,
@@ -1187,7 +1255,7 @@ const styles = StyleSheet.create({
   locationButtonText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: 11,
   },
   locationMessage: {
     color: colors.textSecondary,
@@ -1198,9 +1266,9 @@ const styles = StyleSheet.create({
   locationPrivacy: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 9.5,
-    lineHeight: 13,
-    opacity: 0.85,
+    fontSize: 10.5,
+    lineHeight: 14,
+    opacity: 0.9,
   },
   countryList: {
     maxHeight: 300,
@@ -1214,7 +1282,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    height: 40,
+    minHeight: 44,
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,

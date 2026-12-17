@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -15,11 +16,18 @@ function LibraryCardComponent({
 }: {
   entry: LibraryEntry;
   width: number;
-  onPress: () => void;
+  onPress?: () => void;
 }) {
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const posterSize = width <= 110 ? 'w185' : width <= 170 ? 'w342' : 'w500';
   const uri = posterUrl(entry.posterPath, posterSize);
+
+  function open() {
+    const hero = posterUrl(entry.posterPath, 'w500');
+    if (hero) void Image.prefetch(hero, 'memory-disk').catch(() => undefined);
+    if (onPress) onPress();
+    else router.push(entry.mediaType === 'tv' ? `/tv/${entry.movieId}` : `/movie/${entry.movieId}`);
+  }
 
   return (
     <PressScale
@@ -33,7 +41,7 @@ function LibraryCardComponent({
         entry.rating ? `rated ${entry.rating} out of 10` : null,
       ].filter(Boolean).join(', ')}
       haptic="selection"
-      onPress={onPress}
+      onPress={open}
       style={{ width }}>
       <View style={[styles.posterWrap, { height: width * 1.5 }]}>
         {uri && failedUri !== uri ? (
@@ -134,7 +142,7 @@ const styles = StyleSheet.create({
   cardSub: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
-    marginTop: 1,
+    fontSize: 11,
+    marginTop: 2,
   },
 });

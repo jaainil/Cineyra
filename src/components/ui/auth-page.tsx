@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import type { PropsWithChildren } from 'react';
+import { useState, type PropsWithChildren } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,9 +12,11 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
+import Animated, { css } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/components/ui/press-scale';
+import { CSS_EASE_OUT, DURATION } from '@/constants/motion';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 
 export function AuthPage({
@@ -39,6 +41,8 @@ export function AuthPage({
             <PressScale
               accessibilityRole="button"
               accessibilityLabel="Go back"
+              haptic="selection"
+              hitSlop={4}
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/sign-in'))}
               style={styles.back}>
               <Ionicons name="arrow-back" size={19} color={colors.text} />
@@ -56,17 +60,50 @@ export function AuthPage({
   );
 }
 
-export function AuthField({ label, ...inputProps }: TextInputProps & { label: string }) {
+const fieldMotion = css.create({
+  wrap: {
+    transitionProperty: ['borderColor', 'backgroundColor'],
+    transitionDuration: DURATION.state,
+    transitionTimingFunction: CSS_EASE_OUT,
+  },
+});
+
+export function AuthField({
+  label,
+  style,
+  editable = true,
+  onFocus,
+  onBlur,
+  ...inputProps
+}: TextInputProps & { label: string }) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={colors.textFaint}
-        selectionColor={colors.gold}
-        style={styles.input}
-        {...inputProps}
-      />
+      <Animated.View
+        style={[
+          styles.inputWrap,
+          fieldMotion.wrap,
+          focused && styles.inputWrapFocused,
+          editable === false && styles.disabledField,
+        ]}>
+        <TextInput
+          {...inputProps}
+          accessibilityLabel={inputProps.accessibilityLabel ?? label}
+          placeholderTextColor={inputProps.placeholderTextColor ?? colors.textFaint}
+          selectionColor={colors.gold}
+          editable={editable}
+          style={[styles.input, style]}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
+        />
+      </Animated.View>
     </View>
   );
 }
@@ -86,7 +123,8 @@ export function AuthButton({
     <PressScale
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy, disabled: busy || disabled }}
+      accessibilityState={{ busy: !!busy, disabled: !!(busy || disabled) }}
+      haptic="light"
       disabled={busy || disabled}
       onPress={onPress}
       style={[styles.button, (busy || disabled) && styles.disabled]}>
@@ -99,9 +137,25 @@ export function AuthButton({
   );
 }
 
-export function AuthLink({ label, onPress }: { label: string; onPress: () => void }) {
+export function AuthLink({
+  label,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
   return (
-    <PressScale accessibilityRole="link" onPress={onPress} containerStyle={styles.linkWrap} style={styles.link}>
+    <PressScale
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      haptic="selection"
+      disabled={disabled}
+      onPress={onPress}
+      containerStyle={styles.linkWrap}
+      style={[styles.link, disabled && styles.disabled]}>
       <Text style={styles.linkText}>{label}</Text>
     </PressScale>
   );
@@ -153,16 +207,24 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 12.5,
   },
-  input: {
+  inputWrap: {
     backgroundColor: colors.panelInset,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  inputWrapFocused: {
+    borderColor: colors.goldBorderStrong,
+    backgroundColor: colors.goldWash,
+  },
+  disabledField: { opacity: 0.55 },
+  input: {
     color: colors.text,
     fontFamily: fonts.body,
     fontSize: 14,
-    minHeight: 46,
-    paddingHorizontal: 12,
     paddingVertical: 10,
   },
   button: {
@@ -181,7 +243,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   linkWrap: { alignSelf: 'center' },
-  link: { minHeight: 40, justifyContent: 'center', paddingVertical: spacing.sm },
+  link: { minHeight: 44, justifyContent: 'center', paddingVertical: spacing.sm },
   linkText: {
     color: colors.gold,
     fontFamily: fonts.medium,

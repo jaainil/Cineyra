@@ -9,11 +9,12 @@ import {
   Text,
   View,
 } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
+import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressScale } from '@/components/ui/press-scale';
 import { ReviewCard } from '@/components/ui/review-card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
@@ -25,12 +26,49 @@ import type { Review } from '@/types/movie';
 
 const FEED_LAYOUT = LinearTransition.duration(DURATION.move).easing(EASE_OUT);
 
+function FeedSeparator() {
+  return <View style={styles.separator} />;
+}
+
+function FeedSkeleton() {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.skeletonList}>
+      {[0, 1, 2].map((index) => (
+        <View key={index} style={styles.skeletonCard}>
+          <View style={styles.skeletonHeader}>
+            <Skeleton width={30} height={30} radius={15} />
+            <View style={styles.skeletonHeaderText}>
+              <Skeleton width="42%" height={11} />
+              <Skeleton width="30%" height={9} />
+            </View>
+            <Skeleton width={52} height={10} />
+          </View>
+          <View style={styles.skeletonBody}>
+            <Skeleton width={56} height={84} radius={8} />
+            <View style={styles.skeletonBodyText}>
+              <Skeleton width="64%" height={12} />
+              <Skeleton width="38%" height={9} />
+              <Skeleton width="100%" height={10} />
+              <Skeleton width="92%" height={10} />
+              <Skeleton width="68%" height={10} />
+            </View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function FeedScreen() {
   return useTabVisited() ? <FeedContent /> : null;
 }
 
 function FeedContent() {
   const { user } = useAuth();
+  const reducedMotion = useReducedMotion();
   const feed = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=30');
   const listRef = useRef<React.ComponentRef<typeof FlatList<Review>>>(null);
   useTabScrollToTop('feed', listRef);
@@ -58,9 +96,16 @@ function FeedContent() {
   );
 
   async function onRefresh() {
+    if (refreshing) return;
     setRefreshing(true);
-    await feed.refreshAndWait();
-    setRefreshing(false);
+    setExtraReviews([]);
+    setReachedEnd(false);
+    setMoreError('');
+    try {
+      await feed.refreshAndWait();
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   const baseReviews = useMemo(() => feed.data?.reviews ?? [], [feed.data]);
@@ -107,7 +152,7 @@ function FeedContent() {
       <Animated.FlatList
         ref={listRef}
         data={reviews}
-        itemLayoutAnimation={FEED_LAYOUT}
+        itemLayoutAnimation={reducedMotion ? undefined : FEED_LAYOUT}
         keyExtractor={(review) => String(review.id)}
         contentContainerStyle={[
           styles.content,
@@ -132,14 +177,15 @@ function FeedContent() {
             <View style={styles.titleRow}>
               <View>
                 <Text style={styles.eyebrow}>Community reviews</Text>
-                <Text style={styles.title}>The Reel</Text>
+                <Text accessibilityRole="header" style={styles.title}>The Reel</Text>
               </View>
               <View style={styles.headerActions}>
                 {user ? (
                   <PressScale
                     accessibilityRole="button"
-                    accessibilityLabel="Notifications"
+                    accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
                     haptic="selection"
+                    hitSlop={4}
                     onPress={() => router.push('/notifications')}
                     style={styles.refresh}>
                     <Ionicons name="notifications-outline" size={16} color={colors.gold} />
@@ -148,10 +194,18 @@ function FeedContent() {
                 ) : null}
                 <PressScale
                   accessibilityRole="button"
-                  accessibilityLabel="Refresh reviews"
-                  onPress={() => feed.refresh()}
+                  accessibilityLabel={refreshing ? 'Refreshing reviews' : 'Refresh reviews'}
+                  accessibilityState={{ busy: refreshing, disabled: refreshing }}
+                  haptic="selection"
+                  hitSlop={4}
+                  disabled={refreshing}
+                  onPress={() => void onRefresh()}
                   style={styles.refresh}>
-                  <Ionicons name="refresh" size={16} color={colors.gold} />
+                  {refreshing ? (
+                    <ActivityIndicator size="small" color={colors.gold} />
+                  ) : (
+                    <Ionicons name="refresh" size={16} color={colors.gold} />
+                  )}
                 </PressScale>
               </View>
             </View>
@@ -161,6 +215,8 @@ function FeedContent() {
 
             {!user ? (
               <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Have something to say? Join the community"
                 haptic="selection"
                 onPress={() => router.push('/sign-in')}
                 style={styles.joinCard}>
@@ -177,7 +233,10 @@ function FeedContent() {
               </PressScale>
             ) : (
               <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Find a film to review"
                 haptic="selection"
+                hitSlop={4}
                 onPress={() => router.push('/discover')}
                 containerStyle={styles.writeButtonWrap}
                 style={styles.writeButton}>
@@ -200,7 +259,7 @@ function FeedContent() {
             onHidden={(id) => setHidden((previous) => new Set(previous).add(id))}
           />
         )}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ItemSeparatorComponent={FeedSeparator}
         onEndReachedThreshold={0.4}
         onEndReached={() => void loadMore()}
         ListFooterComponent={
@@ -214,6 +273,8 @@ function FeedContent() {
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading more reviews"
+                haptic="selection"
+                hitSlop={4}
                 onPress={() => void loadMore()}
                 style={styles.retryButton}>
                 <Text style={styles.retryButtonText}>Try again</Text>
@@ -223,9 +284,7 @@ function FeedContent() {
         }
         ListEmptyComponent={
           feed.isLoading ? (
-            <View style={styles.loading}>
-              <ActivityIndicator color={colors.gold} />
-            </View>
+            <FeedSkeleton />
           ) : feed.error && !feed.data ? (
             <EmptyState
               icon="cloud-offline-outline"
@@ -338,7 +397,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 36,
+    minHeight: 40,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
@@ -378,7 +437,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   retryButton: {
-    minHeight: 38,
+    minHeight: 44,
     paddingHorizontal: 18,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
@@ -393,4 +452,24 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
   },
   loading: { paddingVertical: 60, alignItems: 'center' },
+  skeletonList: { gap: 12 },
+  skeletonCard: {
+    padding: 12,
+    gap: 10,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  skeletonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  skeletonHeaderText: { flex: 1, gap: 5 },
+  skeletonBody: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  skeletonBodyText: { flex: 1, gap: 6, paddingTop: 2 },
 });

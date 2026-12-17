@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { AuthButton, AuthField, AuthLink, AuthPage } from '@/components/ui/auth-page';
-import { colors, fonts } from '@/constants/tokens';
+import { triggerHaptic } from '@/components/ui/press-scale';
+import { colors, fonts, radius } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
 
 export default function ResetPasswordScreen() {
@@ -45,6 +46,7 @@ export default function ResetPasswordScreen() {
       setBusy(false);
       if (!result.ok) {
         setError(result.error);
+        triggerHaptic('error');
         return;
       }
     } else {
@@ -63,6 +65,7 @@ export default function ResetPasswordScreen() {
       setBusy(false);
       if (!result.ok) {
         setError(result.error);
+        triggerHaptic('error');
         return;
       }
     }
@@ -70,6 +73,7 @@ export default function ResetPasswordScreen() {
     // Inline confirmation on every platform (Alert.alert is a no-op on web,
     // so web users previously got no feedback before the redirect).
     setNotice('Password updated. Sign in with your new password.');
+    triggerHaptic('success');
     redirectTimer.current = setTimeout(() => {
       router.replace('/sign-in?mode=signin');
     }, 1400);
@@ -100,9 +104,11 @@ export default function ResetPasswordScreen() {
     setResending(false);
     if (!result.ok) {
       setError(result.error);
+      triggerHaptic('error');
       return;
     }
     setNotice(`We sent a new code to ${cleanEmail}.`);
+    triggerHaptic('selection');
   }
 
   if (linkError && !token) {
@@ -180,7 +186,7 @@ export default function ResetPasswordScreen() {
         <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>
       )}
       {!!error && (
-        <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
       )}
 
       <AuthButton label="Update password" busy={busy} onPress={() => void submit()} />
@@ -193,6 +199,7 @@ export default function ResetPasswordScreen() {
                 ? `Send a new code in ${resendCooldown}s`
                 : 'Send a new code'
           }
+          disabled={resending || resendCooldown > 0}
           onPress={() => void resend()}
         />
       ) : null}
@@ -204,14 +211,22 @@ export default function ResetPasswordScreen() {
 const styles = StyleSheet.create({
   notice: {
     color: colors.success,
+    backgroundColor: 'rgba(127,176,105,0.10)',
+    borderRadius: radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   error: {
     color: colors.danger,
+    backgroundColor: colors.dangerTint,
+    borderRadius: radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
 });

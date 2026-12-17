@@ -171,7 +171,12 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
   if (hidden) return null;
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+      <Modal
+        visible={menuOpen}
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.menuBackdrop}>
           <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
           <View accessibilityViewIsModal style={styles.menuPanel}>
@@ -179,27 +184,49 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
               {review.isMine ? 'Delete this review permanently?' : 'Review options'}
             </Text>
             {review.isMine ? (
-              <Pressable accessibilityRole="button" style={styles.menuAction} onPress={() => runMenuAction(remove)}>
+              <PressScale
+                accessibilityRole="button"
+                haptic="selection"
+                style={styles.menuAction}
+                onPress={() => runMenuAction(remove)}>
                 <Text style={styles.menuDanger}>Delete review</Text>
-              </Pressable>
+              </PressScale>
             ) : (
               <>
-                <Pressable accessibilityRole="button" style={styles.menuAction} onPress={() => runMenuAction(report)}>
+                <PressScale
+                  accessibilityRole="button"
+                  haptic="selection"
+                  style={styles.menuAction}
+                  onPress={() => runMenuAction(report)}>
                   <Text style={styles.name}>Report review</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" style={styles.menuAction} onPress={() => runMenuAction(block)}>
+                </PressScale>
+                <PressScale
+                  accessibilityRole="button"
+                  haptic="selection"
+                  style={styles.menuAction}
+                  onPress={() => runMenuAction(block)}>
                   <Text style={styles.menuDanger}>Block @{review.author.username}</Text>
-                </Pressable>
+                </PressScale>
               </>
             )}
-            <Pressable accessibilityRole="button" style={styles.menuAction} onPress={() => setMenuOpen(false)}>
+            <PressScale
+              accessibilityRole="button"
+              haptic="selection"
+              style={styles.menuAction}
+              onPress={() => setMenuOpen(false)}>
               <Text style={styles.name}>Cancel</Text>
-            </Pressable>
+            </PressScale>
           </View>
         </View>
       </Modal>
       <View style={styles.header}>
-        <Pressable
+        <PressScale
+          accessibilityRole="button"
+          accessibilityLabel={`View ${review.author.displayName}'s profile`}
+          haptic="selection"
+          hitSlop={6}
+          scaleTo={0.98}
+          containerStyle={styles.authorContainer}
           style={styles.author}
           onPress={() => router.push(`/user/${review.author.username}`)}>
           <Avatar
@@ -216,13 +243,14 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
               @{review.author.username} · {timeAgo(review.createdAt)}
             </Text>
           </View>
-        </Pressable>
+        </PressScale>
         <View style={styles.headerRight}>
           <StarRating value={review.rating} size={11} showValue />
           <PressScale
             accessibilityRole="button"
             accessibilityLabel="Review options"
-            hitSlop={8}
+            haptic="selection"
+            hitSlop={10}
             onPress={openMenu}
             style={styles.menuButton}>
             <Ionicons name="ellipsis-horizontal" size={15} color={colors.textFaint} />
@@ -231,7 +259,12 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
       </View>
 
       <View style={styles.body}>
-        <Pressable onPress={openTitle} accessibilityRole="button" accessibilityLabel={`Open ${review.title}`}>
+        <PressScale
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${review.title}`}
+          haptic="selection"
+          scaleTo={0.96}
+          onPress={openTitle}>
         {poster ? (
           <Image
             source={{ uri: poster }}
@@ -246,22 +279,29 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
             <Ionicons name="film-outline" size={18} color={colors.textFaint} />
           </View>
         )}
-        </Pressable>
+        </PressScale>
         <View style={styles.bodyText}>
-          <Pressable onPress={openTitle} accessibilityRole="button" accessibilityLabel={`Open ${review.title}`}>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${review.title}`}
+            haptic="selection"
+            scaleTo={0.98}
+            onPress={openTitle}>
             <Text style={styles.movieTitle} numberOfLines={1}>
               {review.title}
             </Text>
             <Text style={styles.movieMeta}>{releaseYear(review.releaseDate)}</Text>
-          </Pressable>
-          <Pressable
+          </PressScale>
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel={expanded ? 'Collapse review' : 'Expand review'}
+            accessibilityHint={expanded ? undefined : 'Shows the full review'}
+            scaleTo={0.99}
             onPress={() => setExpanded((value) => !value)}>
             <Text style={styles.reviewBody} numberOfLines={expanded ? undefined : compact ? 3 : 6}>
               {review.body}
             </Text>
-          </Pressable>
+          </PressScale>
         </View>
       </View>
 
@@ -293,16 +333,18 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
         <View style={styles.taggedRow}>
           <Text style={styles.tagged}>With </Text>
           {review.tagged.map((person, index) => (
-            <Pressable
+            <PressScale
               key={person.id}
               accessibilityRole="button"
               accessibilityLabel={`View ${person.displayName}'s profile`}
+              haptic="selection"
+              scaleTo={0.95}
               hitSlop={6}
               onPress={() => router.push(`/user/${person.username}`)}>
               <Text style={styles.taggedHandle}>
                 @{person.username}{index < review.tagged.length - 1 ? ', ' : ''}
               </Text>
-            </Pressable>
+            </PressScale>
           ))}
         </View>
       ) : null}
@@ -313,6 +355,7 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
           accessibilityLabel={liked ? 'Unlike review' : 'Like review'}
           accessibilityState={{ selected: liked, disabled: busy }}
           disabled={busy}
+          hitSlop={10}
           onPress={() => void toggleLike()}
           style={styles.likeButton}>
           <Animated.View style={heartStyle}>
@@ -327,6 +370,10 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
           </Text>
         </PressScale>
         <PressScale
+          accessibilityRole="button"
+          accessibilityLabel={review.mediaType === 'tv' ? 'View series' : 'View film'}
+          haptic="selection"
+          hitSlop={10}
           onPress={openTitle}
           style={styles.filmButton}>
           <Ionicons name="film-outline" size={13} color={colors.textFaint} />
@@ -360,11 +407,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
+  authorContainer: {
+    flex: 1,
+  },
   author: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
-    flex: 1,
   },
   authorText: {
     flex: 1,

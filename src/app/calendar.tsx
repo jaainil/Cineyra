@@ -3,7 +3,6 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -20,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/ui/chip';
 import { PressScale } from '@/components/ui/press-scale';
+import { Skeleton } from '@/components/ui/skeleton';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
@@ -127,6 +127,9 @@ export default function CalendarScreen() {
   const monthEntering = reducedMotion
     ? FadeIn.duration(DURATION.state)
     : (monthDirection < 0 ? FadeInUp : FadeInDown).duration(DURATION.move).easing(EASE_OUT);
+  const dayEntering = reducedMotion
+    ? FadeIn.duration(DURATION.state)
+    : FadeInDown.duration(DURATION.move).easing(EASE_OUT);
 
   function moveMonth(delta: number) {
     setMonthDirection(delta);
@@ -145,8 +148,11 @@ export default function CalendarScreen() {
 
   async function onRefresh() {
     setRefreshing(true);
-    await query.refreshAndWait();
-    setRefreshing(false);
+    try {
+      await query.refreshAndWait();
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   return (
@@ -157,12 +163,19 @@ export default function CalendarScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
             haptic="selection"
+            hitSlop={4}
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
             style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
           </PressScale>
-          <Text style={styles.headerTitle}>Release calendar</Text>
-          <PressScale haptic="selection" onPress={goToday} style={styles.todayButton}>
+          <Text accessibilityRole="header" style={styles.headerTitle}>Release calendar</Text>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Jump to today"
+            haptic="selection"
+            hitSlop={4}
+            onPress={goToday}
+            style={styles.todayButton}>
             <Text style={styles.todayText}>Today</Text>
           </PressScale>
         </View>
@@ -184,21 +197,26 @@ export default function CalendarScreen() {
               accessibilityRole="button"
               accessibilityLabel="Previous month"
               haptic="selection"
+              hitSlop={5}
               onPress={() => moveMonth(-1)}
               style={styles.chevron}>
               <Ionicons name="chevron-back" size={18} color={colors.text} />
             </PressScale>
             <View style={styles.monthTextWrap}>
-              <Text style={styles.monthLabel}>{monthLabel}</Text>
+              <Text accessibilityRole="header" style={styles.monthLabel}>{monthLabel}</Text>
               <Text style={styles.monthSub}>
-                {(timing === 'announced' ? announced.length : items.length)} notable{' '}
-                {(timing === 'announced' ? announced.length : items.length) === 1 ? 'release' : 'releases'}
+                {query.isLoading
+                  ? 'Loading releases…'
+                  : `${(timing === 'announced' ? announced.length : items.length)} notable ${
+                    (timing === 'announced' ? announced.length : items.length) === 1 ? 'release' : 'releases'
+                  }`}
               </Text>
             </View>
             <PressScale
               accessibilityRole="button"
               accessibilityLabel="Next month"
               haptic="selection"
+              hitSlop={5}
               onPress={() => moveMonth(1)}
               style={styles.chevron}>
               <Ionicons name="chevron-forward" size={18} color={colors.text} />
@@ -216,8 +234,18 @@ export default function CalendarScreen() {
             <Chip label="Coming soon" active={timing === 'scheduled'} haptic onPress={() => setTiming('scheduled')} />
             <Chip label="Announced" active={timing === 'announced'} haptic onPress={() => setTiming('announced')} />
           </View>
-          {filter !== 'movie' && query.data?.seasons === null &&
-            <Text style={styles.emptyText} onPress={query.refresh}>Season dates are unavailable. Tap to retry.</Text>}
+          {filter !== 'movie' && query.data?.seasons === null ? (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading season dates"
+              haptic="selection"
+              hitSlop={6}
+              onPress={query.refresh}
+              style={styles.inlineRetry}>
+              <Ionicons name="alert-circle-outline" size={14} color={colors.gold} />
+              <Text style={styles.inlineRetryText}>Season dates are unavailable. Tap to retry.</Text>
+            </PressScale>
+          ) : null}
 
           {timing !== 'announced' && <Animated.View key={monthKey} entering={monthEntering}>
           <View style={styles.weekdayRow}>
@@ -245,7 +273,11 @@ export default function CalendarScreen() {
                     <PressScale
                       key={key}
                       accessibilityRole="button"
-                      accessibilityLabel={`${key}, ${dayItems.length} releases`}
+                      accessibilityLabel={`${date.toLocaleDateString('en-IN', {
+                        weekday: 'long',
+                        day: 'numeric',
+                        month: 'long',
+                      })}, ${dayItems.length} ${dayItems.length === 1 ? 'release' : 'releases'}`}
                       accessibilityState={{ selected: isSelected }}
                       haptic="selection"
                       onPress={() => setSelected(key)}
@@ -263,6 +295,7 @@ export default function CalendarScreen() {
                               style={StyleSheet.absoluteFill}
                               contentFit="cover"
                               transition={200}
+                              recyclingKey={`calendar-cell:${key}`}
                             />
                             <View style={styles.cellOverlay} />
                           </>
@@ -300,8 +333,9 @@ export default function CalendarScreen() {
             </View>
           </View>
 
+          <Animated.View key={`day-${selected}-${timing}`} entering={dayEntering}>
           <View style={styles.dayHeader}>
-            <Text style={styles.dayTitle}>
+            <Text accessibilityRole="header" style={styles.dayTitle}>
               {new Date(`${selected}T00:00:00`).toLocaleDateString('en-IN', {
                 weekday: 'long',
                 day: 'numeric',
@@ -312,14 +346,37 @@ export default function CalendarScreen() {
               {selectedItems.length} {selectedItems.length === 1 ? 'release' : 'releases'}
             </Text>
           </View>
+          </Animated.View>
           </Animated.View>}
 
           {query.isLoading ? (
-            <View style={styles.loading}>
-              <ActivityIndicator color={colors.gold} />
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={styles.skeletonList}>
+              {[0, 1, 2].map((index) => (
+                <View key={index} style={styles.skeletonRow}>
+                  <Skeleton width={40} height={60} radius={7} />
+                  <View style={styles.skeletonText}>
+                    <Skeleton width="70%" height={12} />
+                    <Skeleton width="42%" height={9} />
+                  </View>
+                </View>
+              ))}
             </View>
           ) : query.error ? (
-            <Text style={styles.emptyText} onPress={query.refresh}>Couldn’t load releases. Tap to retry.</Text>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading releases"
+              haptic="selection"
+              hitSlop={6}
+              onPress={query.refresh}
+              style={styles.inlineRetry}>
+              <Ionicons name="alert-circle-outline" size={14} color={colors.danger} />
+              <Text accessibilityLiveRegion="polite" style={styles.inlineRetryError}>
+                Couldn’t load releases. Tap to retry.
+              </Text>
+            </PressScale>
           ) : timing === 'announced' && !announced.length ? (
             <Text style={styles.emptyText}>No undated announcements found for this selection.</Text>
           ) : (timing === 'announced' ? announced : selectedItems).length ? (
@@ -343,6 +400,7 @@ export default function CalendarScreen() {
                       style={styles.releasePoster}
                       contentFit="cover"
                       transition={200}
+                      recyclingKey={`calendar:${movie.id}:${movie.season ?? 'movie'}`}
                     />
                     <View style={styles.releaseText}>
                       <Text style={styles.releaseTitle} numberOfLines={2}>
@@ -414,11 +472,11 @@ const styles = StyleSheet.create({
   headerTitle: {
     color: colors.textSecondary,
     fontFamily: fonts.semibold,
-    fontSize: 10.5,
+    fontSize: 11,
     letterSpacing: 1.5,
   },
   todayButton: {
-    height: 32,
+    minHeight: 36,
     paddingHorizontal: 12,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -430,7 +488,7 @@ const styles = StyleSheet.create({
   todayText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   content: {
     paddingHorizontal: 20,
@@ -452,7 +510,7 @@ const styles = StyleSheet.create({
   monthSub: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   chevron: {
     width: 34,
@@ -473,7 +531,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
+    fontSize: 10,
     letterSpacing: 0.4,
   },
   grid: {
@@ -514,7 +572,7 @@ const styles = StyleSheet.create({
   cellDay: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   cellDayActive: {
     color: colors.text,
@@ -548,7 +606,7 @@ const styles = StyleSheet.create({
   legendText: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   dayHeader: {
     flexDirection: 'row',
@@ -568,7 +626,7 @@ const styles = StyleSheet.create({
   dayCount: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   releaseList: { gap: 10 },
   releaseRow: {
@@ -602,7 +660,7 @@ const styles = StyleSheet.create({
   releaseMeta: {
     color: colors.success,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   releaseMetaUpcoming: {
     color: colors.gold,
@@ -613,7 +671,7 @@ const styles = StyleSheet.create({
   releaseDate: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 9.5,
+    fontSize: 10.5,
   },
   releaseRating: {
     flexDirection: 'row',
@@ -627,9 +685,40 @@ const styles = StyleSheet.create({
   releaseRatingText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
+    fontSize: 10,
   },
   loading: { paddingVertical: 30, alignItems: 'center' },
+  skeletonList: { gap: 10 },
+  skeletonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 9,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  skeletonText: { flex: 1, gap: 6 },
+  inlineRetry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 2,
+  },
+  inlineRetryText: {
+    color: colors.gold,
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+    flexShrink: 1,
+  },
+  inlineRetryError: {
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+    flexShrink: 1,
+  },
   emptyDay: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,9 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { css, useReducedMotion } from 'react-native-reanimated';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { CSS_EASE_OUT, DURATION } from '@/constants/motion';
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts } from '@/constants/tokens';
 
 export function StarRating({
@@ -70,24 +68,13 @@ export function RatingBar({
             score={index + 1}
             active={(value ?? 0) >= index + 1}
             disabled={disabled}
-            onPress={() => {
-              void Haptics.selectionAsync();
-              onChange(index + 1);
-            }}
+            onPress={() => onChange(index + 1)}
           />
         ))}
       </View>
     </View>
   );
 }
-
-const segmentTransition = css.create({
-  segment: {
-    transitionProperty: ['transform', 'opacity', 'backgroundColor', 'borderColor'],
-    transitionDuration: DURATION.state,
-    transitionTimingFunction: CSS_EASE_OUT,
-  },
-});
 
 function RatingSegment({
   score,
@@ -100,29 +87,25 @@ function RatingSegment({
   disabled?: boolean;
   onPress: () => void;
 }) {
-  const reduced = useReducedMotion();
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={`Rate ${score} out of 10`}
       accessibilityState={{ selected: active, disabled }}
+      haptic="selection"
+      hitSlop={3}
       disabled={disabled}
       onPress={onPress}
-      style={styles.segmentWrap}>
-      {({ pressed }) => (
-        <Animated.View
-          style={[
-            styles.segment,
-            segmentTransition.segment,
-            active && styles.segmentActive,
-            pressed && !disabled && !reduced && styles.segmentPressed,
-          ]}>
-          <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-            {score}
-          </Text>
-        </Animated.View>
-      )}
-    </Pressable>
+      containerStyle={styles.segmentWrap}
+      style={[
+        styles.segment,
+        active && styles.segmentActive,
+        disabled && styles.segmentDisabled,
+      ]}>
+      <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+        {score}
+      </Text>
+    </PressScale>
   );
 }
 
@@ -179,7 +162,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   segment: {
-    height: 38,
+    height: 40,
     borderRadius: 8,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -191,13 +174,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
     borderColor: colors.gold,
   },
-  segmentPressed: {
-    transform: [{ scale: 0.94 }],
+  segmentDisabled: {
+    opacity: 0.55,
   },
   segmentText: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   segmentTextActive: {
     color: colors.ink,

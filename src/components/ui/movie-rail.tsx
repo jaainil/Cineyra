@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { memo } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 
 import { SectionHeader } from '@/components/ui/section-header';
@@ -26,7 +26,7 @@ type MovieRailProps = {
   onFeedback?: (movie: MovieSummary) => void;
 };
 
-export function MovieRail({
+export const MovieRail = memo(function MovieRail({
   title,
   eyebrow,
   movies,
@@ -91,8 +91,7 @@ export function MovieRail({
             badgeLabel={badgeLabels?.[item.id]}
             subtitle={subtitles?.[item.id]}
             reason={showReasons ? (item as RecommendationMovie).reason : undefined}
-            onFeedback={onFeedback ? () => onFeedback(item) : undefined}
-            onPress={() => router.push(`/${mediaType}/${item.id}`)}
+            onFeedback={onFeedback}
           />
         )}
         windowSize={5}
@@ -101,7 +100,7 @@ export function MovieRail({
       />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrap: {
@@ -115,20 +114,29 @@ const styles = StyleSheet.create({
   },
   skeletonRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 11,
     paddingHorizontal: 20,
     overflow: 'hidden',
+  },
+  skeletonMeta: {
+    marginTop: 7,
+    gap: 5,
   },
 });
 
 function RailSkeleton({ cardWidth }: { cardWidth: number }) {
   return (
-    <View style={styles.skeletonRow}>
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.skeletonRow}>
       {[0, 1, 2].map((index) => (
-        <View key={index} style={{ width: cardWidth, gap: 8 }}>
-          <Skeleton width={cardWidth} height={cardWidth * 1.5} radius={12} />
-          <Skeleton width={cardWidth * 0.82} height={11} />
-          <Skeleton width={cardWidth * 0.45} height={9} />
+        <View key={index} style={{ width: cardWidth }}>
+          <Skeleton width={cardWidth} height={cardWidth * 1.5} radius={10} />
+          <View style={styles.skeletonMeta}>
+            <Skeleton width={cardWidth * 0.82} height={12} radius={4} />
+            <Skeleton width={cardWidth * 0.46} height={9} radius={4} />
+          </View>
         </View>
       ))}
     </View>

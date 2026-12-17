@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
@@ -18,6 +18,7 @@ import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
+import { useTabVisited } from '@/hooks/use-tab-visited';
 import type { LibraryEntry } from '@/types/movie';
 import { useLibrary } from '@/lib/library-context';
 import { useTabScrollToTop } from '@/lib/tab-scroll';
@@ -46,6 +47,10 @@ function GridRowSeparator() {
 }
 
 export default function LibraryScreen() {
+  return useTabVisited() ? <LibraryContent /> : null;
+}
+
+function LibraryContent() {
   const { user } = useAuth();
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState<number>();
@@ -92,10 +97,17 @@ export default function LibraryScreen() {
     Math.min(width, 1100) - horizontalPadding * 2 - GRID_GAP * (columns - 1);
   const cardWidth = Math.max(96, available / columns);
 
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [kind, segment]);
+
   async function onRefresh() {
     setRefreshing(true);
-    await refresh();
-    setRefreshing(false);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   if (!user) {
@@ -146,13 +158,15 @@ export default function LibraryScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.titleRow}>
-              <View>
-                <Text style={styles.title}>Library</Text>
+              <View style={styles.titleBlock}>
+                <Text style={styles.eyebrow}>Your archive</Text>
+                <Text accessibilityRole="header" style={styles.title}>Library</Text>
               </View>
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Open your profile"
                 haptic="selection"
+                hitSlop={5}
                 onPress={() => router.push('/profile')}>
                 <Avatar name={user.name || user.email} seed={user.id} size={34} />
               </PressScale>
@@ -242,13 +256,7 @@ export default function LibraryScreen() {
           </View>
         }
         renderItem={({ item }) => (
-          <LibraryCard
-            entry={item}
-            width={cardWidth}
-            onPress={() => router.push(
-              item.mediaType === 'tv' ? `/tv/${item.movieId}` : `/movie/${item.movieId}`
-            )}
-          />
+          <LibraryCard entry={item} width={cardWidth} />
         )}
       />
     </View>
@@ -306,11 +314,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  titleBlock: { gap: 2 },
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9,
-    letterSpacing: 2,
+    fontSize: 10.5,
+    letterSpacing: 1.5,
   },
   title: {
     color: colors.text,
@@ -329,7 +338,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   statWrap: { flex: 1 },
-  stat: { alignItems: 'center', gap: 1 },
+  stat: { alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 44 },
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,

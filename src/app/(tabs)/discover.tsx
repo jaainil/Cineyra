@@ -92,7 +92,8 @@ function DiscoverContent() {
   const isSearching = debounced.length > 0;
   const hasPersonalized = !!recommendations?.personalized;
   const showForYou = sort === 'for_you' && hasPersonalized && !isSearching;
-  const browseSort: BrowseSort = sort === 'for_you' ? 'popular' : sort;
+  const effectiveSort: Sort = sort === 'for_you' && !hasPersonalized ? 'popular' : sort;
+  const browseSort: BrowseSort = effectiveSort === 'for_you' ? 'popular' : effectiveSort;
 
   /* eslint-disable react-hooks/set-state-in-effect -- sort resets when auth state changes */
   useEffect(() => {
@@ -176,7 +177,7 @@ function DiscoverContent() {
     page: number;
   }>({ key: '', items: [], page: 1 });
   const [loadingMore, setLoadingMore] = useState(false);
-  const [moreError, setMoreError] = useState('');
+  const [moreError, setMoreError] = useState<{ key: string; message: string } | null>(null);
 
   // Refresh regional results when the tab comes back into focus (for example
   // after the country was changed in onboarding).
@@ -207,7 +208,11 @@ function DiscoverContent() {
     : showForYou
       ? false
       : (movies.isLoading && !movies.data) || (includeSeries && shows.isLoading && !shows.data);
-  const filterKey = `${debounced}|${genre ?? 'all'}|${sort}`;
+  const filterKey = `${debounced}|${genre ?? 'all'}|${effectiveSort}`;
+
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [filterKey]);
 
   const results = useMemo<DiscoverItem[]>(() => {
     if (isSearching) {
@@ -279,7 +284,7 @@ function DiscoverContent() {
   async function loadMore() {
     if (loadingMore) return;
     setLoadingMore(true);
-    setMoreError('');
+    setMoreError(null);
     try {
       const nextPage = (more.key === filterKey ? more.page : 1) + 1;
       const payload = await api<SearchResults>(
@@ -294,11 +299,16 @@ function DiscoverContent() {
         page: Number.isInteger(payload?.page) ? payload.page : nextPage,
       });
     } catch (error) {
-      setMoreError(error instanceof Error ? error.message : 'Could not load more films.');
+      setMoreError({
+        key: filterKey,
+        message: error instanceof Error ? error.message : 'Could not load more films.',
+      });
     } finally {
       setLoadingMore(false);
     }
   }
+
+  const activeMoreError = moreError?.key === filterKey ? moreError.message : null;
 
   return (
     <View
@@ -333,6 +343,7 @@ function DiscoverContent() {
                   accessibilityRole="button"
                   accessibilityLabel="Release calendar"
                   haptic="selection"
+                  hitSlop={4}
                   onPress={() => router.push('/calendar')}
                   style={styles.iconButton}>
                   <Ionicons name="calendar-outline" size={17} color={colors.text} />
@@ -340,14 +351,16 @@ function DiscoverContent() {
                 <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Shuffle a title"
+                  accessibilityState={{ disabled: !results.length }}
                   haptic="selection"
+                  hitSlop={4}
                   disabled={!results.length}
                   onPress={() => {
                     if (!results.length) return;
                     const pick = results[Math.floor(Math.random() * results.length)];
                     router.push(`/${pick.mediaType}/${pick.id}`);
                   }}
-                  style={styles.iconButton}>
+                  style={[styles.iconButton, !results.length && styles.iconButtonDisabled]}>
                   <Ionicons name="shuffle" size={17} color={colors.gold} />
                 </PressScale>
               </View>
@@ -377,6 +390,8 @@ function DiscoverContent() {
                 <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Clear search"
+                  haptic="selection"
+                  hitSlop={4}
                   onPress={() => setQuery('')}
                   style={styles.clearSearch}>
                   <Ionicons name="close-circle" size={17} color={colors.textFaint} />
@@ -391,6 +406,7 @@ function DiscoverContent() {
                     accessibilityRole="button"
                     accessibilityLabel="Scan ticket"
                     haptic="selection"
+                    hitSlop={4}
                     onPress={() => router.push('/scan-ticket')}
                     style={styles.discoveryAction}>
                     <Ionicons name="scan-outline" size={18} color={colors.gold} />
@@ -400,6 +416,7 @@ function DiscoverContent() {
                     accessibilityRole="button"
                     accessibilityLabel="Import reel"
                     haptic="selection"
+                    hitSlop={4}
                     onPress={() => router.push('/import-reel')}
                     style={styles.discoveryAction}>
                     <Ionicons name="logo-instagram" size={17} color={colors.gold} />
@@ -435,6 +452,7 @@ function DiscoverContent() {
                         accessibilityRole="button"
                         accessibilityLabel="Open Mood Match"
                         haptic="selection"
+                        hitSlop={6}
                         onPress={() => router.push('/for-you')}
                         style={styles.forYouAction}>
                         <Text style={styles.forYouActionText}>Mood Match</Text>
@@ -444,6 +462,7 @@ function DiscoverContent() {
                   ) : (
                     <PressScale
                       accessibilityRole="button"
+                      accessibilityLabel="Set up recommendations by rating films in your library"
                       haptic="selection"
                       onPress={() => router.push('/onboarding')}
                       style={styles.forYouCard}>
@@ -466,7 +485,7 @@ function DiscoverContent() {
                     <Chip
                       key={item.key}
                       label={item.label}
-                      active={sort === item.key}
+                      active={effectiveSort === item.key}
                       haptic
                       onPress={() => {
                         sortTouched.current = true;
@@ -508,7 +527,10 @@ function DiscoverContent() {
                     <View style={styles.collectionsHeader}>
                       <Text style={styles.collectionsTitle}>Collections</Text>
                         <PressScale
+                          accessibilityRole="button"
+                          accessibilityLabel="See all collections"
                           haptic="selection"
+                          hitSlop={4}
                           onPress={() => router.push('/collections')}
                           style={styles.collectionsLink}>
                           <Text style={styles.collectionsAction}>See all</Text>
@@ -522,6 +544,8 @@ function DiscoverContent() {
                       {collectionsQuery.data.collections.slice(0, 5).map((collection) => (
                         <PressScale
                           key={collection.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${collection.title}${collection.count ? `, ${collection.count} films` : ''}`}
                           haptic="selection"
                           onPress={() => router.push(`/collection/${collection.id}`)}
                           style={styles.collectionCard}>
@@ -537,6 +561,7 @@ function DiscoverContent() {
                               style={StyleSheet.absoluteFill}
                               contentFit="cover"
                               transition={200}
+                              recyclingKey={`collection:${collection.id}`}
                             />
                           ) : null}
                           <LinearGradient
@@ -617,11 +642,14 @@ function DiscoverContent() {
           )
         }
         ListFooterComponent={
-          moreError ? (
+          activeMoreError ? (
             <View style={styles.moreErrorWrap}>
-              <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>{moreError}</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>{activeMoreError}</Text>
               <PressScale
                 accessibilityRole="button"
+                accessibilityLabel="Try loading more films again"
+                haptic="selection"
+                hitSlop={4}
                 onPress={() => void loadMore()}
                 disabled={loadingMore}
                 containerStyle={styles.loadMoreWrap}
@@ -631,6 +659,10 @@ function DiscoverContent() {
             </View>
           ) : canLoadMore ? (
             <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Load more films"
+              haptic="selection"
+              hitSlop={4}
               onPress={() => void loadMore()}
               disabled={loadingMore}
               containerStyle={styles.loadMoreWrap}
@@ -697,6 +729,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
+  iconButtonDisabled: { opacity: 0.45 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -709,8 +742,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   searchBarFocused: {
-    borderColor: 'rgba(233,182,76,0.5)',
-    backgroundColor: 'rgba(233,182,76,0.04)',
+    borderColor: colors.goldBorderStrong,
+    backgroundColor: colors.goldWash,
   },
   searchInput: {
     flex: 1,
@@ -736,7 +769,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 38,
+    minHeight: 40,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.pill,
@@ -783,8 +816,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    height: 30,
-    paddingHorizontal: 9,
+    height: 34,
+    paddingHorizontal: 10,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(233,182,76,0.08)',
     borderWidth: StyleSheet.hairlineWidth,
@@ -823,7 +856,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 1,
-    paddingVertical: 4,
+    minHeight: 36,
+    paddingVertical: 6,
   },
   collectionsAction: {
     color: colors.gold,
@@ -849,7 +883,7 @@ const styles = StyleSheet.create({
   collectionEyebrow: {
     color: colors.gold,
     fontFamily: fonts.bold,
-    fontSize: 8.5,
+    fontSize: 9.5,
     letterSpacing: 0.8,
   },
   collectionTitle: {
@@ -884,10 +918,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 11,
   },
-  emptyWrap: {
-    paddingVertical: 50,
-    alignItems: 'center',
-  },
   moreErrorWrap: {
     alignItems: 'center',
     gap: 10,
@@ -909,7 +939,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 38,
+    minHeight: 42,
     paddingHorizontal: 16,
     borderRadius: radius.pill,
     backgroundColor: colors.panel,
@@ -924,8 +954,5 @@ const styles = StyleSheet.create({
   },
   footerSpace: {
     height: 20,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

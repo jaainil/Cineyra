@@ -3,7 +3,6 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -18,6 +17,7 @@ import { MovieRail } from '@/components/ui/movie-rail';
 import { PressScale } from '@/components/ui/press-scale';
 import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
+import { Skeleton } from '@/components/ui/skeleton';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { isNotFoundMessage, useApi } from '@/hooks/use-api';
@@ -65,17 +65,34 @@ export default function UserProfileScreen() {
 
   async function onRefresh() {
     setRefreshing(true);
-    await query.refreshAndWait();
-    setRefreshing(false);
+    try {
+      await query.refreshAndWait();
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   if (!profile) {
     const goBack = () => (router.canGoBack() ? router.back() : router.replace('/feed'));
-    return (
+    return query.isLoading ? (
+      <View style={[styles.skeletonPage, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.topBar}>
+          <Skeleton width={38} height={38} radius={19} />
+          <Skeleton width={72} height={11} />
+          <View style={styles.iconPlaceholder} />
+        </View>
+        <View style={styles.identity}>
+          <Skeleton width={84} height={84} radius={42} />
+          <Skeleton width="48%" height={22} />
+          <Skeleton width="32%" height={11} />
+        </View>
+        <Skeleton width="100%" height={64} radius={radius.lg} />
+        <Skeleton width="100%" height={120} radius={radius.lg} />
+        <Skeleton width="100%" height={160} radius={radius.lg} />
+      </View>
+    ) : (
       <View style={styles.center}>
-        {query.isLoading ? (
-          <ActivityIndicator color={colors.gold} />
-        ) : query.error && !isNotFoundMessage(query.error) ? (
+        {query.error && !isNotFoundMessage(query.error) ? (
           <EmptyState
             icon="cloud-offline-outline"
             title="Couldn’t load this profile"
@@ -123,6 +140,7 @@ export default function UserProfileScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
             haptic="selection"
+            hitSlop={4}
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/feed'))}
             style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
@@ -133,6 +151,7 @@ export default function UserProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel="Edit profile"
               haptic="selection"
+              hitSlop={4}
               onPress={() => router.push('/profile')}
               style={styles.iconButton}>
               <Ionicons name="create-outline" size={17} color={colors.text} />
@@ -149,7 +168,7 @@ export default function UserProfileScreen() {
             uri={profile.avatarUrl}
             size={84}
           />
-          <Text style={styles.name}>{profile.displayName}</Text>
+          <Text accessibilityRole="header" style={styles.name}>{profile.displayName}</Text>
           <Text style={styles.handle}>@{profile.username}</Text>
           {memberSince ? <Text style={styles.joined}>Joined {memberSince}</Text> : null}
           {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
@@ -205,6 +224,8 @@ export default function UserProfileScreen() {
                   {profile.taste.directors.map((director) => (
                     <PressScale
                       key={director.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${director.name}, view filmography`}
                       haptic="selection"
                       onPress={() => router.push(`/person/${director.id}`)}
                       style={styles.directorCard}>
@@ -213,7 +234,8 @@ export default function UserProfileScreen() {
                           source={{ uri: posterUrl(director.profilePath, 'w185') ?? '' }}
                           style={styles.directorImage}
                           contentFit="cover"
-                          transition={150}
+                          transition={200}
+                          recyclingKey={`director:${director.id}`}
                         />
                       ) : (
                         <View style={[styles.directorImage, styles.directorFallback]}>
@@ -315,6 +337,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
+  },
+  skeletonPage: {
+    flex: 1,
+    backgroundColor: colors.ink,
+    paddingHorizontal: 20,
+    gap: 16,
   },
   content: { paddingHorizontal: 20, gap: 20 },
   topBar: {

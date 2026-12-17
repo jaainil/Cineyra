@@ -6,6 +6,7 @@ import Animated, {
   SlideInDown,
   useReducedMotion,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/components/ui/press-scale';
 import { EASE_SHEET } from '@/constants/motion';
@@ -27,6 +28,7 @@ export function RecommendationFeedbackSheet({
   onSelect: (action: FeedbackAction) => void;
 }) {
   const reducedMotion = useReducedMotion();
+  const insets = useSafeAreaInsets();
   const entering = useMemo(
     () => reducedMotion
       ? FadeIn.duration(180)
@@ -37,9 +39,12 @@ export function RecommendationFeedbackSheet({
     <Modal
       visible={!!movie}
       transparent
+      statusBarTranslucent
       animationType="fade"
       onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable
+        style={[styles.backdrop, { paddingBottom: Math.max(14, insets.bottom + 10) }]}
+        onPress={onClose}>
         <Pressable onPress={(event) => event.stopPropagation()}>
           <Animated.View style={styles.sheet} entering={entering}>
           <Text style={styles.eyebrow}>TUNE YOUR RECOMMENDATIONS</Text>
@@ -60,6 +65,9 @@ export function RecommendationFeedbackSheet({
               <PressScale
                 key={option.action}
                 accessibilityRole="button"
+                accessibilityLabel={`${option.label}. ${option.hint}`}
+                accessibilityState={{ disabled: !!busy }}
+                haptic="selection"
                 disabled={busy}
                 onPress={() => onSelect(option.action)}
                 style={[styles.option, busy && styles.disabled]}>
@@ -74,7 +82,11 @@ export function RecommendationFeedbackSheet({
               </PressScale>
             );
           })}
-          <PressScale accessibilityRole="button" onPress={onClose} style={styles.cancel}>
+          <PressScale
+            accessibilityRole="button"
+            haptic="selection"
+            onPress={onClose}
+            style={styles.cancel}>
             <Text style={styles.cancelText}>Cancel</Text>
           </PressScale>
           </Animated.View>
@@ -92,6 +104,9 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   sheet: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -149,7 +164,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   cancel: {
-    height: 40,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',

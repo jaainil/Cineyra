@@ -5,7 +5,7 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 
-import { posterUrl } from '@/constants/tokens';
+import { backdropUrl, posterUrl } from '@/constants/tokens';
 import { api, subscribeToApiMutations } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { PublicProfile, RecommendationFeed, TasteProfile } from '@/types/movie';
@@ -98,7 +98,10 @@ function createAccountStore(userId?: string) {
   function stage(feed: RecommendationFeed) {
     nextFeed = prepareLineup(feed, data.recommendations?.hero?.id);
     storedFeed({ base: feed, next: nextFeed, fetchedAt });
-    const backdrop = posterUrl(nextFeed.hero?.backdropPath ?? nextFeed.hero?.posterPath, 'w780');
+    const nextHero = nextFeed.hero;
+    const backdrop = nextHero?.backdropPath
+      ? backdropUrl(nextHero.backdropPath, 'w1280')
+      : posterUrl(nextHero?.posterPath, 'w780');
     if (backdrop) void Image.prefetch(backdrop, 'disk').catch(() => {});
   }
 

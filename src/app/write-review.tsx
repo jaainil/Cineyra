@@ -5,7 +5,6 @@ import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -223,6 +222,7 @@ export default function WriteReviewScreen() {
   const visibleResults = tagResults.filter(
     (person) => !tagged.some((item) => item.id === person.id)
   );
+  const vibeCapReached = vibes.length >= 3;
 
   if (!Number.isInteger(movieId) || movieId <= 0 || !title) {
     return (
@@ -248,13 +248,22 @@ export default function WriteReviewScreen() {
             <PressScale
               accessibilityRole="button"
               accessibilityLabel={isDirty ? 'Close and discard draft' : 'Close'}
+              haptic="selection"
+              hitSlop={4}
               onPress={() => router.back()}
               disabled={publishing}
               style={styles.close}>
               <Ionicons name="close" size={19} color={colors.text} />
             </PressScale>
-            <Text style={styles.headerTitle}>{initialBody ? 'Edit review' : 'New review'}</Text>
+            <Text accessibilityRole="header" style={styles.headerTitle}>
+              {initialBody ? 'Edit review' : 'New review'}
+            </Text>
             <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Publish review"
+              accessibilityState={{ busy: publishing, disabled: !canPublish }}
+              haptic="light"
+              hitSlop={4}
               onPress={() => void publish()}
               disabled={!canPublish}
               style={[
@@ -271,20 +280,30 @@ export default function WriteReviewScreen() {
             </PressScale>
           </View>
 
+          {publishError ? (
+            <View
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={styles.publishErrorWrap}>
+              <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
+              <Text style={styles.publishError}>{publishError}</Text>
+            </View>
+          ) : null}
+
           <KeyboardAwareScrollView
             style={styles.safe}
             bottomOffset={16}
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
-            {publishError ? (
-              <Text accessibilityLiveRegion="polite" style={styles.publishError}>
-                {publishError}
-              </Text>
-            ) : null}
             <View style={styles.movieCard}>
               {poster ? (
-                <Image source={{ uri: poster }} style={styles.poster} contentFit="cover" />
+                <Image
+                  source={{ uri: poster }}
+                  style={styles.poster}
+                  contentFit="cover"
+                  transition={200}
+                />
               ) : (
                 <View style={[styles.poster, styles.posterFallback]}>
                   <Ionicons name="film-outline" size={20} color={colors.textFaint} />
@@ -335,10 +354,22 @@ export default function WriteReviewScreen() {
               <Text style={styles.craftTitle}>How did it feel?</Text>
               <Text style={styles.hint}>Pick up to three vibes for your review. {vibes.length}/3 selected.</Text>
               <View style={styles.moodRow}>
-                {VIBES.map((vibe) => <Chip key={vibe} label={vibe} active={vibes.includes(vibe)} haptic
-                  onPress={() => setVibes((current) => current.includes(vibe)
-                    ? current.filter((item) => item !== vibe)
-                    : current.length < 3 ? [...current, vibe] : current)} />)}
+                {VIBES.map((vibe) => {
+                  const active = vibes.includes(vibe);
+                  const capped = vibeCapReached && !active;
+                  return (
+                    <Chip
+                      key={vibe}
+                      label={vibe}
+                      active={active}
+                      disabled={capped}
+                      haptic={!capped}
+                      onPress={() => setVibes((current) => current.includes(vibe)
+                        ? current.filter((item) => item !== vibe)
+                        : current.length < 3 ? [...current, vibe] : current)}
+                    />
+                  );
+                })}
               </View>
             </View>
 
@@ -394,6 +425,7 @@ export default function WriteReviewScreen() {
               <View style={styles.tagSearchRow}>
                 <Ionicons name="search" size={15} color={colors.textFaint} />
                 <TextInput
+                  accessibilityLabel="Search people to tag"
                   value={tagQuery}
                   onChangeText={changeTagQuery}
                   placeholder="Search by name or @username"
@@ -442,6 +474,7 @@ export default function WriteReviewScreen() {
 
             <View style={styles.inputWrap}>
               <TextInput
+                accessibilityLabel="Review body"
                 value={body}
                 onChangeText={setBody}
                 placeholder="What stayed with you? Was it the performances, a scene, the ending…"
@@ -492,20 +525,22 @@ function GenreRatingRow({
         {Array.from({ length: 10 }, (_, index) => {
           const score = index + 1;
           const active = (value ?? 0) >= score;
-          return (
-            <Pressable
-              key={score}
-              accessibilityLabel={`${label} ${score} out of 10`}
-              onPress={() => {
-                void Haptics.selectionAsync();
-                onChange(score);
-              }}
-              style={[styles.craftSegment, active && styles.craftSegmentActive]}>
-              <Text style={[styles.craftSegmentText, active && styles.craftSegmentTextActive]}>
-                {score}
-              </Text>
-            </Pressable>
-          );
+           return (
+             <PressScale
+               key={score}
+               accessibilityRole="button"
+               accessibilityLabel={`${label} ${score} out of 10`}
+               accessibilityState={{ selected: active }}
+               haptic="selection"
+               hitSlop={{ top: 6, bottom: 6 }}
+               onPress={() => onChange(score)}
+               containerStyle={styles.craftSegmentWrap}
+               style={[styles.craftSegment, active && styles.craftSegmentActive]}>
+               <Text style={[styles.craftSegmentText, active && styles.craftSegmentTextActive]}>
+                 {score}
+               </Text>
+             </PressScale>
+           );
         })}
       </View>
     </View>
@@ -538,9 +573,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
   },
   publishTop: {
-    minWidth: 66,
-    height: 32,
-    paddingHorizontal: 12,
+    minWidth: 70,
+    minHeight: 40,
+    paddingHorizontal: 14,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
     alignItems: 'center',
@@ -557,11 +592,23 @@ const styles = StyleSheet.create({
   publishTopTextDisabled: {
     color: colors.textFaint,
   },
+  publishErrorWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radius.sm,
+    backgroundColor: colors.dangerTint,
+  },
   publishError: {
+    flex: 1,
     color: colors.danger,
     fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   content: {
     padding: 20,
@@ -672,9 +719,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 3,
   },
+  craftSegmentWrap: { flex: 1 },
   craftSegment: {
-    flex: 1,
-    height: 26,
+    height: 30,
     borderRadius: 6,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -689,7 +736,7 @@ const styles = StyleSheet.create({
   craftSegmentText: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 9,
+    fontSize: 10,
   },
   craftSegmentTextActive: {
     color: colors.ink,
@@ -722,7 +769,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 10,
-    height: 38,
+    minHeight: 42,
     borderRadius: radius.md,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -812,5 +859,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
   },
-  pressed: { opacity: 0.85 },
 });

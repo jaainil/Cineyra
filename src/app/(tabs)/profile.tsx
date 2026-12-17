@@ -25,7 +25,7 @@ import { AuthWall } from '@/components/ui/auth-wall';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { MovieRail } from '@/components/ui/movie-rail';
-import { PressScale } from '@/components/ui/press-scale';
+import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
 import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -100,9 +100,9 @@ export default function ProfileScreen() {
         title="Your watchlist, ratings and reviews."
         subtitle="Sign in to keep a diary of films you have watched and rate them out of 10."
         bullets={[
-          'Your watchlist, ratings and reviews in one place',
+          'Watchlist, ratings and reviews in one place',
           'A profile the community can discover',
-          'Your ratings, favourites and history in one place',
+          'Your favourite films and series saved as a canon',
         ]}
       />
     );
@@ -110,8 +110,11 @@ export default function ProfileScreen() {
 
   async function onRefresh() {
     setRefreshing(true);
-    await Promise.all([refreshProfile(), refreshLibrary()]);
-    setRefreshing(false);
+    try {
+      await Promise.all([refreshProfile(), refreshLibrary()]);
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   function startEditing() {
@@ -135,8 +138,10 @@ export default function ProfileScreen() {
         },
       });
       setEditing(false);
+      triggerHaptic('success');
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save profile. Try again in a moment.');
+      triggerHaptic('error');
     } finally {
       setSaving(false);
     }
@@ -222,6 +227,8 @@ export default function ProfileScreen() {
         <PressScale
           accessibilityRole="button"
           accessibilityLabel="Sign out"
+          haptic="selection"
+          hitSlop={6}
           onPress={() => void confirmSignOut()}
           style={styles.signOutTop}>
           <Ionicons name="log-out-outline" size={16} color={colors.textFaint} />
@@ -241,7 +248,7 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <Text style={styles.name}>{profile?.displayName ?? user.name}</Text>
+        <Text accessibilityRole="header" style={styles.name}>{profile?.displayName ?? user.name}</Text>
         <Text style={styles.handle}>
           @{profile?.username ?? 'setting up…'}
           {memberSince ? ` · joined ${memberSince}` : ''}
@@ -254,13 +261,17 @@ export default function ProfileScreen() {
             accessibilityLabel="View your public profile"
             disabled={!profile}
             haptic="selection"
+            hitSlop={4}
             onPress={() => profile && router.push(`/user/${profile.username}`)}
             style={[styles.ghostButton, !profile && styles.disabledHint]}>
             <Ionicons name="person-outline" size={14} color={colors.text} />
             <Text style={styles.ghostText}>Your profile</Text>
           </PressScale>
           <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Edit profile"
             haptic="selection"
+            hitSlop={4}
             onPress={startEditing}
             style={styles.ghostButton}>
             <Ionicons name="pencil-outline" size={13} color={colors.text} />
@@ -274,6 +285,7 @@ export default function ProfileScreen() {
           <Text style={styles.editTitle}>Edit profile</Text>
           <Text style={styles.fieldLabel}>Display name</Text>
           <TextInput
+            accessibilityLabel="Display name"
             value={displayName}
             onChangeText={setDisplayName}
             placeholder="Your name"
@@ -283,6 +295,7 @@ export default function ProfileScreen() {
           />
           <Text style={styles.fieldLabel}>Username</Text>
           <TextInput
+            accessibilityLabel="Username"
             value={handle}
             onChangeText={(value) => setHandle(value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
             placeholder="yourhandle"
@@ -295,6 +308,7 @@ export default function ProfileScreen() {
           />
           <Text style={styles.fieldLabel}>Bio</Text>
           <TextInput
+            accessibilityLabel="Bio"
             value={bio}
             onChangeText={setBio}
             placeholder="A line about the films you love…"
@@ -309,12 +323,21 @@ export default function ProfileScreen() {
           ) : null}
           <View style={styles.editActions}>
             <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Cancel editing"
+              haptic="selection"
+              hitSlop={4}
               onPress={() => setEditing(false)}
               containerStyle={styles.cancelButtonWrap}
               style={styles.cancelButton}>
               <Text style={styles.cancelText}>Cancel</Text>
             </PressScale>
             <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Save profile changes"
+              accessibilityState={{ busy: saving, disabled: saving }}
+              haptic="light"
+              hitSlop={4}
               onPress={() => void saveProfile()}
               disabled={saving}
               containerStyle={styles.saveButtonWrap}
@@ -391,6 +414,7 @@ export default function ProfileScreen() {
             <PressScale
               accessibilityRole="button"
               haptic="selection"
+              hitSlop={8}
               onPress={() => router.push('/for-you')}
               style={styles.dnaMoodButton}>
               <Ionicons name="color-wand-outline" size={13} color={colors.gold} />
@@ -411,6 +435,7 @@ export default function ProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel="Edit taste profile"
               haptic="selection"
+              hitSlop={8}
               onPress={() => router.push('/onboarding?edit=1')}
               style={styles.tasteEditButton}>
               <Ionicons name="options-outline" size={14} color={colors.gold} />
@@ -444,6 +469,8 @@ export default function ProfileScreen() {
         </View>
       ) : (
         <PressScale
+          accessibilityRole="button"
+          accessibilityLabel="Build your taste profile"
           haptic="selection"
           onPress={() => router.push('/onboarding')}
           style={styles.tastePrompt}>
@@ -505,11 +532,7 @@ export default function ProfileScreen() {
           actionLabel={reviews.length ? 'See all' : undefined}
           onAction={() => router.push('/library-sheet?segment=reviews')}
         />
-        {profileLoading && !profile ? (
-          <ActivityIndicator style={styles.loading} color={colors.gold} />
-        ) : profileError && !profile ? (
-          <Text style={styles.promptBody}>{profileError}</Text>
-        ) : reviews.length ? (
+        {reviews.length ? (
           <View style={styles.reviewList}>
             {reviews.slice(0, 3).map((review) => (
               <ReviewCard key={review.id} review={review} compact />
@@ -614,7 +637,7 @@ function DnaBarFill({ affinity }: { affinity: number }) {
       progress.set(1);
       return;
     }
-    progress.set(withTiming(1, { duration: 420, easing: EASE_OUT }));
+    progress.set(withTiming(1, { duration: DURATION.move, easing: EASE_OUT }));
   }, [progress, reducedMotion]);
 
   const fillStyle = useAnimatedStyle(() => ({
@@ -632,36 +655,46 @@ function DnaBarFill({ affinity }: { affinity: number }) {
   );
 }
 
-function SettingsRow({
-  icon,
-  label,
-  value,
-  danger,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  value?: string;
-  danger?: boolean;
-  onPress?: () => void;
-}) {
-  return (
-    <PressScale
-      onPress={onPress}
-      disabled={!onPress}
-      haptic={onPress ? 'selection' : 'none'}
-      style={styles.settingsRow}>
-      <Ionicons name={icon} size={17} color={danger ? colors.danger : colors.textSecondary} />
-      <Text style={[styles.settingsLabel, danger && styles.settingsLabelDanger]}>{label}</Text>
-      <Text style={styles.settingsValue} numberOfLines={1}>
-        {value ?? ''}
-      </Text>
-      {onPress ? (
-        <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
-      ) : null}
-    </PressScale>
-  );
-}
+ function SettingsRow({
+   icon,
+   label,
+   value,
+   danger,
+   onPress,
+ }: {
+   icon: keyof typeof Ionicons.glyphMap;
+   label: string;
+   value?: string;
+   danger?: boolean;
+   onPress?: () => void;
+ }) {
+   if (!onPress) {
+     return (
+       <View style={styles.settingsRow}>
+         <Ionicons name={icon} size={17} color={danger ? colors.danger : colors.textSecondary} />
+         <Text style={[styles.settingsLabel, danger && styles.settingsLabelDanger]}>{label}</Text>
+         <Text style={styles.settingsValue} numberOfLines={1}>
+           {value ?? ''}
+         </Text>
+       </View>
+     );
+   }
+   return (
+     <PressScale
+       accessibilityRole="button"
+       accessibilityLabel={value ? `${label}, ${value}` : label}
+       haptic={danger ? 'medium' : 'selection'}
+       onPress={onPress}
+       style={styles.settingsRow}>
+       <Ionicons name={icon} size={17} color={danger ? colors.danger : colors.textSecondary} />
+       <Text style={[styles.settingsLabel, danger && styles.settingsLabelDanger]}>{label}</Text>
+       <Text style={styles.settingsValue} numberOfLines={1}>
+         {value ?? ''}
+       </Text>
+       <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
+     </PressScale>
+   );
+ }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
@@ -693,9 +726,9 @@ const styles = StyleSheet.create({
     letterSpacing: 1.6,
   },
   signOutTop: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -752,7 +785,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 34,
+    minHeight: 36,
     paddingHorizontal: 12,
     borderRadius: radius.pill,
     backgroundColor: colors.panel,
@@ -807,7 +840,7 @@ const styles = StyleSheet.create({
   },
   cancelButtonWrap: { flex: 1 },
   cancelButton: {
-    height: 38,
+    minHeight: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -822,7 +855,7 @@ const styles = StyleSheet.create({
   },
   saveButtonWrap: { flex: 1.4 },
   saveButton: {
-    height: 38,
+    minHeight: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -883,7 +916,7 @@ const styles = StyleSheet.create({
   watchTimeEyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
+    fontSize: 10,
     letterSpacing: 1.3,
   },
   watchTimeValue: {
@@ -915,7 +948,7 @@ const styles = StyleSheet.create({
   dnaEyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
+    fontSize: 10,
     letterSpacing: 1.3,
   },
   dnaTitle: {
@@ -944,7 +977,7 @@ const styles = StyleSheet.create({
   dnaColumnTitle: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 8.5,
+    fontSize: 9.5,
     letterSpacing: 1,
   },
   dnaBarRow: { gap: 3 },
@@ -958,12 +991,12 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   dnaBarValue: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 9.5,
   },
   dnaBarTrack: {
     height: 4,
@@ -1028,7 +1061,7 @@ const styles = StyleSheet.create({
   tasteEyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
+    fontSize: 10,
     letterSpacing: 1.3,
   },
   tasteSummary: {
@@ -1174,9 +1207,8 @@ const styles = StyleSheet.create({
   version: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 9.5,
+    fontSize: 10,
     textAlign: 'center',
     opacity: 0.7,
   },
-  pressed: { opacity: 0.7 },
 });

@@ -16,7 +16,7 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
-import Animated, { css } from 'react-native-reanimated';
+import Animated, { css, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
@@ -59,6 +59,7 @@ function finishAuth(returnTo?: string) {
 
 export default function SignInScreen() {
   const { user, isLoading, signIn, signUp, signOut, resendVerification, verifyEmailCode } = useAuth();
+  const reducedMotion = useReducedMotion();
   const params = useLocalSearchParams<{ mode?: string; returnTo?: string }>();
   const [mode, setMode] = useState<Mode>(params.mode === 'signup' ? 'signup' : 'signin');
   const identifierRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -73,6 +74,7 @@ export default function SignInScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const [code, setCode] = useState('');
+  const [codeFocused, setCodeFocused] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState<string | null>(null);
 
@@ -93,8 +95,10 @@ export default function SignInScreen() {
     if (result.ok) {
       setError(null);
       setNotice(`We sent another verification email to ${pendingEmail}. Check spam if it is not there.`);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } else {
       setError(result.error);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     }
   }
 
@@ -112,6 +116,7 @@ export default function SignInScreen() {
     setVerifying(false);
     if (!result.ok) {
       setError(result.error);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
     }
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -204,25 +209,25 @@ export default function SignInScreen() {
           source={{ uri: posters[0] }}
           style={[styles.backdrop, styles.backdropA]}
           contentFit="cover"
-          transition={400}
+          transition={reducedMotion ? 0 : 300}
         />
         <Image
           source={{ uri: posters[1] }}
           style={[styles.backdrop, styles.backdropB]}
           contentFit="cover"
-          transition={400}
+          transition={reducedMotion ? 0 : 300}
         />
         <Image
           source={{ uri: posters[2] }}
           style={[styles.backdrop, styles.backdropC]}
           contentFit="cover"
-          transition={400}
+          transition={reducedMotion ? 0 : 300}
         />
         <Image
           source={{ uri: posters[3] }}
           style={[styles.backdrop, styles.backdropD]}
           contentFit="cover"
-          transition={400}
+          transition={reducedMotion ? 0 : 300}
         />
         <LinearGradient
           colors={['rgba(8,8,11,0.35)', 'rgba(8,8,11,0.86)', colors.ink]}
@@ -246,6 +251,7 @@ export default function SignInScreen() {
               accessibilityRole="button"
               accessibilityLabel="Close"
               haptic="selection"
+              hitSlop={4}
               onPress={leaveScreen}
               style={styles.closeButton}>
               <Ionicons name="close" size={19} color={colors.text} />
@@ -282,13 +288,19 @@ export default function SignInScreen() {
                 <Text style={styles.signedInEmail}>{user.email}</Text>
                 <PressScale
                   accessibilityRole="button"
-                  haptic="selection"
+                  haptic="light"
                   onPress={() => finishAuth(params.returnTo)}
                   style={styles.cta}>
                   <Text style={styles.ctaText}>{params.returnTo ? 'Continue' : 'Go to my account'}</Text>
                   <Ionicons name="arrow-forward" size={16} color={colors.ink} />
                 </PressScale>
-                <PressScale accessibilityRole="button" onPress={() => void signOut()} style={styles.textButton}>
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign out"
+                  haptic="selection"
+                  hitSlop={4}
+                  onPress={() => void signOut()}
+                  style={styles.textButton}>
                   <Text style={styles.textButtonLabel}>Sign out</Text>
                 </PressScale>
               </GlassSurface>
@@ -350,6 +362,8 @@ export default function SignInScreen() {
                     <PressScale
                       accessibilityRole="button"
                       accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      haptic="selection"
+                      hitSlop={4}
                       style={styles.passwordToggle}
                       onPress={() => setShowPassword((v) => !v)}>
                       <Ionicons
@@ -364,7 +378,9 @@ export default function SignInScreen() {
                 {!isSignup ? (
                   <PressScale
                     accessibilityRole="button"
+                    accessibilityLabel="Forgot password"
                     haptic="selection"
+                    hitSlop={4}
                     onPress={() => router.push('/forgot-password')}
                     containerStyle={styles.forgotButtonWrap}
                     style={styles.forgotButton}>
@@ -373,38 +389,56 @@ export default function SignInScreen() {
                 ) : null}
 
                 {notice ? (
-                  <View style={styles.verifyBox}>
+                  <View accessibilityLiveRegion="polite" style={styles.verifyBox}>
                     <Ionicons name="mail-unread-outline" size={18} color={colors.gold} />
                     <View style={styles.verifyText}>
                       <Text style={styles.verifyTitle}>Verify your email</Text>
                       <Text style={styles.verifyBody}>{notice}</Text>
                       <View style={styles.codeRow}>
-                        <TextInput
-                          accessibilityLabel="Verification code"
-                          value={code}
-                          onChangeText={(value) => setCode(value.replace(/[^0-9]/g, ''))}
-                          placeholder="6-digit code"
-                          placeholderTextColor={colors.textFaint}
-                          keyboardType="number-pad"
-                          autoComplete="one-time-code"
-                          textContentType="oneTimeCode"
-                          maxLength={8}
-                          style={styles.codeInput}
-                          selectionColor={colors.gold}
-                          returnKeyType="done"
-                          onSubmitEditing={() => void verify()}
-                        />
+                        <Animated.View
+                          style={[
+                            styles.codeInputWrap,
+                            fieldMotion.wrap,
+                            codeFocused && styles.inputWrapFocused,
+                          ]}>
+                          <TextInput
+                            accessibilityLabel="Verification code"
+                            value={code}
+                            onChangeText={(value) => setCode(value.replace(/[^0-9]/g, ''))}
+                            onFocus={() => setCodeFocused(true)}
+                            onBlur={() => setCodeFocused(false)}
+                            placeholder="6-digit code"
+                            placeholderTextColor={colors.textFaint}
+                            keyboardType="number-pad"
+                            autoComplete="one-time-code"
+                            textContentType="oneTimeCode"
+                            maxLength={8}
+                            style={styles.codeInput}
+                            selectionColor={colors.gold}
+                            returnKeyType="done"
+                            onSubmitEditing={() => void verify()}
+                          />
+                        </Animated.View>
                         <PressScale
                           accessibilityRole="button"
+                          accessibilityLabel="Verify code"
+                          accessibilityState={{
+                            busy: verifying,
+                            disabled: verifying || code.length < 4 || !pendingEmail,
+                          }}
+                          haptic="light"
+                          hitSlop={4}
                           disabled={verifying || code.length < 4 || !pendingEmail}
                           onPress={() => void verify()}
                           style={[
                             styles.codeButton,
                             (verifying || code.length < 4 || !pendingEmail) && styles.codeButtonDisabled,
                           ]}>
-                          <Text style={styles.codeButtonText}>
-                            {verifying ? 'Checking…' : 'Verify'}
-                          </Text>
+                          {verifying ? (
+                            <ActivityIndicator size="small" color={colors.ink} />
+                          ) : (
+                            <Text style={styles.codeButtonText}>Verify</Text>
+                          )}
                         </PressScale>
                       </View>
                       {!pendingEmail ? (
@@ -415,6 +449,10 @@ export default function SignInScreen() {
                       <View style={styles.verifyActions}>
                         <PressScale
                           accessibilityRole="button"
+                          accessibilityLabel="Resend verification email"
+                          accessibilityState={{ busy: resending, disabled: resending || !pendingEmail }}
+                          haptic="selection"
+                          hitSlop={4}
                           disabled={resending || !pendingEmail}
                           onPress={() => void resend()}
                           style={styles.verifyAction}>
@@ -425,6 +463,7 @@ export default function SignInScreen() {
                         <PressScale
                           accessibilityRole="button"
                           haptic="selection"
+                          hitSlop={4}
                           onPress={() => {
                             setNotice(null);
                             setError(null);
@@ -439,7 +478,7 @@ export default function SignInScreen() {
                 ) : null}
 
                 {verified ? (
-                  <View style={styles.successBox}>
+                  <View accessibilityLiveRegion="polite" style={styles.successBox}>
                     <Ionicons name="checkmark-circle" size={16} color={colors.success} />
                     <Text style={styles.successText}>{verified}</Text>
                   </View>
@@ -456,6 +495,7 @@ export default function SignInScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={isSignup ? 'Create account' : 'Sign in'}
                   accessibilityState={{ busy, disabled: busy }}
+                  haptic="light"
                   testID="sign-in-submit"
                   disabled={busy}
                   onPress={() => void submit()}
@@ -475,27 +515,35 @@ export default function SignInScreen() {
               </GlassSurface>
             )}
 
-            <PressScale accessibilityRole="button" haptic="selection" onPress={leaveScreen} style={styles.guestButton}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Continue as guest"
+              haptic="selection"
+              hitSlop={4}
+              onPress={leaveScreen}
+              style={styles.guestButton}>
               <Text style={styles.guestLabel}>Continue as guest</Text>
             </PressScale>
 
-            <Text style={styles.legalLinks}>
-              By continuing you agree to our{' '}
-              <Text
+            <View style={styles.legalLinks}>
+              <Text style={styles.legalText}>By continuing you agree to our </Text>
+              <PressScale
                 accessibilityRole="link"
-                onPress={() => router.push('/legal/terms')}
-                style={styles.legalLink}>
-                Terms of Use
-              </Text>{' '}
-              and{' '}
-              <Text
+                haptic="selection"
+                hitSlop={6}
+                onPress={() => router.push('/legal/terms')}>
+                <Text style={styles.legalLink}>Terms of Use</Text>
+              </PressScale>
+              <Text style={styles.legalText}> and </Text>
+              <PressScale
                 accessibilityRole="link"
-                onPress={() => router.push('/legal/privacy')}
-                style={styles.legalLink}>
-                Privacy Policy
-              </Text>
-              .
-            </Text>
+                haptic="selection"
+                hitSlop={6}
+                onPress={() => router.push('/legal/privacy')}>
+                <Text style={styles.legalLink}>Privacy Policy</Text>
+              </PressScale>
+              <Text style={styles.legalText}>.</Text>
+            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -705,8 +753,8 @@ const styles = StyleSheet.create({
     minHeight: 46,
   },
   inputWrapFocused: {
-    borderColor: 'rgba(233,182,76,0.55)',
-    backgroundColor: 'rgba(233,182,76,0.04)',
+    borderColor: colors.goldBorderStrong,
+    backgroundColor: colors.goldWash,
   },
   input: {
     flex: 1,
@@ -741,7 +789,7 @@ const styles = StyleSheet.create({
   },
   forgotButtonWrap: { alignSelf: 'flex-end' },
   forgotButton: {
-    minHeight: 32,
+    minHeight: 40,
     justifyContent: 'center',
   },
   forgotText: {
@@ -785,7 +833,7 @@ const styles = StyleSheet.create({
     columnGap: spacing.lg,
   },
   verifyAction: {
-    minHeight: 36,
+    minHeight: 40,
     justifyContent: 'center',
   },
   verifyActionText: {
@@ -800,21 +848,27 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingTop: 6,
   },
-  codeInput: {
+  codeInputWrap: {
     flexGrow: 1,
     minWidth: 125,
-    minHeight: 42,
+    minHeight: 44,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(233,182,76,0.35)',
     backgroundColor: 'rgba(8,8,11,0.5)',
-    paddingHorizontal: 10,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  codeInput: {
     color: colors.text,
     fontFamily: fonts.semibold,
     fontSize: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    minHeight: 44,
   },
   codeButton: {
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -871,20 +925,26 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   legalLinks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  legalText: {
     color: colors.textFaint,
     fontFamily: fonts.body,
     fontSize: 11.5,
     lineHeight: 17,
-    textAlign: 'center',
-    paddingHorizontal: spacing.sm,
   },
   legalLink: {
     color: colors.gold,
     fontFamily: fonts.medium,
+    fontSize: 11.5,
   },
   guestButton: {
     alignSelf: 'center',
-    minHeight: 36,
+    minHeight: 44,
     justifyContent: 'center',
   },
   guestLabel: {
@@ -922,7 +982,7 @@ const styles = StyleSheet.create({
   textButton: {
     alignSelf: 'center',
     padding: spacing.sm,
-    minHeight: 36,
+    minHeight: 44,
     justifyContent: 'center',
   },
   textButtonLabel: {

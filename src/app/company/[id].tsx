@@ -3,7 +3,6 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import {
-  ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
@@ -15,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PosterCard } from '@/components/ui/poster-card';
 import { PressScale } from '@/components/ui/press-scale';
+import { Skeleton } from '@/components/ui/skeleton';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { useLibrary } from '@/lib/library-context';
@@ -37,28 +37,56 @@ export default function CompanyScreen() {
   const company = query.data;
 
   if (!company) {
+    if (query.isLoading) {
+      const fallbackCard = (Math.min(width, 1100) - 40 - 24) / 3;
+      return (
+        <View style={styles.root}>
+          <View style={[styles.loading, { paddingTop: insets.top + 8 }]}>
+            <View style={styles.topBar}>
+              <Skeleton width={38} height={38} radius={19} />
+              <Skeleton width={110} height={11} />
+              <View style={styles.iconPlaceholder} />
+            </View>
+            <View style={styles.identity}>
+              <Skeleton width={76} height={76} radius={radius.lg} />
+              <View style={[styles.identityText, { gap: 8 }]}>
+                <Skeleton width="72%" height={22} />
+                <Skeleton width="48%" height={10} />
+              </View>
+            </View>
+            <Skeleton width="100%" height={64} radius={radius.lg} />
+            <View style={styles.loadingGrid}>
+              {[0, 1, 2].map((index) => (
+                <Skeleton
+                  key={index}
+                  width={fallbackCard}
+                  height={fallbackCard * 1.5}
+                  radius={radius.md}
+                />
+              ))}
+            </View>
+          </View>
+        </View>
+      );
+    }
     return (
       <View style={styles.center}>
-        {query.isLoading ? (
-          <ActivityIndicator color={colors.gold} />
+        {query.error && !/not found/i.test(query.error) ? (
+          <EmptyState
+            icon="cloud-offline-outline"
+            title="Couldn’t load this studio"
+            body={query.error}
+            actionLabel="Retry"
+            onAction={query.refresh}
+          />
         ) : (
-          query.error && !/not found/i.test(query.error) ? (
-            <EmptyState
-              icon="cloud-offline-outline"
-              title="Couldn’t load this studio"
-              body={query.error}
-              actionLabel="Retry"
-              onAction={query.refresh}
-            />
-          ) : (
-            <EmptyState
-              icon="business-outline"
-              title="Studio not found"
-              body="We could not load this production house right now."
-              actionLabel="Go back"
-              onAction={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            />
-          )
+          <EmptyState
+            icon="business-outline"
+            title="Studio not found"
+            body="We could not load this production house right now."
+            actionLabel="Go back"
+            onAction={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          />
         )}
       </View>
     );
@@ -91,6 +119,7 @@ export default function CompanyScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
                 haptic="selection"
+                hitSlop={4}
                 onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
                 style={styles.iconButton}>
                 <Ionicons name="arrow-back" size={19} color={colors.text} />
@@ -106,7 +135,8 @@ export default function CompanyScreen() {
                     source={{ uri: logo }}
                     style={styles.logo}
                     contentFit="contain"
-                    transition={250}
+                    transition={200}
+                    recyclingKey={`company:${company.id}`}
                   />
                 </View>
               ) : (
@@ -115,12 +145,14 @@ export default function CompanyScreen() {
                 </View>
               )}
               <View style={styles.identityText}>
-                <Text style={styles.name}>{company.name}</Text>
+                <Text accessibilityRole="header" style={styles.name}>{company.name}</Text>
                 {meta ? <Text style={styles.meta}>{meta}</Text> : null}
                 {company.homepage ? (
                   <PressScale
                     accessibilityRole="link"
+                    accessibilityLabel="Open official website"
                     haptic="selection"
+                    hitSlop={8}
                     containerStyle={styles.websiteWrap}
                     onPress={() => {
                       // Defense in depth: the API already filters to HTTPS,
@@ -151,7 +183,7 @@ export default function CompanyScreen() {
             <View style={styles.sectionHead}>
               <View style={styles.sectionHeadText}>
                 <Text style={styles.eyebrow}>Films</Text>
-                <Text style={styles.sectionTitle}>From this studio</Text>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>From this studio</Text>
               </View>
               <Text style={styles.count}>{company.movies.length}</Text>
             </View>
@@ -165,12 +197,7 @@ export default function CompanyScreen() {
           />
         }
         renderItem={({ item }) => (
-          <PosterCard
-            movie={item}
-            width={cardWidth}
-            entry={getEntry(item.id)}
-            onPress={() => router.push(`/movie/${item.id}`)}
-          />
+          <PosterCard movie={item} width={cardWidth} entry={getEntry(item.id)} />
         )}
       />
     </View>
@@ -188,6 +215,15 @@ const styles = StyleSheet.create({
   },
   content: { paddingHorizontal: 20 },
   header: { gap: 18, paddingBottom: 18 },
+  loading: {
+    flex: 1,
+    paddingHorizontal: 20,
+    gap: 18,
+  },
+  loadingGrid: {
+    flexDirection: 'row',
+    gap: 12,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -243,11 +279,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    minHeight: 28,
   },
   websiteText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10.5,
+    fontSize: 11.5,
   },
   section: { gap: 8 },
   eyebrow: {
@@ -280,5 +317,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     paddingBottom: 4,
   },
-  pressed: { opacity: 0.7 },
 });

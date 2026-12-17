@@ -17,7 +17,7 @@ import { DiscoveryScreen, discoveryStyles } from '@/components/ui/discovery-scre
 import { LibraryCard } from '@/components/ui/library-card';
 import { PressScale } from '@/components/ui/press-scale';
 import { ReviewCard } from '@/components/ui/review-card';
-import { PosterGridSkeleton } from '@/components/ui/skeleton';
+import { PosterGridSkeleton, Skeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius } from '@/constants/tokens';
 import { useLibrary } from '@/lib/library-context';
 import { useAccountData } from '@/lib/account-data';
@@ -72,8 +72,34 @@ export default function LibrarySheetScreen() {
   return requested === 'reviews' ? <ReviewsSheet /> : <MoviesSheet requested={requested} />;
 }
 
+function ReviewsSkeleton() {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.reviewsSkeleton}>
+      {[0, 1].map((index) => (
+        <View key={index} style={styles.reviewsSkeletonCard}>
+          <View style={styles.reviewsSkeletonHeader}>
+            <Skeleton width={30} height={30} radius={15} />
+            <Skeleton width="45%" height={11} />
+          </View>
+          <View style={styles.reviewsSkeletonBody}>
+            <Skeleton width={56} height={84} radius={8} />
+            <View style={styles.reviewsSkeletonLines}>
+              <Skeleton width="64%" height={12} />
+              <Skeleton width="100%" height={10} />
+              <Skeleton width="88%" height={10} />
+            </View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function ReviewsSheet() {
-  const { profile, profileLoading, profileError } = useAccountData();
+  const { profile, profileLoading, profileError, refreshProfile } = useAccountData();
   const [more, setMore] = useState<Review[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -99,15 +125,46 @@ function ReviewsSheet() {
   return (
     <DiscoveryScreen title="Your reviews">
       {reviews.map((review) => <ReviewCard key={review.id} review={review} />)}
-      {!reviews.length && (
-        <Text style={discoveryStyles.body}>
-          {profileLoading ? 'Loading reviews…' : profileError ?? 'Your published reviews will appear here.'}
-        </Text>
-      )}
+      {!reviews.length ? (
+        profileLoading ? (
+          <ReviewsSkeleton />
+        ) : profileError ? (
+          <EmptyState
+            compact
+            icon="cloud-offline-outline"
+            title="Couldn’t load your reviews"
+            body={profileError}
+            actionLabel="Retry"
+            onAction={refreshProfile}
+          />
+        ) : (
+          <Text style={discoveryStyles.body}>
+            Your published reviews will appear here.
+          </Text>
+        )
+      ) : null}
       {!exhausted && reviews.length < (profile?.stats.reviews ?? 0) && (
-        <Chip label={loading ? 'Loading…' : 'Load more'} disabled={loading} onPress={() => void loadMore()} />
+        <Chip
+          label={loading ? 'Loading…' : 'Load more'}
+          disabled={loading}
+          haptic
+          onPress={() => void loadMore()}
+        />
       )}
-      {!!error && <Text style={discoveryStyles.error}>{error}</Text>}
+      {!!error ? (
+        <View style={styles.reviewLoadError}>
+          <Text accessibilityLiveRegion="polite" style={discoveryStyles.error}>{error}</Text>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading more reviews"
+            haptic="selection"
+            hitSlop={6}
+            onPress={() => void loadMore()}
+            style={styles.retryInline}>
+            <Text style={styles.retryInlineText}>Try again</Text>
+          </PressScale>
+        </View>
+      ) : null}
     </DiscoveryScreen>
   );
 }
@@ -135,8 +192,11 @@ function MoviesSheet({ requested }: { requested: string }) {
 
   async function onRefresh() {
     setRefreshing(true);
-    await refresh();
-    setRefreshing(false);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   return (
@@ -146,9 +206,10 @@ function MoviesSheet({ requested }: { requested: string }) {
         <View style={styles.topBar}>
           <View style={styles.heading}>
             <Text style={styles.eyebrow}>{config.eyebrow}</Text>
-            <Text style={styles.title}>{config.title}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{config.title}</Text>
           </View>
           <PressScale
+            accessibilityRole="button"
             accessibilityLabel="Close"
             haptic="selection"
             hitSlop={10}
@@ -181,13 +242,7 @@ function MoviesSheet({ requested }: { requested: string }) {
             />
           }
           renderItem={({ item }) => (
-            <LibraryCard
-              entry={item}
-              width={cardWidth}
-              onPress={() => router.push(
-                item.mediaType === 'tv' ? `/tv/${item.movieId}` : `/movie/${item.movieId}`
-              )}
-            />
+            <LibraryCard entry={item} width={cardWidth} />
           )}
           ListEmptyComponent={
             isLoading && !all.length ? (
@@ -244,8 +299,8 @@ const styles = StyleSheet.create({
   eyebrow: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 9.5,
-    letterSpacing: 1.6,
+    fontSize: 10.5,
+    letterSpacing: 1.5,
   },
   title: {
     color: colors.text,
@@ -268,7 +323,7 @@ const styles = StyleSheet.create({
   count: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 12,
     marginTop: 4,
     marginBottom: 12,
   },
@@ -277,5 +332,39 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   list: { rowGap: GRID_ROW_GAP },
-  pressed: { opacity: 0.7 },
+  reviewsSkeleton: { gap: 12 },
+  reviewsSkeletonCard: {
+    padding: 12,
+    gap: 10,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  reviewsSkeletonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  reviewsSkeletonBody: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  reviewsSkeletonLines: { flex: 1, gap: 6, paddingTop: 2 },
+  reviewLoadError: { gap: 8, alignItems: 'flex-start' },
+  retryInline: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panelRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryInlineText: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+  },
 });

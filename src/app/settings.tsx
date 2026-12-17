@@ -12,7 +12,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
-import { PressScale } from '@/components/ui/press-scale';
+import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
+import { Skeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { LEGAL } from '@/constants/legal';
 import { useApi } from '@/hooks/use-api';
@@ -33,7 +34,7 @@ const DEFAULT_SETTINGS: UserSettings = {
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
-  const { user, signOut } = useAuth();
+  const { user, signOut, isLoading: authLoading } = useAuth();
   const settingsQuery = useApi<{ settings: UserSettings }>(user ? '/api/settings' : null);
   const blocksQuery = useApi<{ users: BlockedUser[] }>(user ? '/api/blocks' : null);
   const settings = settingsQuery.data?.settings ?? DEFAULT_SETTINGS;
@@ -44,6 +45,7 @@ export default function SettingsScreen() {
   const settingsWrite = useRef(false);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [unblockingId, setUnblockingId] = useState<string | null>(null);
 
   async function update(patch: Partial<UserSettings>) {
     if (settingsWrite.current || !settingsQuery.data) return;
@@ -58,9 +60,11 @@ export default function SettingsScreen() {
         body: patch,
       });
       settingsQuery.setData({ settings: result.settings });
+      triggerHaptic('selection');
     } catch (error) {
       settingsQuery.setData({ settings: previous });
       setSettingsError(error instanceof Error ? error.message : 'Could not save. Try again in a moment.');
+      triggerHaptic('error');
     } finally {
       settingsWrite.current = false;
       setSavingSettings(false);
@@ -112,23 +116,42 @@ export default function SettingsScreen() {
   }
 
   async function unblock(person: BlockedUser) {
+    if (unblockingId !== null) return;
+    setUnblockingId(person.id);
     try {
       await api('/api/blocks', { method: 'POST', body: { userId: person.id, blocked: false } });
       blocksQuery.setData({
         users: (blocksQuery.data?.users ?? []).filter((item) => item.id !== person.id),
       });
+      triggerHaptic('success');
     } catch (error) {
       setActionError(
         error instanceof Error ? `Could not unblock: ${error.message}` : 'Could not unblock. Try again.',
       );
+      triggerHaptic('error');
+    } finally {
+      setUnblockingId(null);
     }
   }
 
   if (!user) {
+    if (authLoading) {
+      return (
+        <View style={[styles.center, { paddingTop: insets.top }]}>
+          <ActivityIndicator color={colors.gold} />
+        </View>
+      );
+    }
     return (
       <View style={[styles.center, { paddingTop: insets.top }]}>
         <Text style={styles.emptyText}>Sign in to manage your account.</Text>
-        <PressScale haptic="selection" onPress={() => router.push('/sign-in')} style={styles.primaryButton}>
+        <PressScale
+          accessibilityRole="button"
+          accessibilityLabel="Sign in"
+          haptic="selection"
+          hitSlop={4}
+          onPress={() => router.push('/sign-in')}
+          style={styles.primaryButton}>
           <Text style={styles.primaryButtonText}>Sign in</Text>
         </PressScale>
         <View style={styles.signedOutLegal}>
@@ -165,6 +188,51 @@ export default function SettingsScreen() {
     );
   }
 
+  if (settingsQuery.isLoading && !settingsQuery.data) {
+    return (
+      <View style={styles.root}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 48 },
+          ]}
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.topBar}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              haptic="selection"
+              hitSlop={4}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+              style={styles.back}>
+              <Ionicons name="arrow-back" size={19} color={colors.text} />
+            </PressScale>
+            <Text style={styles.topTitle}>Settings</Text>
+            <View style={styles.placeholder} />
+          </View>
+          <Skeleton width="72%" height={28} />
+          {[0, 1, 2].map((section) => (
+            <View key={section} style={styles.section}>
+              <Skeleton width={82} height={10} />
+              <View style={styles.skeletonCard}>
+                {[0, 1, 2].map((row) => (
+                  <View key={row} style={styles.skeletonSettingRow}>
+                    <Skeleton width={18} height={18} radius={9} />
+                    <View style={styles.skeletonSettingText}>
+                      <Skeleton width="46%" height={11} />
+                      <Skeleton width="72%" height={9} />
+                    </View>
+                    <Skeleton width={36} height={20} radius={10} />
+                  </View>
+                ))}
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.root}>
       <ScrollView
@@ -178,6 +246,7 @@ export default function SettingsScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
             haptic="selection"
+            hitSlop={4}
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
             style={styles.back}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
@@ -190,14 +259,20 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        <Text style={styles.title}>Your account,{'\n'}your rules.</Text>
+        <Text accessibilityRole="header" style={styles.title}>Your account,{'\n'}your rules.</Text>
 
         <Section title="Privacy">
           {settingsQuery.error || settingsError ? (
             <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>{settingsQuery.error ?? settingsError}</Text>
           ) : null}
           {settingsQuery.error ? (
-            <PressScale accessibilityRole="button" onPress={settingsQuery.refresh} style={styles.ghostButton}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading privacy settings"
+              haptic="selection"
+              hitSlop={4}
+              onPress={settingsQuery.refresh}
+              style={styles.ghostButton}>
               <Text style={styles.ghostButtonText}>Retry loading privacy settings</Text>
             </PressScale>
           ) : null}
@@ -264,13 +339,30 @@ export default function SettingsScreen() {
               <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>
                 Couldn’t load blocked people. {blocksQuery.error}
               </Text>
-              <PressScale accessibilityRole="button" onPress={blocksQuery.refresh} style={styles.ghostButton}>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading blocked people"
+                haptic="selection"
+                hitSlop={4}
+                onPress={blocksQuery.refresh}
+                style={styles.ghostButton}>
                 <Text style={styles.ghostButtonText}>Retry</Text>
               </PressScale>
             </View>
-          ) : blocksQuery.isLoading ? (
-            <ActivityIndicator color={colors.gold} style={styles.loading} />
-          ) : blocksQuery.data?.users.length ? (
+           ) : blocksQuery.isLoading ? (
+             <View>
+               {[0, 1].map((index) => (
+                 <View key={index} style={styles.personRow}>
+                   <Skeleton width={34} height={34} radius={17} />
+                   <View style={styles.personText}>
+                     <Skeleton width="44%" height={11} />
+                     <Skeleton width="30%" height={9} />
+                   </View>
+                   <Skeleton width={64} height={28} radius={14} />
+                 </View>
+               ))}
+             </View>
+           ) : blocksQuery.data?.users.length ? (
             blocksQuery.data.users.map((person, index) => (
               <View key={person.id}>
                 {index > 0 ? <Divider /> : null}
@@ -289,13 +381,21 @@ export default function SettingsScreen() {
                       @{person.username}
                     </Text>
                   </View>
-                  <PressScale
-                    accessibilityRole="button"
-                    haptic="selection"
-                    onPress={() => void unblock(person)}
-                    style={styles.ghostButton}>
-                    <Text style={styles.ghostButtonText}>Unblock</Text>
-                  </PressScale>
+                   <PressScale
+                     accessibilityRole="button"
+                     accessibilityLabel={`Unblock ${person.displayName}`}
+                     accessibilityState={{ busy: unblockingId === person.id, disabled: unblockingId !== null }}
+                     haptic="selection"
+                     hitSlop={4}
+                     disabled={unblockingId !== null}
+                     onPress={() => void unblock(person)}
+                     style={styles.ghostButton}>
+                     {unblockingId === person.id ? (
+                       <ActivityIndicator size="small" color={colors.textSecondary} />
+                     ) : (
+                       <Text style={styles.ghostButtonText}>Unblock</Text>
+                     )}
+                   </PressScale>
                 </View>
               </View>
             ))
@@ -355,10 +455,12 @@ export default function SettingsScreen() {
           />
         </Section>
 
-        <PressScale
-          accessibilityRole="button"
-          onPress={() => void signOut()}
-          style={styles.signOut}>
+         <PressScale
+           accessibilityRole="button"
+           accessibilityLabel="Sign out"
+           haptic="selection"
+           onPress={() => void signOut()}
+           style={styles.signOut}>
           <Ionicons name="log-out-outline" size={17} color={colors.danger} />
           <Text style={styles.signOutText}>Sign out</Text>
         </PressScale>
@@ -374,7 +476,7 @@ export default function SettingsScreen() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
       <View style={styles.sectionBody}>{children}</View>
     </View>
   );
@@ -396,7 +498,7 @@ function ToggleRow({
   onValueChange: (value: boolean) => void;
 }) {
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, disabled && styles.rowDisabled]}>
       <Ionicons name={icon} size={18} color={colors.textSecondary} />
       <View style={styles.rowText}>
         <Text style={styles.rowLabel}>{label}</Text>
@@ -406,7 +508,9 @@ function ToggleRow({
         accessibilityLabel={label}
         disabled={disabled}
         value={value}
-        onValueChange={onValueChange}
+        onValueChange={(next) => {
+          if (!disabled) onValueChange(next);
+        }}
         trackColor={{ false: colors.panelRaised, true: 'rgba(233,182,76,0.55)' }}
         thumbColor={value ? colors.gold : colors.textFaint}
         ios_backgroundColor={colors.panelRaised}
@@ -433,8 +537,10 @@ function ActionRow({
   return (
     <PressScale
       accessibilityRole="button"
+      accessibilityLabel={hint ? `${label}. ${hint}` : label}
+      accessibilityState={{ busy: !!busy, disabled: !!busy }}
       disabled={busy}
-      haptic={danger ? 'none' : 'selection'}
+      haptic={danger ? 'medium' : 'selection'}
       onPress={onPress}
       style={[styles.row, busy && styles.busy]}>
       <Ionicons name={icon} size={18} color={danger ? colors.danger : colors.textSecondary} />
@@ -539,13 +645,14 @@ const styles = StyleSheet.create({
   personText: { flex: 1, gap: 1 },
   ghostButton: {
     paddingHorizontal: 11,
-    height: 30,
+    minHeight: 36,
     borderRadius: radius.pill,
     justifyContent: 'center',
+    alignItems: 'center',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
   },
-  ghostButtonText: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 10.5 },
+  ghostButtonText: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 11.5 },
   signOut: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -559,7 +666,7 @@ const styles = StyleSheet.create({
   },
   signOutText: { color: colors.danger, fontFamily: fonts.semibold, fontSize: 12.5 },
   primaryButton: {
-    height: 40,
+    minHeight: 44,
     paddingHorizontal: 18,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -570,7 +677,7 @@ const styles = StyleSheet.create({
   signedOutLegal: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 20 },
   signedOutLegalLink: {
     paddingHorizontal: 11,
-    height: 30,
+    minHeight: 36,
     justifyContent: 'center',
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
@@ -580,8 +687,25 @@ const styles = StyleSheet.create({
   footer: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 10.5,
     textAlign: 'center',
   },
   busy: { opacity: 0.6 },
+  rowDisabled: { opacity: 0.55 },
+  skeletonCard: {
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  skeletonSettingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    minHeight: 52,
+  },
+  skeletonSettingText: { flex: 1, gap: 5 },
 });

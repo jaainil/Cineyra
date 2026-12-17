@@ -49,21 +49,14 @@ export function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
   }, [onFinish]);
 
   const begin = useCallback(async () => {
-    // The overlay is painted underneath the native splash at this point, so
-    // hiding it reveals an identical frame before anything moves.
-    try {
-      await SplashScreen.hideAsync();
-    } catch {
-      // The overlay can still animate if the native splash is already gone.
-    }
-    if (!mounted.current) return;
-
-    let reduceMotion = false;
-    try {
-      reduceMotion = await AccessibilityInfo.isReduceMotionEnabled();
-    } catch {
-      // Treat an unavailable setting as motion allowed.
-    }
+    // Resolve reduce-motion alongside hiding the native splash so the overlay
+    // is never left waiting on a bridge round-trip after paint. The overlay is
+    // painted underneath the native splash, so hiding it reveals an identical
+    // frame before anything moves.
+    const [reduceMotion] = await Promise.all([
+      AccessibilityInfo.isReduceMotionEnabled().catch(() => false),
+      SplashScreen.hideAsync().catch(() => undefined),
+    ]);
     if (!mounted.current) return;
 
     if (reduceMotion) {
@@ -71,61 +64,65 @@ export function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
       return;
     }
 
+    const ease = Easing.bezier(0.23, 1, 0.32, 1);
     Animated.parallel([
       Animated.timing(markScale, {
         toValue: MARK_SCALE,
         duration: 480,
-        easing: Easing.out(Easing.cubic),
+        easing: ease,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(ringOpacity, {
         toValue: 0.45,
         duration: 360,
         delay: 70,
+        easing: ease,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(wordmarkOpacity, {
         toValue: 1,
         duration: 240,
         delay: 130,
+        easing: ease,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(wordmarkY, {
         toValue: 0,
         duration: 310,
         delay: 130,
-        easing: Easing.out(Easing.cubic),
+        easing: ease,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(ruleScale, {
         toValue: 1,
         duration: 260,
         delay: 190,
-        easing: Easing.out(Easing.cubic),
+        easing: ease,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(taglineOpacity, {
         toValue: 1,
         duration: 220,
         delay: 220,
+        easing: ease,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(taglineY, {
         toValue: 0,
         duration: 280,
         delay: 220,
-        easing: Easing.out(Easing.cubic),
+        easing: ease,
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }),
+      Animated.timing(overlayOpacity, {
+        toValue: 0,
+        duration: 220,
+        delay: 360,
+        easing: ease,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
     ]).start(({ finished: done }) => {
-      if (!done || !mounted.current) return;
-      Animated.timing(overlayOpacity, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }).start(({ finished: faded }) => {
-        if (faded) finish();
-      });
+      if (done && mounted.current) finish();
     });
   }, [
     finish,
@@ -171,6 +168,7 @@ export function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
 
   return (
     <Animated.View
+      accessible
       accessibilityLabel="Cineyra is loading"
       accessibilityViewIsModal
       onLayout={handleLayout}
@@ -252,8 +250,8 @@ const styles = StyleSheet.create({
     marginTop: 10,
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 8,
-    letterSpacing: 2.4,
+    fontSize: 9.5,
+    letterSpacing: 2,
     textAlign: 'center',
   },
 });

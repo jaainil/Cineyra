@@ -32,6 +32,8 @@ export function EmptyState({
         <PressScale
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
+          haptic="selection"
+          hitSlop={4}
           onPress={onAction}
           style={styles.action}>
           <Text style={styles.actionText}>{actionLabel}</Text>
@@ -52,6 +54,14 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xl,
   },
   iconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.goldTint,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
     marginBottom: spacing.xs,
   },
   title: {
@@ -69,9 +79,9 @@ const styles = StyleSheet.create({
   },
   action: {
     marginTop: spacing.sm,
-    paddingHorizontal: 16,
-    minHeight: 38,
-    paddingVertical: 7,
+    paddingHorizontal: 18,
+    minHeight: 44,
+    paddingVertical: 8,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
     borderWidth: StyleSheet.hairlineWidth,

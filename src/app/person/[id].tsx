@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   FlatList,
   StyleSheet,
@@ -33,6 +33,15 @@ export default function PersonScreen() {
   const [expanded, setExpanded] = useState(false);
 
   const person = query.data;
+  const knownFor = useMemo(
+    () => (person ? [...person.credits]
+      .filter((credit) => credit.character)
+      .sort((a, b) => b.popularity - a.popularity)
+      .slice(0, 10) : []),
+    [person]
+  );
+  const knownForFilms = knownFor.filter((credit) => credit.mediaType === 'movie');
+  const knownForSeries = knownFor.filter((credit) => credit.mediaType === 'tv');
 
   if (!person) {
     return (
@@ -93,12 +102,6 @@ export default function PersonScreen() {
   }
 
   const photo = posterUrl(person.profilePath, 'w342');
-  const knownFor = [...person.credits]
-    .filter((credit) => credit.character)
-    .sort((a, b) => b.popularity - a.popularity)
-    .slice(0, 10);
-  const knownForFilms = knownFor.filter((credit) => credit.mediaType === 'movie');
-  const knownForSeries = knownFor.filter((credit) => credit.mediaType === 'tv');
 
   return (
     <View style={styles.root}>
@@ -120,6 +123,7 @@ export default function PersonScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
             haptic="selection"
+            hitSlop={4}
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
             style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
@@ -134,7 +138,8 @@ export default function PersonScreen() {
               source={{ uri: photo }}
               style={styles.photo}
               contentFit="cover"
-              transition={250}
+              transition={200}
+              recyclingKey={`person:${person.id}`}
             />
           ) : (
             <View style={[styles.photo, styles.photoFallback]}>
@@ -142,7 +147,7 @@ export default function PersonScreen() {
             </View>
           )}
           <View style={styles.identityText}>
-            <Text style={styles.name}>{person.name}</Text>
+            <Text accessibilityRole="header" style={styles.name}>{person.name}</Text>
             {person.knownForDepartment ? (
               <Text style={styles.knownFor}>Known for {person.knownForDepartment}</Text>
             ) : null}
@@ -174,7 +179,14 @@ export default function PersonScreen() {
               {person.biography}
             </Text>
             {person.biography.length > 320 ? (
-              <PressScale onPress={() => setExpanded((value) => !value)}>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel={expanded ? 'Show less biography' : 'Read full biography'}
+                accessibilityState={{ expanded }}
+                haptic="selection"
+                hitSlop={8}
+                onPress={() => setExpanded((value) => !value)}
+                style={styles.moreButton}>
                 <Text style={styles.more}>{expanded ? 'Show less' : 'Read more'}</Text>
               </PressScale>
             ) : null}
@@ -225,12 +237,13 @@ export default function PersonScreen() {
                     onPress={() => router.push(`/${credit.mediaType}/${credit.id}`)}
                     style={styles.creditRow}>
                     {creditPoster ? (
-                      <Image
-                        source={{ uri: creditPoster }}
-                        style={styles.creditPoster}
-                        contentFit="cover"
-                        transition={150}
-                      />
+                    <Image
+                      source={{ uri: creditPoster }}
+                      style={styles.creditPoster}
+                      contentFit="cover"
+                      transition={200}
+                      recyclingKey={`credit:${credit.mediaType}:${credit.id}`}
+                    />
                     ) : (
                       <View style={[styles.creditPoster, styles.creditPosterFallback]}>
                         <Ionicons name="film-outline" size={18} color={colors.textFaint} />
@@ -343,11 +356,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 20,
   },
+  moreButton: {
+    alignSelf: 'flex-start',
+    minHeight: 32,
+    justifyContent: 'center',
+  },
   more: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 11,
-    paddingTop: 2,
+    fontSize: 11.5,
   },
   railWrap: { marginHorizontal: -20 },
   sectionHead: {
@@ -401,5 +418,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 10.5,
   },
-  pressed: { opacity: 0.7 },
 });

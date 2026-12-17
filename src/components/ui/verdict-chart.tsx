@@ -3,6 +3,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { ChartCard } from '@/components/ui/chart-card';
 import { arcPath, gapToDegrees, percentShares } from '@/components/ui/chart-utils';
+import { Reveal } from '@/components/ui/reveal';
 import { colors, fonts } from '@/constants/tokens';
 import { verdictMeta, type Verdict } from '@/lib/verdict';
 import type { CommunityStats } from '@/types/movie';
@@ -50,6 +51,7 @@ export function VerdictChart({ stats }: { stats?: CommunityStats | null }) {
   }
 
   return (
+    <Reveal>
     <ChartCard label="VERDICTS" meta={`${total} ${total === 1 ? 'vote' : 'votes'}`}>
       <View
         style={styles.gauge}
@@ -134,6 +136,7 @@ export function VerdictChart({ stats }: { stats?: CommunityStats | null }) {
         ))}
       </View>
     </ChartCard>
+    </Reveal>
   );
 }
 

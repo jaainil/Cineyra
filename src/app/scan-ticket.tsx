@@ -3,12 +3,12 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryInput, DiscoveryScreen, discoveryStyles as s } from '@/components/ui/discovery-screen';
-import { PressScale } from '@/components/ui/press-scale';
-import { colors, posterUrl } from '@/constants/tokens';
+import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
+import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { AI_MEDIA_REQUEST_TIMEOUT_MS } from '@/constants/uploads';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
 import { api } from '@/lib/api';
@@ -93,6 +93,7 @@ export default function ScanTicketScreen() {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read this image.');
+      triggerHaptic('error');
     } finally {
       setOperation(null);
     }
@@ -131,9 +132,11 @@ export default function ScanTicketScreen() {
         releaseDate: movie.releaseDate, status: 'watched', ticket: fields,
       } });
       await refresh();
+      triggerHaptic('success');
       router.replace(`/movie/${movie.id}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not log this screening.');
+      triggerHaptic('error');
     } finally {
       setOperation(null);
     }
@@ -149,29 +152,38 @@ export default function ScanTicketScreen() {
         <Chip icon="image-outline" label="Choose screenshot" disabled={busy} onPress={() => void scan(false)} />
         <Chip icon="camera-outline" label="Take photo" disabled={busy} onPress={() => void scan(true)} />
       </View>
-      {!!image && <Image source={image} style={{ height: 140 }} contentFit="contain" />}
-      {operation === 'scan' && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <ActivityIndicator color={colors.gold} />
-          <Text style={s.body}>Reading ticket…</Text>
+      {!!image && (
+        <View style={styles.previewWrap}>
+          <Image source={image} style={styles.preview} contentFit="contain" transition={200} />
         </View>
       )}
-      {!!error && <Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text>}
-      <Text style={s.heading}>Match the film</Text>
-      <DiscoveryInput label="Movie title" value={title} editable={!busy}
+      {operation === 'scan' && (
+        <View style={styles.statusRow}>
+          <ActivityIndicator color={colors.gold} />
+          <Text accessibilityLiveRegion="polite" style={s.body}>Reading ticket…</Text>
+        </View>
+      )}
+      {!!error && (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.error}>
+          {error}
+        </Text>
+      )}
+      <Text accessibilityRole="header" style={s.heading}>Match the film</Text>
+      <DiscoveryInput label="Movie title" value={title} editable={!busy} autoCorrect={false}
         onChangeText={(value) => { setTitle(value); setMovie(undefined); }} />
       {movie ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={styles.matchedRow}>
           <Text style={[s.body, { flex: 1 }]}>
             Selected: {movie.title} ({releaseYear(movie.releaseDate)})
           </Text>
           <PressScale
             accessibilityRole="button"
             accessibilityLabel="Change matched film"
+            haptic="selection"
             hitSlop={8}
             disabled={busy}
             onPress={() => setMovie(undefined)}>
-            <Text style={{ color: colors.gold, fontSize: 13 }}>Change</Text>
+            <Text style={styles.changeText}>Change</Text>
           </PressScale>
         </View>
       ) : (
@@ -186,7 +198,13 @@ export default function ScanTicketScreen() {
               accessibilityLabel={`${item.title}, ${releaseYear(item.releaseDate)}`}
               style={s.item}
               onPress={() => setMovie(item)}>
-              <Image source={posterUrl(item.posterPath, 'w185')} style={{ width: 36, height: 54, borderRadius: 5 }} />
+              <Image
+                source={posterUrl(item.posterPath, 'w185') ?? ''}
+                style={styles.poster}
+                contentFit="cover"
+                transition={200}
+                recyclingKey={`ticket-match:${item.id}`}
+              />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={s.itemText}>{item.title}</Text>
                 <Text style={s.body}>
@@ -199,26 +217,83 @@ export default function ScanTicketScreen() {
           ))}
         </>
       )}
-      {!movie && matches.isLoading && <ActivityIndicator color={colors.gold} />}
-      {!movie && matches.error && <Text style={s.error} onPress={matches.refresh}>Couldn’t find film matches. Tap to retry.</Text>}
+      {!movie && matches.isLoading && (
+        <View style={styles.statusRow}>
+          <ActivityIndicator color={colors.gold} />
+          <Text accessibilityLiveRegion="polite" style={s.body}>Searching films…</Text>
+        </View>
+      )}
+      {!movie && matches.error ? (
+        <PressScale
+          accessibilityRole="button"
+          accessibilityLabel="Retry film search"
+          haptic="selection"
+          hitSlop={6}
+          onPress={matches.refresh}
+          style={styles.inlineRetry}>
+          <Ionicons name="alert-circle-outline" size={14} color={colors.danger} />
+          <Text accessibilityLiveRegion="polite" style={styles.inlineRetryText}>
+            Couldn’t find film matches. Tap to retry.
+          </Text>
+        </PressScale>
+      ) : null}
       {!movie && matches.data?.results.length === 0 && (
         <Text style={s.body}>No matching titles. Edit the title above and we’ll search again.</Text>
       )}
-      <Text style={s.heading}>Screening details</Text>
+      <Text accessibilityRole="header" style={s.heading}>Screening details</Text>
       {ticketFields.map(([key, label]) => (
-        <View key={key} style={{ gap: 4 }}>
+        <View key={key} style={styles.field}>
           <Text style={s.body}>{label}</Text>
           <DiscoveryInput label={label} value={ticket[key]} editable={!busy}
             onChangeText={(value) => setTicket((previous) => ({ ...previous, [key]: value }))} />
         </View>
       ))}
-      <PressScale accessibilityRole="button" disabled={!movie || busy}
-        style={[s.action, (!movie || busy) && { opacity: 0.5 }]} onPress={() => void save()}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <PressScale
+        accessibilityRole="button"
+        accessibilityLabel="Confirm and mark watched"
+        accessibilityState={{ busy: operation === 'save', disabled: !movie || busy }}
+        haptic="light"
+        disabled={!movie || busy}
+        style={[s.action, (!movie || busy) && styles.disabledAction]}
+        onPress={() => void save()}>
+        {operation === 'save' ? (
+          <ActivityIndicator size="small" color={colors.ink} />
+        ) : (
           <Ionicons name="checkmark-circle-outline" size={15} color={colors.ink} />
-          <Text style={s.actionText}>{operation === 'save' ? 'Saving…' : 'Confirm and mark watched'}</Text>
-        </View>
+        )}
+        <Text style={s.actionText}>
+          {operation === 'save' ? 'Saving…' : 'Confirm and mark watched'}
+        </Text>
       </PressScale>
     </DiscoveryScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  previewWrap: {
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  preview: { height: 160 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  poster: { width: 36, height: 54, borderRadius: 5, backgroundColor: colors.panelRaised },
+  matchedRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  changeText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 13 },
+  inlineRetry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+  },
+  inlineRetryText: {
+    flexShrink: 1,
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  field: { gap: 4 },
+  disabledAction: { opacity: 0.5 },
+});

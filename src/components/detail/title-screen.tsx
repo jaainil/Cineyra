@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -31,15 +31,16 @@ import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { MovieRail } from '@/components/ui/movie-rail';
-import { PressScale } from '@/components/ui/press-scale';
+import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
 import { RatingBar, StarRating } from '@/components/ui/rating';
 import { Reveal } from '@/components/ui/reveal';
 import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
+import { Skeleton } from '@/components/ui/skeleton';
 import { TmdbAttribution } from '@/components/ui/tmdb-attribution';
 import { VibeChart } from '@/components/ui/vibe-chart';
 import { VerdictChart } from '@/components/ui/verdict-chart';
-import { CSS_EASE_OUT, EASE_OUT } from '@/constants/motion';
+import { CSS_EASE_OUT, DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
 import { useApi } from '@/hooks/use-api';
@@ -110,6 +111,14 @@ const heartPop = css.create({
   heart: {
     transitionProperty: 'transform',
     transitionDuration: 220,
+    transitionTimingFunction: CSS_EASE_OUT,
+  },
+});
+
+const seasonMotion = css.create({
+  poster: {
+    transitionProperty: ['borderColor', 'backgroundColor'],
+    transitionDuration: DURATION.state,
     transitionTimingFunction: CSS_EASE_OUT,
   },
 });
@@ -235,8 +244,10 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
         },
       }));
       void refresh();
+      if (watched) triggerHaptic('success');
     } catch (cause) {
       setEpisodeError(cause instanceof Error ? cause.message : 'Unable to update progress.');
+      triggerHaptic('error');
     } finally {
       setEpisodeBusy(false);
     }
@@ -257,7 +268,10 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     const result = await toggleWatchlist(detail);
     setActionBusy(false);
     if (result.ok) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    else if (!result.needsAuth) setActionError(result.error ?? 'Could not update your watchlist.');
+    else if (!result.needsAuth) {
+      setActionError(result.error ?? 'Could not update your watchlist.');
+      triggerHaptic('error');
+    }
   }
 
   useEffect(() => {
@@ -274,7 +288,10 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     const result = await toggleWatched(detail);
     setActionBusy(false);
     if (!result.ok) {
-      if (!result.needsAuth) setActionError(result.error ?? 'Could not update watched status.');
+      if (!result.needsAuth) {
+        setActionError(result.error ?? 'Could not update watched status.');
+        triggerHaptic('error');
+      }
       return;
     }
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -292,7 +309,10 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     const result = await toggleFavorite(detail);
     setActionBusy(false);
     if (result.ok) void Haptics.selectionAsync();
-    else if (!result.needsAuth) setActionError(result.error ?? 'Could not update your favourite.');
+    else if (!result.needsAuth) {
+      setActionError(result.error ?? 'Could not update your favourite.');
+      triggerHaptic('error');
+    }
   }
 
   async function onRate(value: number) {
@@ -304,6 +324,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     if (!result.ok) {
       setOptimisticRating(undefined);
       setActionError(result.error ?? 'Could not save your rating.');
+      triggerHaptic('error');
     } else {
       setOptimisticRating(undefined);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -359,25 +380,54 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     const retry = isMovie ? movieQuery.refresh : showQuery.refresh;
     const goBack = () => (router.canGoBack() ? router.back() : router.replace('/discover'));
     return (
-      <View style={styles.loadingRoot}>
+      <View
+        accessible={loading}
+        accessibilityLabel={
+          loading ? (isMovie ? 'Loading film details' : 'Loading series details') : undefined
+        }
+        style={styles.loadingRoot}>
         {loading ? (
-          <ActivityIndicator color={colors.gold} />
-        ) : loadError ? (
-          <EmptyState
-            icon="cloud-offline-outline"
-            title={isMovie ? 'Couldn’t load this film' : 'Couldn’t load this series'}
-            body={loadError}
-            actionLabel="Retry"
-            onAction={retry}
-          />
+          <>
+            <View style={styles.loadingHero}>
+              <View style={[styles.loadingPill, { marginTop: insets.top + 12 }]}>
+                <Skeleton width={38} height={38} radius={19} />
+                <Skeleton width={38} height={38} radius={19} />
+              </View>
+              <Skeleton width={96} height={144} radius={10} style={styles.loadingPoster} />
+            </View>
+            <View style={styles.loadingBody}>
+              <Skeleton width={110} height={10} />
+              <Skeleton width="86%" height={22} radius={6} />
+              <Skeleton width="56%" height={11} />
+              <View style={styles.loadingActions}>
+                <Skeleton width="31%" height={42} radius={21} />
+                <Skeleton width="31%" height={42} radius={21} />
+                <Skeleton width="31%" height={42} radius={21} />
+              </View>
+              <Skeleton width="100%" height={78} radius={14} />
+              <Skeleton width="100%" height={64} radius={14} />
+            </View>
+          </>
         ) : (
-          <EmptyState
-            icon="alert-circle-outline"
-            title={isMovie ? 'Film not found' : 'Series not found'}
-            body="This title may have moved, or the connection is down."
-            actionLabel="Go back"
-            onAction={goBack}
-          />
+          <View style={styles.loadingCenter}>
+            {loadError ? (
+              <EmptyState
+                icon="cloud-offline-outline"
+                title={isMovie ? 'Couldn’t load this film' : 'Couldn’t load this series'}
+                body={loadError}
+                actionLabel="Retry"
+                onAction={retry}
+              />
+            ) : (
+              <EmptyState
+                icon="alert-circle-outline"
+                title={isMovie ? 'Film not found' : 'Series not found'}
+                body="This title may have moved, or the connection is down."
+                actionLabel="Go back"
+                onAction={goBack}
+              />
+            )}
+          </View>
         )}
       </View>
     );
@@ -452,12 +502,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
           ) : null}
 
           <View style={[styles.heroButtons, { paddingTop: insets.top + 6 }]}>
-            <PressScale
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              haptic="selection"
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-              style={styles.glassButton}>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                haptic="selection"
+                hitSlop={4}
+                onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+                style={styles.glassButton}>
               <Ionicons name="arrow-back" size={18} color={colors.text} />
             </PressScale>
             <View style={styles.heroRight}>
@@ -465,6 +516,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 accessibilityRole="button"
                 accessibilityLabel="Share"
                 haptic="selection"
+                hitSlop={4}
                 onPress={() => void share()}
                 style={styles.glassButton}>
                 <Ionicons name="share-outline" size={17} color={colors.text} />
@@ -473,10 +525,15 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 accessibilityRole="button"
                 accessibilityLabel={entry?.favorite ? 'Remove from favourites' : 'Add to favourites'}
                 accessibilityState={{ selected: !!entry?.favorite }}
+                haptic="selection"
+                hitSlop={4}
                 onPress={() => void onFavorite()}
                 style={[styles.glassButton, entry?.favorite && styles.glassButtonActive]}>
                 <Animated.View
-                  style={[heartPop.heart, entry?.favorite && styles.heartLiked]}>
+                  style={[
+                    !reducedMotion && heartPop.heart,
+                    entry?.favorite && !reducedMotion && styles.heartLiked,
+                  ]}>
                   <Ionicons
                     name={entry?.favorite ? 'heart' : 'heart-outline'}
                     size={17}
@@ -532,33 +589,9 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 </View>
               </View>
               {!isMovie && creators.length ? (
-                <Text style={styles.director} numberOfLines={2}>
-                  Created by{' '}
-                  {creators.map((person, index) => (
-                    <Text
-                      key={person.id}
-                      accessibilityRole="link"
-                      onPress={() => router.push(`/person/${person.id}`)}
-                      style={styles.personLink}>
-                      {person.name}
-                      {index < creators.length - 1 ? ' & ' : ''}
-                    </Text>
-                  ))}
-                </Text>
+                <CreditLinks prefix="Created by" people={creators} />
               ) : directors.length ? (
-                <Text style={styles.director} numberOfLines={2}>
-                  Directed by{' '}
-                  {directors.map((person, index) => (
-                    <Text
-                      key={person.id}
-                      accessibilityRole="link"
-                      onPress={() => router.push(`/person/${person.id}`)}
-                      style={styles.personLink}>
-                      {person.name}
-                      {index < directors.length - 1 ? ' & ' : ''}
-                    </Text>
-                  ))}
-                </Text>
+                <CreditLinks prefix="Directed by" people={directors} />
               ) : null}
             </View>
           </View>
@@ -728,6 +761,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                     style={styles.collectionArt}
                     contentFit="cover"
                     cachePolicy="memory-disk"
+                    transition={200}
+                    recyclingKey={`collection:${detail.id}:${detail.collection.id}`}
                   />
                 ) : (
                   <View style={[styles.collectionArt, styles.collectionFallback]}>
@@ -761,6 +796,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                           style={styles.networkLogo}
                           contentFit="contain"
                           cachePolicy="memory-disk"
+                          transition={200}
+                          recyclingKey={`network:${network.id}`}
                         />
                       </View>
                     ) : (
@@ -807,13 +844,16 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                       haptic="selection"
                       onPress={() => setSeason(item.number)}
                       style={styles.seasonCard}>
-                      <View style={[styles.seasonPoster, active && styles.seasonPosterActive]}>
+                      <Animated.View
+                        style={[styles.seasonPoster, seasonMotion.poster, active && styles.seasonPosterActive]}>
                         <Image
                           source={posterUrl(item.posterPath ?? detail.posterPath, 'w185')}
                           style={StyleSheet.absoluteFill}
                           contentFit="cover"
+                          transition={200}
+                          recyclingKey={`season:${detail.id}:${item.number}`}
                         />
-                      </View>
+                      </Animated.View>
                       <Text
                         style={[styles.seasonName, active && styles.seasonNameActive]}
                         numberOfLines={2}>
@@ -837,14 +877,22 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 onChangeText={setWatchDate}
                 placeholder="Watch date · YYYY-MM-DD (optional)"
                 placeholderTextColor={colors.textFaint}
+                selectionColor={colors.gold}
                 style={styles.episodeInput}
                 maxLength={10}
+                autoCorrect={false}
+                returnKeyType="done"
+                clearButtonMode="while-editing"
               />
               <PressScale
                 accessibilityRole="button"
+                accessibilityLabel="Mark aired episodes watched"
+                accessibilityState={{ busy: episodeBusy, disabled: episodeBusy || !selectedSeason }}
+                haptic="light"
                 disabled={episodeBusy || !selectedSeason}
                 onPress={() => void logEpisodes(true, undefined, true)}
-                style={styles.episodeAction}>
+                style={[styles.episodeAction, (episodeBusy || !selectedSeason) && styles.actionButtonDisabled]}>
+                {episodeBusy ? <ActivityIndicator size="small" color={colors.gold} /> : null}
                 <Text style={styles.episodeActionText}>
                   {episodeBusy ? 'Saving…' : 'Mark aired episodes watched'}
                 </Text>
@@ -858,11 +906,27 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   {episodeError || progressQuery.error}
                 </Text>
               ) : null}
-              {episodesQuery.isLoading ? <ActivityIndicator color={colors.gold} /> : null}
+              {episodesQuery.isLoading ? (
+                <View
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={styles.episodeSkeletonList}>
+                  {[0, 1, 2].map((index) => (
+                    <View key={index} style={styles.episodeSkeletonRow}>
+                      <View style={styles.episodeSkeletonText}>
+                        <Skeleton width="68%" height={12} />
+                        <Skeleton width="34%" height={9} />
+                      </View>
+                      <Skeleton width={22} height={22} radius={11} />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
               {episodesQuery.error && !episodesQuery.data ? (
                 <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Retry loading episodes"
+                  haptic="selection"
                   hitSlop={8}
                   onPress={episodesQuery.refresh}>
                   <Text style={styles.episodeError}>
@@ -879,6 +943,9 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   <PressScale
                     key={episode.number}
                     accessibilityRole="checkbox"
+                    accessibilityLabel={`Episode ${episode.number}: ${episode.title}${
+                      log ? ', watched' : waiting ? ', not aired yet' : ''
+                    }`}
                     accessibilityState={{ checked: !!log, disabled: waiting }}
                     disabled={waiting || episodeBusy}
                     haptic="selection"
@@ -886,7 +953,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                     style={[
                       styles.episodeRow,
                       log && styles.episodeRowDone,
-                      waiting && styles.pressed,
+                      waiting && styles.episodeRowWaiting,
                     ]}>
                     <View style={styles.episodeText}>
                       <Text style={styles.episodeTitle} numberOfLines={2}>
@@ -912,13 +979,15 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               <>
                 <RatingBar value={shownRating} onChange={(value) => void onRate(value)} disabled={busy} />
                 {entry?.status === 'watched' ? (
-                  <Text style={styles.ratingHint}>{entry.watchedAt
+                  <Text accessibilityLiveRegion="polite" style={styles.ratingHint}>{entry.watchedAt
                     ? `Watched ${new Date(entry.watchedAt).toLocaleDateString('en-IN')}`
                     : 'Saved to your watched titles.'}</Text>
                 ) : shownRating ? (
-                  <Text style={styles.ratingHint}>This {noun} has been marked watched.</Text>
+                  <Text accessibilityLiveRegion="polite" style={styles.ratingHint}>
+                    This {noun} has been marked watched.
+                  </Text>
                 ) : (
-                  <Text style={styles.ratingHint}>
+                  <Text accessibilityLiveRegion="polite" style={styles.ratingHint}>
                     Your rating and review are shared on your profile.
                   </Text>
                 )}
@@ -935,7 +1004,10 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   </Text>
                 </View>
                 <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign in to rate"
                   haptic="selection"
+                  hitSlop={4}
                   onPress={() => router.push('/sign-in')}
                   style={styles.signInRateButton}>
                   <Text style={styles.signInRateButtonText}>Sign in</Text>
@@ -958,6 +1030,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                         source={{ uri: posterUrl(provider.logoPath, 'w185') ?? '' }}
                         style={styles.providerLogo}
                         contentFit="cover"
+                        transition={200}
+                        recyclingKey={`provider:${provider.id}`}
                       />
                     ) : (
                       <View style={[styles.providerLogo, styles.providerFallback]}>
@@ -1103,6 +1177,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               />
               <PressScale
                 haptic="selection"
+                hitSlop={6}
                 onPress={openReview}
                 style={styles.writeSmall}>
                 <Ionicons name="create-outline" size={14} color={colors.ink} />
@@ -1143,11 +1218,32 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   ))}
               </View>
             ) : reviewsQuery.isLoading ? (
-              <ActivityIndicator color={colors.gold} style={styles.reviewsLoading} />
+              <View
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={styles.reviewSkeletons}>
+                {[0, 1].map((index) => (
+                  <View key={index} style={styles.reviewSkeletonCard}>
+                    <View style={styles.reviewSkeletonHeader}>
+                      <Skeleton width={30} height={30} radius={15} />
+                      <Skeleton width="45%" height={11} />
+                    </View>
+                    <View style={styles.reviewSkeletonBody}>
+                      <Skeleton width={56} height={84} radius={8} />
+                      <View style={styles.reviewSkeletonLines}>
+                        <Skeleton width="64%" height={12} />
+                        <Skeleton width="100%" height={10} />
+                        <Skeleton width="88%" height={10} />
+                      </View>
+                    </View>
+                  </View>
+                ))}
+              </View>
             ) : reviewsQuery.error && !reviewsQuery.data ? (
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading reviews"
+                haptic="selection"
                 hitSlop={8}
                 onPress={reviewsQuery.refresh}
                 style={styles.firstReview}>
@@ -1203,7 +1299,9 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             </View>
             <PressScale
               accessibilityRole="button"
+              accessibilityLabel="Write a review"
               haptic="selection"
+              hitSlop={4}
               onPress={() => {
                 setReviewPrompt(false);
                 openReview();
@@ -1221,6 +1319,34 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
           </GlassSurface>
         </Animated.View>
       ) : null}
+    </View>
+  );
+}
+
+function CreditLinks({
+  prefix,
+  people,
+}: {
+  prefix: string;
+  people: { id: number; name: string }[];
+}) {
+  return (
+    <View style={styles.directorRow}>
+      <Text style={styles.director}>{prefix} </Text>
+      {people.map((person, index) => (
+        <Fragment key={person.id}>
+          <PressScale
+            accessibilityRole="link"
+            accessibilityLabel={`${person.name}, view filmography`}
+            haptic="selection"
+            hitSlop={10}
+            onPress={() => router.push(`/person/${person.id}`)}
+            style={styles.personLinkPress}>
+            <Text style={styles.personLink}>{person.name}</Text>
+          </PressScale>
+          {index < people.length - 1 ? <Text style={styles.director}> & </Text> : null}
+        </Fragment>
+      ))}
     </View>
   );
 }
@@ -1254,7 +1380,7 @@ function DetailBackdrop({
         contentFit="cover"
         cachePolicy="memory-disk"
         recyclingKey={recyclingKey}
-        transition={400}
+        transition={300}
       />
     </Animated.View>
   );
@@ -1303,6 +1429,8 @@ function ActionButton({
     <PressScale
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ selected: !!active, disabled: !!disabled }}
+      haptic="light"
       disabled={disabled}
       onPress={onPress}
       containerStyle={styles.actionButtonWrap}
@@ -1323,9 +1451,40 @@ const styles = StyleSheet.create({
   loadingRoot: {
     flex: 1,
     backgroundColor: colors.ink,
+  },
+  loadingCenter: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
+  },
+  loadingHero: {
+    height: 300,
+    backgroundColor: colors.panel,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 24,
+  },
+  loadingPill: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  loadingPoster: {
+    marginTop: 40,
+  },
+  loadingBody: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    gap: 10,
+  },
+  loadingActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
   },
   hero: {
     height: 380,
@@ -1470,6 +1629,15 @@ const styles = StyleSheet.create({
     color: colors.textFaint,
     fontFamily: fonts.body,
     fontSize: 11,
+  },
+  directorRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+  },
+  personLinkPress: {
+    minHeight: 22,
+    justifyContent: 'center',
   },
   tagline: {
     color: colors.textSecondary,
@@ -1685,7 +1853,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   reminderChip: {
-    minHeight: 34,
+    minHeight: 40,
     paddingHorizontal: 12,
     borderRadius: radius.pill,
     justifyContent: 'center',
@@ -1782,7 +1950,7 @@ const styles = StyleSheet.create({
   },
   signInRateButton: {
     paddingHorizontal: 12,
-    height: 32,
+    minHeight: 40,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
     alignItems: 'center',
@@ -1838,6 +2006,8 @@ const styles = StyleSheet.create({
   },
   personLink: {
     color: colors.gold,
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
   },
   crewRow: { gap: 14, paddingRight: 20 },
   crewCard: { width: 76, gap: 5, alignItems: 'center' },
@@ -1922,7 +2092,7 @@ const styles = StyleSheet.create({
   },
   reviewToastAction: {
     paddingHorizontal: 12,
-    height: 30,
+    minHeight: 36,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
     alignItems: 'center',
@@ -1944,7 +2114,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 30,
+    minHeight: 36,
     paddingHorizontal: 10,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
@@ -2022,12 +2192,15 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,
     paddingHorizontal: 12,
-    height: 42,
+    minHeight: 46,
     fontFamily: fonts.body,
     fontSize: 13,
   },
   episodeAction: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
     paddingVertical: 10,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
@@ -2056,7 +2229,40 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   episodeRowDone: { borderColor: 'rgba(233,182,76,0.35)' },
+  episodeRowWaiting: { opacity: 0.55 },
   episodeText: { flex: 1, gap: 2 },
   episodeTitle: { color: colors.text, fontFamily: fonts.semibold, fontSize: 13 },
   episodeMeta: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 10.5 },
+  episodeSkeletonList: { gap: 8 },
+  episodeSkeletonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 11,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  episodeSkeletonText: { flex: 1, gap: 5 },
+  reviewSkeletons: { gap: 10 },
+  reviewSkeletonCard: {
+    padding: 12,
+    gap: 10,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  reviewSkeletonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  reviewSkeletonBody: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  reviewSkeletonLines: { flex: 1, gap: 6, paddingTop: 2 },
 });

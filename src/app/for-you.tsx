@@ -142,6 +142,8 @@ export default function ForYouScreen() {
       : current.length < 3 ? [...current, mood] : current);
   }
 
+  const moodCapReached = moods.length >= 3;
+
   const dna = result?.tasteDna ?? recommendations?.tasteDna;
 
   return (
@@ -164,6 +166,7 @@ export default function ForYouScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
                 haptic="selection"
+                hitSlop={4}
                 onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
                 style={styles.back}>
                 <Ionicons name="arrow-back" size={19} color={colors.text} />
@@ -173,7 +176,7 @@ export default function ForYouScreen() {
             </View>
 
             <View style={styles.heading}>
-              <Text style={styles.title}>What are you{'\n'}in the mood for?</Text>
+              <Text accessibilityRole="header" style={styles.title}>What are you{'\n'}in the mood for?</Text>
               <Text style={styles.subtitle}>
                 Pick a feeling, how much time you have, and who is watching.
               </Text>
@@ -204,13 +207,16 @@ export default function ForYouScreen() {
             <View style={styles.chipWrap}>
               {VIBES.map((mood) => {
                 const active = moods.includes(mood);
+                const capped = moodCapReached && !active;
                 return (
                   <PressScale
                     key={mood}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
+                    accessibilityState={{ selected: active, disabled: capped }}
+                    hitSlop={6}
+                    disabled={capped}
                     onPress={() => toggleMood(mood)}
-                    style={[styles.chip, active && styles.chipActive]}>
+                    style={[styles.chip, active && styles.chipActive, capped && styles.chipDisabled]}>
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>{mood}</Text>
                   </PressScale>
                 );
@@ -226,6 +232,7 @@ export default function ForYouScreen() {
                     key={item.key}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
+                    hitSlop={6}
                     onPress={() => {
                       void Haptics.selectionAsync();
                       setDuration(item.key);
@@ -246,6 +253,7 @@ export default function ForYouScreen() {
                     key={item.key ?? 'any'}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
+                    hitSlop={6}
                     onPress={() => {
                       void Haptics.selectionAsync();
                       setCompany(item.key);
@@ -269,6 +277,7 @@ export default function ForYouScreen() {
                     key={value}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
+                    hitSlop={6}
                     onPress={() => {
                       void Haptics.selectionAsync();
                       explorationTouched.current = true;
@@ -286,6 +295,8 @@ export default function ForYouScreen() {
 
             <PressScale
               accessibilityRole="button"
+              accessibilityState={{ busy: loading, disabled: loading }}
+              haptic="light"
               disabled={loading}
               onPress={() => void search()}
               style={[
@@ -305,7 +316,16 @@ export default function ForYouScreen() {
             {error ? (
               <View style={styles.errorBox}>
                 <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
-                <Text style={styles.errorText}>{error}</Text>
+                <Text accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text>
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Try again"
+                  haptic="selection"
+                  hitSlop={6}
+                  onPress={() => void search()}
+                  style={styles.errorRetry}>
+                  <Text style={styles.errorRetryText}>Try again</Text>
+                </PressScale>
               </View>
             ) : null}
 
@@ -334,7 +354,7 @@ export default function ForYouScreen() {
               <ActivityIndicator color={colors.gold} />
               <Text style={styles.stateText}>Finding films for this mood…</Text>
             </View>
-          ) : (
+          ) : error ? undefined : (
             <View style={styles.stateBox}>
               <Ionicons name="film-outline" size={22} color={colors.gold} />
               <Text style={styles.stateTitle}>No matches yet</Text>
@@ -347,7 +367,10 @@ export default function ForYouScreen() {
         ListFooterComponent={
           result?.items?.length ? (
             <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Tune your taste profile"
               haptic="selection"
+              hitSlop={6}
               onPress={() => router.push('/onboarding?edit=1')}
               style={styles.tuneLink}>
               <Ionicons name="options-outline" size={14} color={colors.gold} />
@@ -462,6 +485,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
     borderColor: colors.gold,
   },
+  chipDisabled: { opacity: 0.4 },
   chipText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
@@ -523,7 +547,22 @@ const styles = StyleSheet.create({
     gap: 7,
     padding: 10,
     borderRadius: radius.sm,
-    backgroundColor: 'rgba(255,114,104,0.08)',
+    backgroundColor: colors.dangerTint,
+  },
+  errorRetry: {
+    minHeight: 32,
+    paddingHorizontal: 10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorRetryText: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 11,
   },
   errorText: {
     flex: 1,

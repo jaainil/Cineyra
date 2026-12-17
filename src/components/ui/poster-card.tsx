@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
-import { compactNumber, releaseYear } from '@/lib/format';
+import { compactNumber, formatScore, releaseYear } from '@/lib/format';
 import { COUNTDOWN_COLORS, countdownTone, getReleaseStatus } from '@/lib/release';
 import type { LibraryEntry, MediaKind, MovieSummary } from '@/types/movie';
 
@@ -23,7 +24,7 @@ type PosterCardProps = {
   badgeLabel?: string;
   /** Overrides the default votes/year line, e.g. "New season · 3 Dec". */
   subtitle?: string;
-  onFeedback?: () => void;
+  onFeedback?: (movie: MovieSummary) => void;
   /**
    * Media kind for image recycling identity. MovieSummary.mediaType is always
    * 'movie' by type, but rails/grids mix or override kinds (TV rails, Discover
@@ -58,13 +59,16 @@ function PosterCardComponent({
   const statusLabel = badgeLabel || (
     release.kind === 'new' ? 'New' : release.kind === 'upcoming' ? `${release.days}d` : ''
   );
+  const metaBase = [typeLabel, releaseYear(movie.releaseDate)].filter(Boolean).join(' · ');
+  const showScore = !communityCount && movie.voteAverage > 0;
 
   function open() {
     // Warm the detail screen's artwork while the route pushes, so the cover is
     // already in the cache instead of reloading on the next screen.
     const urls = [uri, backdrop].filter((url): url is string => !!url);
     if (urls.length) void Image.prefetch(urls, 'memory-disk').catch(() => {});
-    onPress?.();
+    if (onPress) onPress();
+    else router.push(`/${kind}/${movie.id}`);
   }
 
   const card = (
@@ -79,6 +83,7 @@ function PosterCardComponent({
         entry?.favorite ? 'favourite' : null,
         entry?.rating ? `rated ${entry.rating} out of 10` : null,
         communityCount ? `${communityCount} community reviews` : null,
+        movie.voteAverage > 0 ? `TMDB score ${formatScore(movie.voteAverage)}` : null,
         statusLabel || null,
         reason,
         subtitle,
@@ -104,8 +109,8 @@ function PosterCardComponent({
         )}
 
         {rank ? (
-          <View style={styles.rank}>
-            <Text style={styles.rankText}>{rank}</Text>
+          <View style={[styles.rank, rank <= 3 && styles.rankTop]}>
+            <Text style={[styles.rankText, rank <= 3 && styles.rankTextTop]}>{rank}</Text>
           </View>
         ) : null}
 
@@ -139,13 +144,19 @@ function PosterCardComponent({
           ) : subtitle ? (
             <Text style={styles.reason} numberOfLines={2}>{subtitle}</Text>
           ) : (
-            <Text style={styles.sub} numberOfLines={1}>
-              {typeLabel ? `${typeLabel} · ` : ''}
-              {releaseYear(movie.releaseDate)}
-              {communityCount
-                ? ` · ${compactNumber(communityCount)} active`
-                : movie.voteCount > 0 ? ` · ${compactNumber(movie.voteCount)} votes` : ''}
-            </Text>
+            <View style={styles.subRow}>
+              <Text style={styles.sub} numberOfLines={1}>
+                {metaBase}
+                {communityCount ? ` · ${compactNumber(communityCount)} active` : ''}
+              </Text>
+              {showScore ? (
+                <>
+                  <View style={styles.subDot} />
+                  <Ionicons name="star" size={9} color={colors.gold} />
+                  <Text style={styles.subScore}>{formatScore(movie.voteAverage)}</Text>
+                </>
+              ) : null}
+            </View>
           )}
         </View>
       ) : null}
@@ -161,7 +172,7 @@ function PosterCardComponent({
         accessibilityRole="button"
         accessibilityLabel={`Tune recommendations for ${movie.title}`}
         haptic="selection"
-        onPress={onFeedback}
+        onPress={() => onFeedback(movie)}
         containerStyle={styles.feedbackButton}>
         <View style={styles.feedbackIcon}>
           <Ionicons name="ellipsis-horizontal" size={13} color={colors.text} />
@@ -207,10 +218,17 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(233,182,76,0.55)',
   },
+  rankTop: {
+    backgroundColor: colors.gold,
+    borderColor: colors.gold,
+  },
   rankText: {
     color: colors.gold,
     fontFamily: fonts.bold,
     fontSize: 11,
+  },
+  rankTextTop: {
+    color: colors.ink,
   },
   savedBadge: {
     position: 'absolute',
@@ -249,10 +267,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 17,
   },
+  subRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 1,
+  },
   sub: {
+    flexShrink: 1,
     color: colors.textFaint,
     fontFamily: fonts.body,
     fontSize: 11,
+  },
+  subDot: {
+    width: 2.5,
+    height: 2.5,
+    borderRadius: 2,
+    backgroundColor: colors.textFaint,
+    marginHorizontal: 1,
+  },
+  subScore: {
+    color: colors.textSecondary,
+    fontFamily: fonts.semibold,
+    fontSize: 10.5,
   },
   reason: {
     color: colors.textSecondary,
@@ -264,8 +301,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     alignItems: 'flex-end',
     padding: 6,
   },

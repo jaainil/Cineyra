@@ -16,13 +16,14 @@ import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { AnimatedSplash } from '@/components/animated-splash';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius } from '@/constants/tokens';
 import { captureError, startErrorTracking } from '@/lib/telemetry';
 import { AccountDataProvider } from '@/lib/account-data';
@@ -55,16 +56,18 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
         <EmptyState
           icon="alert-circle-outline"
           title="The projector jammed"
-          body="Something went wrong on this screen. Your lists and reviews are safe — try again, or head back home."
+          body="Something went wrong on this screen. Your lists and reviews are safe — give it another go."
         />
         <View style={styles.errorActions}>
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="Try again"
+            haptic="selection"
+            hitSlop={4}
             onPress={retry}
-            style={({ pressed }) => [styles.errorPrimary, pressed && styles.pressed]}>
+            style={styles.errorPrimary}>
             <Text style={styles.errorPrimaryText}>Try again</Text>
-          </Pressable>
+          </PressScale>
         </View>
       </View>
     </View>
@@ -172,7 +175,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   errorPrimary: {
-    height: 42,
+    minHeight: 44,
     paddingHorizontal: 22,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
@@ -183,8 +186,5 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: fonts.bold,
     fontSize: 13,
-  },
-  pressed: {
-    opacity: 0.75,
   },
 });

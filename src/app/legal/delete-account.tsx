@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { LegalPage, LegalSection, LegalText } from '@/components/ui/legal-page';
+import { PressScale } from '@/components/ui/press-scale';
 import { LEGAL } from '@/constants/legal';
 import { colors, fonts, radius } from '@/constants/tokens';
 
@@ -62,11 +63,11 @@ export default function DeleteAccountScreen() {
         <Link label="Privacy Policy" onPress={() => router.push('/legal/privacy')} />
         <Link
           label={`Email ${LEGAL.privacyEmail}`}
-          onPress={() => void Linking.openURL(`mailto:${LEGAL.privacyEmail}`)}
+          onPress={() => void Linking.openURL(`mailto:${LEGAL.privacyEmail}`).catch(() => undefined)}
         />
         <Link
           label={`Email ${LEGAL.supportEmail}`}
-          onPress={() => void Linking.openURL(`mailto:${LEGAL.supportEmail}`)}
+          onPress={() => void Linking.openURL(`mailto:${LEGAL.supportEmail}`).catch(() => undefined)}
         />
       </View>
     </LegalPage>
@@ -75,20 +76,22 @@ export default function DeleteAccountScreen() {
 
 function Link({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="link"
+      accessibilityLabel={label}
+      haptic="selection"
       onPress={onPress}
-      style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
+      style={styles.link}>
       <Text style={styles.linkText}>{label}</Text>
       <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
-    </Pressable>
+    </PressScale>
   );
 }
 
 const styles = StyleSheet.create({
   links: { gap: 8 },
   link: {
-    height: 40,
+    minHeight: 44,
     borderRadius: radius.md,
     paddingHorizontal: 12,
     flexDirection: 'row',
@@ -105,5 +108,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 12.5,
   },
-  pressed: { opacity: 0.7 },
 });

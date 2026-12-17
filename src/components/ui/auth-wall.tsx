@@ -3,6 +3,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
@@ -21,6 +23,8 @@ type AuthWallProps = {
 };
 
 export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
+  const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   return (
     <View style={styles.root}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -33,7 +37,7 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
               index === 0 ? styles.posterA : index === 1 ? styles.posterB : styles.posterC,
             ]}
             contentFit="cover"
-            transition={300}
+            transition={reducedMotion ? 0 : 300}
           />
         ))}
         <LinearGradient
@@ -45,8 +49,14 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
 
       <View style={styles.safe}>
         <ScrollView
-          contentInsetAdjustmentBehavior="always"
-          contentContainerStyle={styles.content}
+          contentInsetAdjustmentBehavior="never"
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingTop: insets.top + spacing.sm,
+              paddingBottom: Math.max(insets.bottom, spacing.xxl),
+            },
+          ]}
           showsVerticalScrollIndicator={false}>
           <View style={styles.brandRow}>
             <View style={styles.mark}>
@@ -74,7 +84,10 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
             ) : null}
 
             <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Create your account"
               haptic="selection"
+              hitSlop={4}
               onPress={() => router.push('/sign-in')}
               style={styles.cta}>
               <Text style={styles.ctaText}>Create your account</Text>
@@ -82,7 +95,10 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
             </PressScale>
 
             <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="I already have an account. Sign in"
               haptic="selection"
+              hitSlop={4}
               onPress={() => router.push('/sign-in?mode=signin')}
               containerStyle={styles.secondaryWrap}
               style={styles.secondary}>
@@ -92,7 +108,8 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
             <View style={styles.legalRow}>
               <PressScale
                 accessibilityRole="link"
-                hitSlop={8}
+                haptic="selection"
+                hitSlop={10}
                 onPress={() => router.push('/legal/privacy')}
                 style={styles.legalLink}>
                 <Text style={styles.legalText}>Privacy</Text>
@@ -100,7 +117,8 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
               <Text style={styles.legalDot}>·</Text>
               <PressScale
                 accessibilityRole="link"
-                hitSlop={8}
+                haptic="selection"
+                hitSlop={10}
                 onPress={() => router.push('/legal/terms')}
                 style={styles.legalLink}>
                 <Text style={styles.legalText}>Terms</Text>
@@ -108,7 +126,8 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
               <Text style={styles.legalDot}>·</Text>
               <PressScale
                 accessibilityRole="link"
-                hitSlop={8}
+                haptic="selection"
+                hitSlop={10}
                 onPress={() => router.push('/legal/about')}
                 style={styles.legalLink}>
                 <Text style={styles.legalText}>About & support</Text>
@@ -140,7 +159,6 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xxl,
   },
   brandRow: {
     flexDirection: 'row',
@@ -226,7 +244,10 @@ const styles = StyleSheet.create({
   },
   secondaryWrap: { alignSelf: 'center' },
   secondary: {
+    minHeight: 40,
     paddingVertical: 8,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
   },
   secondaryText: {
     color: colors.textSecondary,
@@ -248,8 +269,4 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
   legalDot: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11 },
-  pressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.99 }],
-  },
 });

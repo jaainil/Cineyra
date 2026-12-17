@@ -2,9 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,9 +12,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EmptyState } from '@/components/ui/empty-state';
 import { PosterCard } from '@/components/ui/poster-card';
 import { PressScale } from '@/components/ui/press-scale';
 import { DiscoveryInput } from '@/components/ui/discovery-screen';
+import { Skeleton } from '@/components/ui/skeleton';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { useLibrary } from '@/lib/library-context';
@@ -37,8 +38,13 @@ export default function CollectionDetailScreen() {
   );
 
   const data = query.data;
-  const movies = data?.movies ?? [];
-  const visible = movies.filter((movie) => movie.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const movies = useMemo(() => data?.movies ?? [], [data?.movies]);
+  const visible = useMemo(
+    () => movies.filter((movie) =>
+      movie.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+    ),
+    [movies, search]
+  );
   const collection = data?.collection;
   const columns = width > 1000 ? 5 : width > 700 ? 4 : 3;
   const gap = 12;
@@ -48,29 +54,52 @@ export default function CollectionDetailScreen() {
   const cover = posterUrl(movies[0]?.backdropPath ?? movies[0]?.posterPath, 'w780');
 
   if (!data) {
+    if (query.isLoading) {
+      const fallbackCard = (Math.min(width, 1100) - 40 - gap * (columns - 1)) / columns;
+      return (
+        <View style={styles.root}>
+          <View style={styles.loadingHero}>
+            <Skeleton width={38} height={38} radius={19} style={styles.loadingBack} />
+            <View style={styles.loadingHeroText}>
+              <Skeleton width={120} height={10} />
+              <Skeleton width="70%" height={24} />
+              <Skeleton width="50%" height={11} />
+            </View>
+          </View>
+          <View style={styles.loadingSearch}>
+            <Skeleton width="100%" height={46} radius={radius.md} />
+          </View>
+          <View style={styles.loadingGrid}>
+            {[0, 1, 2].map((index) => (
+              <Skeleton
+                key={index}
+                width={fallbackCard}
+                height={fallbackCard * 1.5}
+                radius={radius.md}
+              />
+            ))}
+          </View>
+        </View>
+      );
+    }
     return (
       <View style={styles.center}>
-        {query.isLoading ? (
-          <ActivityIndicator color={colors.gold} />
-        ) : query.error && !/not found/i.test(query.error) ? (
-          <>
-            <Ionicons name="cloud-offline-outline" size={24} color={colors.danger} />
-            <Text style={styles.missingText}>Couldn’t load this collection</Text>
-            <Text style={styles.missingDetail}>{query.error}</Text>
-            <PressScale onPress={query.refresh} style={styles.missingButton}>
-              <Text style={styles.missingButtonText}>Retry</Text>
-            </PressScale>
-          </>
+        {query.error && !/not found/i.test(query.error) ? (
+          <EmptyState
+            icon="cloud-offline-outline"
+            title="Couldn’t load this collection"
+            body={query.error}
+            actionLabel="Retry"
+            onAction={query.refresh}
+          />
         ) : (
-          <>
-            <Ionicons name="albums-outline" size={24} color={colors.textFaint} />
-            <Text style={styles.missingText}>Collection not found</Text>
-            <PressScale
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/collections'))}
-              style={styles.missingButton}>
-              <Text style={styles.missingButtonText}>Go back</Text>
-            </PressScale>
-          </>
+          <EmptyState
+            icon="albums-outline"
+            title="Collection not found"
+            body="This shelf may have moved or been retired."
+            actionLabel="Go back"
+            onAction={() => (router.canGoBack() ? router.back() : router.replace('/collections'))}
+          />
         )}
       </View>
     );
@@ -85,7 +114,8 @@ export default function CollectionDetailScreen() {
               source={{ uri: cover }}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
-              transition={400}
+              transition={300}
+              recyclingKey={`collection-cover:${collectionId}`}
             />
           ) : null}
           <LinearGradient
@@ -103,6 +133,7 @@ export default function CollectionDetailScreen() {
               accessibilityRole="button"
               accessibilityLabel="Go back"
               haptic="selection"
+              hitSlop={4}
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/collections'))}
               style={styles.iconButton}>
               <Ionicons name="arrow-back" size={19} color={colors.text} />
@@ -117,7 +148,7 @@ export default function CollectionDetailScreen() {
                 color={colors.gold}
               />
             </View>
-            <Text style={styles.title}>{collection?.title}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{collection?.title}</Text>
             <Text style={styles.subtitle}>{collection?.subtitle}</Text>
             <Text style={styles.description}>{collection?.description}</Text>
             <Text style={styles.count}>
@@ -130,14 +161,19 @@ export default function CollectionDetailScreen() {
           <DiscoveryInput label="Search these films" value={search} onChangeText={setSearch} />
         </View>
         <View style={[styles.grid, { gap }]}>
-          {!visible.length && <Text style={styles.subtitle}>No matching titles in this selection.</Text>}
+          {!visible.length ? (
+            <View style={styles.emptyGrid}>
+              <Ionicons name="search-outline" size={20} color={colors.gold} />
+              <Text style={styles.emptyTitle}>No matching titles</Text>
+              <Text style={styles.emptyBody}>Try a shorter search or browse the whole shelf.</Text>
+            </View>
+          ) : null}
           {visible.map((movie) => (
             <PosterCard
               key={movie.id}
               movie={movie}
               width={cardWidth}
               entry={getEntry(movie.id)}
-              onPress={() => router.push(`/movie/${movie.id}`)}
             />
           ))}
         </View>
@@ -154,33 +190,33 @@ const styles = StyleSheet.create({
     backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 24,
+  },
+  loadingHero: {
+    height: 250,
+    paddingHorizontal: 16,
+    paddingBottom: 18,
+    justifyContent: 'flex-end',
+    backgroundColor: colors.panel,
+  },
+  loadingBack: {
+    position: 'absolute',
+    top: 14,
+    left: 16,
+  },
+  loadingHeroText: {
+    paddingHorizontal: 4,
     gap: 8,
   },
-  missingDetail: {
-    color: colors.textSecondary,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
-    textAlign: 'center',
-    maxWidth: 300,
+  loadingSearch: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
   },
-  missingText: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 19,
-  },
-  missingButton: {
-    marginTop: 6,
-    paddingHorizontal: 16,
-    height: 40,
-    borderRadius: radius.pill,
-    backgroundColor: colors.panel,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  missingButtonText: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 12,
+  loadingGrid: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 16,
   },
   hero: {
     minHeight: 340,
@@ -251,8 +287,25 @@ const styles = StyleSheet.create({
   count: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 11,
     marginTop: 4,
+  },
+  emptyGrid: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 32,
+  },
+  emptyTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 18,
+  },
+  emptyBody: {
+    color: colors.textFaint,
+    fontFamily: fonts.body,
+    fontSize: 12,
+    textAlign: 'center',
   },
   grid: {
     flexDirection: 'row',
@@ -261,5 +314,4 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   search: { marginHorizontal: 20, marginTop: 10, maxWidth: 550 },
-  pressed: { opacity: 0.7 },
 });

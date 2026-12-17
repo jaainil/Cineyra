@@ -1,7 +1,8 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { css, useReducedMotion } from 'react-native-reanimated';
 
-import { colors } from '@/constants/tokens';
+import { CSS_EASE_IN_OUT } from '@/constants/motion';
+import { colors, radius } from '@/constants/tokens';
 
 type SkeletonProps = {
   width?: ViewStyle['width'];
@@ -33,10 +34,10 @@ export function Skeleton({ width, height = 12, radius = 8, style }: SkeletonProp
           ? styles.reduced
           : {
               animationName: pulseKeyframes,
-              animationDuration: 1700,
+              animationDuration: 1600,
               animationIterationCount: 'infinite',
               animationDirection: 'alternate',
-              animationTimingFunction: 'ease-in-out',
+              animationTimingFunction: CSS_EASE_IN_OUT,
             },
       ]}
     />
@@ -59,7 +60,7 @@ export function PosterGridSkeleton({
     <View style={[styles.grid, { columnGap: gap, rowGap }]}>
       {Array.from({ length: count }, (_, index) => (
         <View key={index} style={{ width: cardWidth, gap: 8 }}>
-          <Skeleton width={cardWidth} height={cardWidth * 1.5} radius={14} />
+          <Skeleton width={cardWidth} height={cardWidth * 1.5} radius={radius.lg} />
           <Skeleton width={cardWidth * 0.82} height={11} />
           <Skeleton width={cardWidth * 0.45} height={9} />
         </View>
