@@ -26,7 +26,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ReviewsSection } from '@/components/detail/reviews-section';
+import { ReviewsSection, useReviewsSectionState } from '@/components/detail/reviews-section';
 import { Avatar } from '@/components/ui/avatar';
 import { CommunityPulse } from '@/components/ui/community-pulse';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -196,6 +196,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const entry = getEntryFor(mediaType, movieId);
   const reviews = reviewsQuery.data?.reviews ?? [];
   const myReview = reviews.find((review) => review.isMine);
+  const reviewsSectionState = useReviewsSectionState();
   const releaseReminder = useReleaseReminder(mediaType, movieId, !!user);
   const selectedSeason =
     detail?.seasons?.find((item) => item.number === season) ??
@@ -469,8 +470,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
   // Keep the hero/actions in the header; mount lower sections only as the
   // list window approaches them rather than mounting all artwork on entry.
-  const detailSections: { key: string; node: ReactNode }[] = [
-    { key: 'collection', node: isMovie && detail.collection ? (
+  const detailSections: { key: string; visible: boolean; render: () => ReactNode }[] = [
+    { key: 'collection', visible: Boolean(isMovie && detail.collection), render: () => isMovie && detail.collection ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Part of the collection</Text>
               <View style={styles.collectionCard}>
@@ -498,7 +499,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               </View>
             </View>
           ) : null },
-    { key: 'networks', node: !isMovie && detail.networks?.length ? (
+    { key: 'networks', visible: Boolean(!isMovie && detail.networks?.length), render: () => !isMovie && detail.networks?.length ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Network</Text>
               <ScrollView
@@ -531,7 +532,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               </ScrollView>
             </View>
           ) : null },
-    { key: 'episode-tracker', node: !isMovie && (detail.lastEpisodeToAir || detail.nextEpisodeToAir) ? (
+    { key: 'episode-tracker', visible: Boolean(!isMovie && (detail.lastEpisodeToAir || detail.nextEpisodeToAir)), render: () => !isMovie && (detail.lastEpisodeToAir || detail.nextEpisodeToAir) ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Episode tracker</Text>
               {detail.nextEpisodeToAir ? (
@@ -542,7 +543,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               ) : null}
             </View>
           ) : null },
-    { key: 'episodes', node: !isMovie ? (
+    { key: 'episodes', visible: Boolean(!isMovie), render: () => !isMovie ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Episodes</Text>
               <ScrollView
@@ -720,7 +721,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               ) : null}
             </View>
           ) : null },
-    { key: 'providers', node: detail.providers.length ? (
+    { key: 'providers', visible: Boolean(detail.providers.length), render: () => detail.providers.length ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Where to watch</Text>
               <ScrollView
@@ -750,7 +751,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               </ScrollView>
             </View>
           ) : null },
-    { key: 'cast', node: detail.cast.length ? (
+    { key: 'cast', visible: Boolean(detail.cast.length), render: () => detail.cast.length ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Cast</Text>
               <ScrollView
@@ -788,7 +789,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               </ScrollView>
             </View>
           ) : null },
-    { key: 'crew', node: keyCrew.length ? (
+    { key: 'crew', visible: Boolean(keyCrew.length), render: () => keyCrew.length ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Key crew</Text>
               <ScrollView
@@ -826,7 +827,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               </ScrollView>
             </View>
           ) : null },
-    { key: 'companies', node: detail.productionCompanies.length ? (
+    { key: 'companies', visible: Boolean(detail.productionCompanies.length), render: () => detail.productionCompanies.length ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Production</Text>
               <ScrollView
@@ -863,10 +864,11 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               </ScrollView>
             </View>
           ) : null },
-    { key: 'community', node: (<View style={styles.communitySection}>
+    { key: 'community', visible: true, render: () => (<View style={styles.communitySection}>
             <CommunityPulse stats={community} />
             <ReviewsSection
               reviews={reviews}
+              state={reviewsSectionState}
               loading={reviewsQuery.isLoading}
               error={reviewsQuery.error}
               onRetry={reviewsQuery.refresh}
@@ -875,7 +877,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               canWrite={!unreleased}
             />
           </View>) },
-    { key: 'similar', node: detail.similar.length ? (
+    { key: 'similar', visible: Boolean(detail.similar.length), render: () => detail.similar.length ? (
             <View style={styles.similarWrap}>
               <MovieRail
                 title="More like this"
@@ -885,14 +887,14 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               />
             </View>
           ) : null },
-  ].filter((section) => section.node != null);
+  ].filter((section) => section.visible);
 
   return (
     <View style={styles.root}>
       <Animated.FlatList
         data={detailSections}
         keyExtractor={(section) => section.key}
-        renderItem={({ item }) => <View style={styles.detailRow}>{item.node}</View>}
+        renderItem={({ item }) => <View style={styles.detailRow}>{item.render()}</View>}
         initialNumToRender={1}
         maxToRenderPerBatch={2}
         windowSize={5}

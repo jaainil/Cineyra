@@ -156,8 +156,9 @@ export function LibraryProvider({ children }: PropsWithChildren) {
         || path === '/api/account/backfill'
         || (path === '/api/preferences' && !!(result as { starterFilmsSaved?: boolean } | null)?.starterFilmsSaved);
       if (!affectsEntries) return;
+      // The old revision still describes our local snapshot. Keep it so a
+      // no-op backfill or review edit can revalidate without downloading pages.
       session.lastSyncedAt = 0;
-      session.revision = null;
       if (session.request) {
         session.request.controller.abort();
         session.request = null;
