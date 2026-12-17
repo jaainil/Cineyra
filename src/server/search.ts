@@ -6,6 +6,7 @@ import type { CatalogSearch, SearchItem } from '@/types/movie';
 
 const cache = new Map<string, { at: number; data: CatalogSearch }>();
 const TTL = 5 * 60 * 1000;
+export const MAX_SEARCH_PAGE = 500;
 const FUSE_OPTIONS = {
   keys: ['title'],
   includeScore: true,
@@ -166,8 +167,11 @@ export async function searchCatalog(rawQuery: string, page = 1): Promise<Catalog
       }
     }
 
-    if (!results.length) throw new Error('No TMDB results');
-  } catch {
+    if (!results.length && page === 1) throw new Error('No TMDB results');
+  } catch (error) {
+    // A later-page outage must not replay page-one offline results. Let the
+    // client retry that page without advancing or polluting the cache.
+    if (page > 1) throw error;
     source = 'offline';
     results = offlineSearch(query).map(toItem);
     if (!results.length && page === 1) {
@@ -183,7 +187,7 @@ export async function searchCatalog(rawQuery: string, page = 1): Promise<Catalog
   const data: CatalogSearch = {
     page,
     totalPages: useExactTotals && exactTotals
-      ? Math.max(page, Math.min(500, exactTotals.totalPages))
+      ? Math.max(1, Math.min(MAX_SEARCH_PAGE, exactTotals.totalPages))
       : 1,
     totalResults: useExactTotals && exactTotals ? exactTotals.totalResults : results.length,
     results: results.slice(0, 40),
