@@ -66,7 +66,10 @@ function FeedSkeleton() {
 }
 
 export default function FeedScreen() {
-  return useTabVisited() ? <FeedContent /> : null;
+  const visited = useTabVisited();
+  const { user } = useAuth();
+  // Paginated reviews and hidden items belong to a single viewer.
+  return visited ? <FeedContent key={user?.id ?? 'guest'} /> : null;
 }
 
 function FeedContent() {
@@ -82,6 +85,14 @@ function FeedContent() {
   const [moreError, setMoreError] = useState('');
   const [reachedEnd, setReachedEnd] = useState(false);
   const baseFirstId = useRef<number | null>(null);
+  const pageRequest = useRef<AbortController | null>(null);
+  const pageOffset = useRef(0);
+  const refreshingRef = useRef(false);
+  const cancelPage = useCallback(() => {
+    pageRequest.current?.abort();
+    pageRequest.current = null;
+  }, []);
+  useEffect(() => cancelPage, [cancelPage]);
   const unreadQuery = useApi<{ count: number }>(user ? '/api/notifications?unread=1' : null);
   const unread = user ? (unreadQuery.data?.count ?? 0) : 0;
   const [hidden, setHidden] = useState<Set<number>>(new Set());
@@ -92,7 +103,11 @@ function FeedContent() {
   }, user?.id);
 
   async function onRefresh() {
-    if (refreshing) return;
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    cancelPage();
+    pageOffset.current = 0;
+    setLoadingMore(false);
     setRefreshing(true);
     setExtraReviews([]);
     setReachedEnd(false);
@@ -100,6 +115,7 @@ function FeedContent() {
     try {
       await feed.refreshAndWait();
     } finally {
+      refreshingRef.current = false;
       setRefreshing(false);
     }
   }
@@ -113,35 +129,64 @@ function FeedContent() {
     }
     if (baseFirstId.current !== firstId) {
       baseFirstId.current = firstId;
+      cancelPage();
+      pageOffset.current = 0;
+      setLoadingMore(false);
       setExtraReviews([]);
       setReachedEnd(false);
       setMoreError('');
     }
-  }, [firstId]);
+  }, [firstId, cancelPage]);
 
-  const reviews = [...baseReviews, ...extraReviews].filter((review) => !hidden.has(review.id));
+  const reviews = useMemo(() => {
+    const seen = new Set<number>();
+    return [...baseReviews, ...extraReviews].filter((review) => {
+      if (seen.has(review.id) || hidden.has(review.id)) return false;
+      seen.add(review.id);
+      return true;
+    });
+  }, [baseReviews, extraReviews, hidden]);
+
+  const hideReview = useCallback((id: number) => {
+    setHidden((previous) => new Set(previous).add(id));
+  }, []);
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || reachedEnd || !feed.data) return;
+    if (pageRequest.current || refreshingRef.current || reachedEnd || !feed.data) return;
+    const controller = new AbortController();
+    pageRequest.current = controller;
     setLoadingMore(true);
     setMoreError('');
     try {
-      const offset = baseReviews.length + extraReviews.length;
+      const offset = baseReviews.length + pageOffset.current;
       const page = await api<{ reviews: Review[] }>(
         `/api/reviews?feed=1&limit=30&offset=${offset}`,
+        { signal: controller.signal },
       );
+      if (controller.signal.aborted) return;
       const incoming = page.reviews ?? [];
+      // Advance by server rows, not by the deduplicated visible count.
+      pageOffset.current += incoming.length;
       if (incoming.length < 30) setReachedEnd(true);
       setExtraReviews((previous) => {
         const seen = new Set([...baseReviews, ...previous].map((review) => review.id));
-        return [...previous, ...incoming.filter((review) => !seen.has(review.id))];
+        return [...previous, ...incoming.filter((review) => {
+          if (seen.has(review.id)) return false;
+          seen.add(review.id);
+          return true;
+        })];
       });
     } catch (error) {
-      setMoreError(error instanceof Error ? error.message : 'Could not load more reviews.');
+      if (!controller.signal.aborted) {
+        setMoreError(error instanceof Error ? error.message : 'Could not load more reviews.');
+      }
     } finally {
-      setLoadingMore(false);
+      if (pageRequest.current === controller) {
+        pageRequest.current = null;
+        setLoadingMore(false);
+      }
     }
-  }, [loadingMore, reachedEnd, feed.data, baseReviews, extraReviews]);
+  }, [reachedEnd, feed.data, baseReviews]);
 
   return (
     <View style={styles.root}>
@@ -251,7 +296,7 @@ function FeedContent() {
         renderItem={({ item }) => (
           <ReviewCard
             review={item}
-            onHidden={(id) => setHidden((previous) => new Set(previous).add(id))}
+            onHidden={hideReview}
           />
         )}
         ItemSeparatorComponent={FeedSeparator}

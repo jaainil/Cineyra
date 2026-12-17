@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -32,7 +32,7 @@ type ReviewCardProps = {
   onHidden?: (reviewId: number) => void;
 };
 
-export function ReviewCard({
+export const ReviewCard = memo(function ReviewCard({
   review,
   compact,
   showTitle = true,
@@ -425,7 +425,7 @@ export function ReviewCard({
       {message ? <Text accessibilityLiveRegion="polite" style={styles.handle}>{message}</Text> : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {

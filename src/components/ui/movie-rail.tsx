@@ -7,6 +7,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useLibrary } from '@/lib/library-context';
 import type { MediaKind, MovieSummary, RecommendationMovie } from '@/types/movie';
 
+function RailSeparator() {
+  return <View style={styles.separator} />;
+}
+
 type MovieRailProps = {
   title: string;
   caption?: string;
@@ -79,7 +83,7 @@ export const MovieRail = memo(function MovieRail({
         keyExtractor={(movie) => `${mediaType ?? movie.mediaType}:${movie.id}`}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.list}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ItemSeparatorComponent={RailSeparator}
         renderItem={({ item, index }) => {
           const kind = mediaType ?? item.mediaType;
           return (

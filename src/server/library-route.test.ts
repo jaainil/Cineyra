@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { POST } from '@/app/api/library+api';
+import { GET, POST } from '@/app/api/library+api';
 
 const auth = vi.hoisted(() => ({
   getUserId: vi.fn(async () => '00000000-0000-4000-8000-000000000001'),
@@ -15,6 +15,7 @@ const community = vi.hoisted(() => ({
   ensureProfile: vi.fn(async () => undefined),
   getLibrary: vi.fn(async () => []),
   getLibraryPage: vi.fn(async () => ({ entries: [], nextCursor: null })),
+  getLibraryRevision: vi.fn(async () => 'revision-a'),
   saveEntry: vi.fn(),
 }));
 const recommendations = vi.hoisted(() => ({
@@ -153,5 +154,28 @@ describe('library save runtime verification', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('retry-after')).toBe('5');
     expect(await response.json()).toMatchObject({ code: 'service_unavailable' });
+  });
+});
+
+describe('conditional library synchronization', () => {
+  it('returns unchanged without fetching pages when the revision matches', async () => {
+    const response = await GET(new Request('https://example.test/api/library?limit=200&sync=1&revision=revision-a'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ unchanged: true, revision: 'revision-a', entries: [] });
+    expect(community.getLibraryPage).not.toHaveBeenCalled();
+  });
+
+  it('fetches the first page when the revision differs', async () => {
+    const response = await GET(new Request('https://example.test/api/library?limit=200&sync=1&revision=old'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ revision: 'revision-a', entries: [], nextCursor: null });
+    expect(community.getLibraryPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves the original response for legacy clients', async () => {
+    const response = await GET(new Request('https://example.test/api/library?limit=200'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ entries: [], nextCursor: null });
+    expect(community.getLibraryRevision).not.toHaveBeenCalled();
   });
 });

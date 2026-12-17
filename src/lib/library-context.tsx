@@ -9,7 +9,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 
-import { api } from '@/lib/api';
+import { api, subscribeToApiMutations } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { LibraryEntry, MediaKind, MovieSummary } from '@/types/movie';
 
@@ -33,6 +33,7 @@ type LibraryContextValue = {
   getEntry: (movieId: number) => LibraryEntry | undefined;
   getEntryFor: (mediaType: MediaKind, id: number) => LibraryEntry | undefined;
   refresh: () => Promise<void>;
+  refreshIfStale: () => Promise<void>;
   toggleWatchlist: (movie: MovieInput) => Promise<ActionResult>;
   toggleWatched: (movie: MovieInput) => Promise<ActionResult>;
   addToLibrary: (movie: MovieInput, status: 'watchlist' | 'watched') => Promise<ActionResult>;
@@ -42,17 +43,25 @@ type LibraryContextValue = {
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 const emptyEntries: Record<string, LibraryEntry> = {};
+const LIBRARY_FRESH_MS = 60_000;
+type LibraryScope = { userId: string | undefined };
+type LibraryRequest = { controller: AbortController; done: Promise<void> };
+type LibrarySession = {
+  scope: LibraryScope | null;
+  request: LibraryRequest | null;
+  revision: string | null;
+  lastSyncedAt: number;
+  pending: Set<string>;
+};
+function createSession(scope: LibraryScope | null): LibrarySession {
+  return { scope, request: null, revision: null, lastSyncedAt: 0, pending: new Set() };
+}
 
 export function LibraryProvider({ children }: PropsWithChildren) {
   const { user } = useAuth();
   const userId = user?.id;
   const scope = useMemo(() => ({ userId }), [userId]);
-  const operations = useRef({
-    scope: null as typeof scope | null,
-    version: 0,
-    refreshing: false,
-    pending: new Set<string>(),
-  });
+  const operations = useRef<LibrarySession>(createSession(null));
   const [snapshot, setSnapshot] = useState({
     scope,
     entries: emptyEntries,
@@ -66,49 +75,102 @@ export function LibraryProvider({ children }: PropsWithChildren) {
 
   const refresh = useCallback(async () => {
     const session = operations.current;
-    if (session.scope !== scope) return;
-    const version = ++session.version;
+    if (session.scope !== scope || !scope.userId) return;
+    if (session.request) return session.request.done;
+
+    const controller = new AbortController();
+    const request: LibraryRequest = { controller, done: Promise.resolve() };
+    session.request = request;
+    const isCurrent = () => operations.current === session
+      && session.scope === scope && session.request === request && !controller.signal.aborted;
+
     setSnapshot((previous) => ({
       scope,
       entries: previous.scope === scope ? previous.entries : emptyEntries,
-      isLoading: !!scope.userId,
+      isLoading: true,
       loadError: null,
     }));
-    if (!scope.userId) return;
-    session.refreshing = true;
-    try {
-      const map: Record<string, LibraryEntry> = {};
-      let cursor: string | null = null;
-      let pages = 0;
-      do {
-        const query: string = cursor
-          ? `/api/library?limit=200&cursor=${encodeURIComponent(cursor)}`
-          : '/api/library?limit=200';
-        const data: { entries: LibraryEntry[]; nextCursor?: string | null } = await api(query);
-        if (session.scope !== scope || version !== session.version) return;
-        for (const entry of data.entries) map[libraryKey(entry.mediaType, entry.movieId)] = entry;
-        cursor = typeof data.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null;
-        pages += 1;
-      } while (cursor && pages < 100);
-      if (session.scope !== scope || version !== session.version) return;
-      setSnapshot({ scope, entries: map, isLoading: false, loadError: null });
-    } catch (error) {
-      if (session.scope !== scope || version !== session.version) return;
-      const loadError = error instanceof Error ? error.message : 'Could not sync your library.';
-      setSnapshot((previous) => previous.scope === scope
-        ? { ...previous, isLoading: false, loadError }
-        : previous);
-    } finally {
-      if (version === session.version) session.refreshing = false;
-    }
+
+    request.done = (async () => {
+      try {
+        const map: Record<string, LibraryEntry> = {};
+        let cursor: string | null = null;
+        let pages = 0;
+        let revision: string | null = null;
+        do {
+          const query: string = cursor
+            ? `/api/library?limit=200&cursor=${encodeURIComponent(cursor)}`
+            : `/api/library?limit=200&sync=1${session.revision ? '&revision=' + encodeURIComponent(session.revision) : ''}`;
+          const data: { entries: LibraryEntry[]; nextCursor?: string | null; revision?: string; unchanged?: boolean } =
+            await api(query, { signal: controller.signal });
+          if (!isCurrent()) return;
+
+          if (pages === 0) {
+            revision = typeof data.revision === 'string' ? data.revision : null;
+            if (data.unchanged && revision && revision === session.revision) {
+              session.lastSyncedAt = Date.now();
+              setSnapshot((previous) => previous.scope === scope
+                ? { ...previous, isLoading: false, loadError: null } : previous);
+              return;
+            }
+          }
+          for (const entry of data.entries) map[libraryKey(entry.mediaType, entry.movieId)] = entry;
+          cursor = typeof data.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null;
+          pages += 1;
+        } while (cursor && pages < 100);
+        if (!isCurrent()) return;
+        if (cursor) throw new Error('Your library is too large to finish syncing in one pass.');
+        session.revision = revision;
+        session.lastSyncedAt = Date.now();
+        setSnapshot({ scope, entries: map, isLoading: false, loadError: null });
+      } catch (error) {
+        if (!isCurrent()) return;
+        session.lastSyncedAt = 0;
+        const loadError = error instanceof Error ? error.message : 'Could not sync your library.';
+        setSnapshot((previous) => previous.scope === scope
+          ? { ...previous, isLoading: false, loadError } : previous);
+      } finally {
+        if (session.request === request) session.request = null;
+      }
+    })();
+    return request.done;
   }, [scope]);
 
+  const refreshIfStale = useCallback(async () => {
+    const session = operations.current;
+    if (session.scope !== scope || !scope.userId) return;
+    if (session.request) return session.request.done;
+    if (session.lastSyncedAt && Date.now() - session.lastSyncedAt < LIBRARY_FRESH_MS) return;
+    return refresh();
+  }, [refresh, scope]);
+
   useEffect(() => {
-    const session = { scope, version: 0, refreshing: false, pending: new Set<string>() };
+    const session = createSession(scope);
     operations.current = session;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
-    return () => { operations.current.scope = null; };
+    const unsubscribe = subscribeToApiMutations((path, result) => {
+      if (operations.current !== session || session.scope !== scope) return;
+      const affectsEntries = path === '/api/tv/progress' || path === '/api/reviews'
+        || /^\/api\/reviews\/[^/]+$/.test(path) && path !== '/api/reviews/like'
+        || path === '/api/account/backfill'
+        || (path === '/api/preferences' && !!(result as { starterFilmsSaved?: boolean } | null)?.starterFilmsSaved);
+      if (!affectsEntries) return;
+      // The old revision still describes our local snapshot. Keep it so a
+      // no-op backfill or review edit can revalidate without downloading pages.
+      session.lastSyncedAt = 0;
+      if (session.request) {
+        session.request.controller.abort();
+        session.request = null;
+        void refresh();
+      }
+    });
+    return () => {
+      unsubscribe();
+      session.scope = null;
+      session.request?.controller.abort();
+      session.request = null;
+    };
   }, [refresh, scope]);
 
   const getEntry = useCallback(
@@ -156,8 +218,11 @@ export function LibraryProvider({ children }: PropsWithChildren) {
         });
 
         if (session.scope !== scope) return { ok: false, needsAuth: true };
-        // Ignore any GET that began before this write completed.
-        session.version += 1;
+        // A completed write supersedes an older GET and invalidates its revision.
+        const wasSyncing = !!session.request;
+        session.request?.controller.abort();
+        session.request = null;
+        session.revision = null;
         setSnapshot((previous) => {
           if (previous.scope !== scope) return previous;
           const next = { ...previous.entries };
@@ -166,7 +231,7 @@ export function LibraryProvider({ children }: PropsWithChildren) {
           return { ...previous, entries: next };
         });
         // Fetch the full library after a write supersedes an in-flight refresh.
-        if (session.refreshing) void refresh();
+        if (wasSyncing) void refresh();
         return { ok: true, entry: data.entry };
       } catch (error) {
         return {
@@ -241,13 +306,14 @@ export function LibraryProvider({ children }: PropsWithChildren) {
       getEntry,
       getEntryFor,
       refresh,
+      refreshIfStale,
       toggleWatchlist,
       toggleWatched,
       addToLibrary,
       rate,
       toggleFavorite,
     }),
-    [entries, isLoading, loadError, getEntry, getEntryFor, refresh, toggleWatchlist, toggleWatched, addToLibrary, rate, toggleFavorite]
+    [entries, isLoading, loadError, getEntry, getEntryFor, refresh, refreshIfStale, toggleWatchlist, toggleWatched, addToLibrary, rate, toggleFavorite]
   );
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;

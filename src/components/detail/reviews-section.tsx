@@ -18,7 +18,17 @@ const PAGE_SIZE = 4;
 
 type ReviewFilter = 'all' | Verdict;
 
+// The owning title screen keeps this state when its virtualized review cell
+// scrolls out of the render window.
+export function useReviewsSectionState() {
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<number>>(() => new Set());
+  const [filter, setFilter] = useState<ReviewFilter>('all');
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
+  return { hiddenIds, setHiddenIds, filter, setFilter, visibleCount, setVisibleCount };
+}
+
 type ReviewsSectionProps = {
+  state?: ReturnType<typeof useReviewsSectionState>;
   reviews: Review[];
   loading: boolean;
   error: string | null;
@@ -36,10 +46,10 @@ export function ReviewsSection({
   onWrite,
   noun,
   canWrite = true,
+  state,
 }: ReviewsSectionProps) {
-  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<number>>(() => new Set());
-  const [filter, setFilter] = useState<ReviewFilter>('all');
-  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
+  const localState = useReviewsSectionState();
+  const { hiddenIds, setHiddenIds, filter, setFilter, visibleCount, setVisibleCount } = state ?? localState;
 
   const myReview = reviews.find((review) => review.isMine);
   const communityReviews = reviews.filter(
