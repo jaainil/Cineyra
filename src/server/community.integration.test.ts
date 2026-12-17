@@ -258,6 +258,40 @@ describe('P1 database integrity', () => {
     expect((await exportAccount(author)).episodes).toEqual([]);
   });
 
+  it('removes library entries and their matching reminders atomically', async () => {
+    const id = 99123;
+    await saveEntry(author, { movieId: id, title: 'Atomic movie', status: 'watchlist' });
+    await saveEntry(author, { movieId: id, mediaType: 'tv', title: 'Atomic TV', status: 'watchlist' });
+    await db.query(`
+      insert into public.release_reminders (user_id, movie_id, media_type, title, release_date, lead_days)
+      values ($1, $2, 'movie', 'Atomic movie', current_date + 10, 1),
+             ($1, $2, 'tv', 'Atomic TV', current_date + 10, 1)
+    `, [author, id]);
+    await db.exec(`
+      create function fail_reminder_delete_test() returns trigger language plpgsql as $
+      begin
+        raise exception 'test reminder deletion failed';
+      end;
+      $;
+      create trigger fail_reminder_delete_test before delete on public.release_reminders
+      for each row when (old.movie_id = 99123) execute function fail_reminder_delete_test();
+    `);
+    try {
+      await expect(deleteEntry(author, id, 'movie')).rejects.toThrow('test reminder deletion failed');
+      expect(await getLibrary(author)).toContainEqual(expect.objectContaining({ movieId: id, mediaType: 'movie' }));
+      await expect(deleteEntry(author, id, 'tv')).rejects.toThrow('test reminder deletion failed');
+      expect(await getLibrary(author)).toContainEqual(expect.objectContaining({ movieId: id, mediaType: 'tv' }));
+    } finally {
+      await db.exec('drop trigger fail_reminder_delete_test on public.release_reminders; drop function fail_reminder_delete_test();');
+    }
+    await deleteEntry(author, id, 'movie');
+    expect((await db.query('select media_type from public.release_reminders where user_id = $1 and movie_id = $2', [author, id])).rows)
+      .toEqual([{ media_type: 'tv' }]);
+    await deleteEntry(author, id, 'tv');
+    expect((await db.query('select media_type from public.release_reminders where user_id = $1 and movie_id = $2', [author, id])).rows)
+      .toEqual([]);
+  });
+
   it('materializes due release reminders once and respects notification settings', async () => {
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     await db.query(`

@@ -282,11 +282,14 @@ export async function saveEntry(userId: string, input: SaveEntryInput): Promise<
 }
 
 export async function deleteEntry(userId: string, movieId: number, mediaType: 'movie' | 'tv' = 'movie') {
-  if (mediaType === 'tv') return deleteTvEntry(userId, movieId);
-  await getSql()`
-    delete from public.entries
-    where user_id = ${userId}::uuid and movie_id = ${movieId} and media_type = 'movie'
-  `;
+  if (mediaType === 'tv') return deleteTvEntry(userId, movieId, true);
+  const sql = getSql();
+  await sql.transaction([
+    sql`delete from public.entries
+      where user_id = ${userId}::uuid and movie_id = ${movieId} and media_type = 'movie'`,
+    sql`delete from public.release_reminders
+      where user_id = ${userId}::uuid and movie_id = ${movieId} and media_type = 'movie'`,
+  ]);
 }
 
 export async function getMovieReviews(movieId: number, viewerId: string | null, mediaType = 'movie'): Promise<Review[]> {

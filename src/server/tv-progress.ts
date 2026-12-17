@@ -5,12 +5,14 @@ export function lockTvEntry(sql: Sql, userId: string, showId: number) {
   return lockWrite(sql, `tv-entry:${userId}:${showId}`);
 }
 
-export async function deleteTvEntry(userId: string, showId: number) {
+export async function deleteTvEntry(userId: string, showId: number, removeReminder = false) {
   const sql = getSql();
   await sql.transaction([
     lockTvEntry(sql, userId, showId),
     sql`delete from public.tv_episodes_watched where user_id = ${userId}::uuid and show_id = ${showId}`,
     sql`delete from public.entries where user_id = ${userId}::uuid and movie_id = ${showId} and media_type = 'tv'`,
+    ...(removeReminder ? [sql`delete from public.release_reminders
+      where user_id = ${userId}::uuid and movie_id = ${showId} and media_type = 'tv'`] : []),
   ]);
 }
 

@@ -175,8 +175,9 @@ function DiscoverContent() {
   useTabScrollToTop('discover', listRef);
   const [more, setMore] = useState<{
     key: string;
-    items: MovieSummary[];
+    items: SearchItem[];
     page: number;
+    totalPages?: number;
   }>({ key: '', items: [], page: 1 });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<{ key: string; message: string } | null>(null);
@@ -210,7 +211,7 @@ function DiscoverContent() {
     : showForYou
       ? false
       : (movies.isLoading && !movies.data) || (includeSeries && shows.isLoading && !shows.data);
-  const filterKey = `${debounced}|${genre ?? 'all'}|${effectiveSort}`;
+  const filterKey = JSON.stringify([user?.id ?? null, isSearching ? 'search' : 'browse', debounced, genre ?? null, effectiveSort]);
 
   useEffect(() => {
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -218,7 +219,15 @@ function DiscoverContent() {
 
   const results = useMemo<DiscoverItem[]>(() => {
     if (isSearching) {
-      if (search.data) return search.data.results;
+      if (search.data) {
+        const seen = new Set<string>();
+        return [...search.data.results, ...(more.key === filterKey ? more.items : [])].filter((item) => {
+          const key = `${item.mediaType}:${item.id}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      }
       if (!search.error) return [];
       return offlineSearch(debounced).map((movie) => ({ ...movie, mediaType: 'movie' as const }));
     }
@@ -280,30 +289,34 @@ function DiscoverContent() {
     Math.min(width, 1100) - horizontalPadding * 2 - GRID_GAP * (columns - 1);
   const cardWidth = Math.max(96, available / columns);
 
-  const lastLoadedPage = more.key === filterKey ? more.page : (data?.page ?? 1);
-  const canLoadMore = !isSearching && !showForYou && !!data && lastLoadedPage < data.totalPages;
+  const pageData = isSearching ? search.data : data;
+  const lastLoadedPage = more.key === filterKey ? more.page : (pageData?.page ?? 1);
+  const totalPages = (more.key === filterKey ? more.totalPages : undefined) ?? pageData?.totalPages ?? 1;
+  const canLoadMore = !showForYou && !!pageData && lastLoadedPage < totalPages;
 
   async function loadMore() {
-    if (loadingMore) return;
+    if (loadingMore || !canLoadMore) return;
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const nextPage = (more.key === filterKey ? more.page : 1) + 1;
-      const payload = await api<SearchResults>(
-        `/api/movies/discover?${genre ? `genre=${genre}&` : ''}sort=${browseSort}&page=${nextPage}`
-      );
+      const nextPage = lastLoadedPage + 1;
+      const payload = isSearching
+        ? await api<CatalogSearch>(`/api/search?query=${encodeURIComponent(debounced)}&page=${nextPage}`)
+        : await api<SearchResults>(`/api/movies/discover?${genre ? `genre=${genre}&` : ''}sort=${browseSort}&page=${nextPage}`);
+      if (payload.page !== nextPage) throw new Error('Could not load the requested page. Try again.');
       setMore({
         key: filterKey,
         items: [
           ...(more.key === filterKey ? more.items : []),
           ...(Array.isArray(payload?.results) ? payload.results : []),
         ],
-        page: Number.isInteger(payload?.page) ? payload.page : nextPage,
+        page: nextPage,
+        totalPages: payload.totalPages,
       });
     } catch (error) {
       setMoreError({
         key: filterKey,
-        message: error instanceof Error ? error.message : 'Could not load more films.',
+        message: error instanceof Error ? error.message : 'Could not load more titles.',
       });
     } finally {
       setLoadingMore(false);
@@ -626,7 +639,7 @@ function DiscoverContent() {
               <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>{activeMoreError}</Text>
               <PressScale
                 accessibilityRole="button"
-                accessibilityLabel="Try loading more films again"
+                accessibilityLabel="Try loading more titles again"
                 haptic="selection"
                 hitSlop={4}
                 onPress={() => void loadMore()}
@@ -651,7 +664,7 @@ function DiscoverContent() {
               ) : (
                 <>
                   <Ionicons name="chevron-down" size={14} color={colors.text} />
-                  <Text style={styles.loadMoreText}>Load more films</Text>
+                  <Text style={styles.loadMoreText}>{isSearching ? 'Load more results' : 'Load more films'}</Text>
                 </>
               )}
             </PressScale>
