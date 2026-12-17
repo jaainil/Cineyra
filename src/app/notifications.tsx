@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius } from '@/constants/tokens';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -113,7 +114,12 @@ export default function NotificationsScreen() {
             : entry
         )
       );
-      if (action === 'accept') void refreshLibrary();
+      if (action === 'accept') {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void refreshLibrary();
+      } else {
+        void Haptics.selectionAsync();
+      }
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         setTagError({ id: item.id, message: 'This tag request is no longer available.' });
@@ -151,31 +157,32 @@ export default function NotificationsScreen() {
         ListHeaderComponent={
           <View>
             <View style={styles.header}>
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
+                haptic="selection"
                 onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
-                style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+                style={styles.back}>
                 <Ionicons name="arrow-back" size={18} color={colors.text} />
-              </Pressable>
+              </PressScale>
               <Text style={styles.title}>Notifications</Text>
             </View>
             {user && notifications.length > 0 ? (
               <View style={styles.clearRow}>
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Clear all notifications"
                   accessibilityState={{ disabled: clearing, busy: clearing }}
                   disabled={clearing}
                   onPress={() => void clearAll()}
-                  style={({ pressed }) => [styles.clear, pressed && styles.pressed, clearing && styles.disabled]}>
+                  style={[styles.clear, clearing && styles.disabled]}>
                   {clearing ? (
                     <ActivityIndicator size="small" color={colors.textSecondary} />
                   ) : (
                     <Ionicons name="trash-outline" size={14} color={colors.textSecondary} />
                   )}
                   <Text style={styles.clearText}>{clearing ? 'Clearing…' : 'Clear all'}</Text>
-                </Pressable>
+                </PressScale>
               </View>
             ) : null}
             {!!clearError && (
@@ -189,11 +196,13 @@ export default function NotificationsScreen() {
           const copy = release
             ? { title: item.title ?? 'Release reminder', body: item.body ?? '' }
             : { title: `${actor} tagged you in a review`, body: item.body ?? 'Share your take on it too.' };          return (
-            <Pressable
+            <PressScale
               accessibilityRole={item.movieId ? 'button' : undefined}
               accessibilityLabel={copy.title}
+              haptic={item.movieId ? 'selection' : 'none'}
+              disabled={!item.movieId && item.type !== 'review_tag'}
               onPress={() => open(item)}
-              style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+              style={styles.row}>
               {release ? (
                 <View style={styles.releaseIcon}>
                   <Ionicons name="notifications" size={16} color={colors.ink} />
@@ -233,7 +242,7 @@ export default function NotificationsScreen() {
               {!item.read ? <View style={styles.unread} /> : null}
               {item.type === 'review_tag' && item.tagStatus === 'pending' ? (
                 <View style={styles.tagActions}>
-                  <Pressable
+                  <PressScale
                     accessibilityRole="button"
                     accessibilityLabel="Save to watchlist"
                     disabled={busyId === item.id}
@@ -241,12 +250,12 @@ export default function NotificationsScreen() {
                       event.stopPropagation?.();
                       void respond(item, 'accept');
                     }}
-                    style={({ pressed }) => [styles.tagAccept, pressed && styles.pressed]}>
+                    style={styles.tagAccept}>
                     <Text style={styles.tagAcceptText}>
                       {busyId === item.id ? '…' : 'Save'}
                     </Text>
-                  </Pressable>
-                  <Pressable
+                  </PressScale>
+                  <PressScale
                     accessibilityRole="button"
                     accessibilityLabel="Dismiss request"
                     disabled={busyId === item.id}
@@ -254,14 +263,14 @@ export default function NotificationsScreen() {
                       event.stopPropagation?.();
                       void respond(item, 'decline');
                     }}
-                    style={({ pressed }) => [styles.tagDecline, pressed && styles.pressed]}>
+                    style={styles.tagDecline}>
                     <Text style={styles.tagDeclineText}>Dismiss</Text>
-                  </Pressable>
+                  </PressScale>
                 </View>
               ) : item.movieId ? (
                 <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
               ) : null}
-            </Pressable>
+            </PressScale>
           );
         }}
         ItemSeparatorComponent={() => <View style={styles.separator} />}

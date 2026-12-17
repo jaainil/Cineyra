@@ -4,10 +4,11 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryScreen, discoveryStyles as s } from '@/components/ui/discovery-screen';
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, posterUrl } from '@/constants/tokens';
 import { AI_MEDIA_LIMIT_LABEL, AI_MEDIA_REQUEST_TIMEOUT_MS } from '@/constants/uploads';
 import { api } from '@/lib/api';
@@ -176,7 +177,7 @@ export default function ImportReelScreen() {
       {movies.length ? (
         <View style={{ gap: 10 }}>
           <Text style={s.heading}>{movies.length} films found</Text>
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             disabled={busy || addingId !== null || movies.every((movie) => getEntry(movie.id))}
             onPress={() => void addAll()}
@@ -187,7 +188,7 @@ export default function ImportReelScreen() {
                 {movies.every((movie) => getEntry(movie.id)) ? 'All in your library' : 'Add all to watchlist'}
               </Text>
             </View>
-          </Pressable>
+          </PressScale>
           {movies.map((movie) => {
             const state = getEntry(movie.id)?.status;
             return (
@@ -203,12 +204,12 @@ export default function ImportReelScreen() {
                   borderWidth: StyleSheet.hairlineWidth,
                   borderColor: colors.border,
                 }}>
-                <Pressable onPress={() => router.push(`/movie/${movie.id}`)}>
+                <PressScale haptic="selection" onPress={() => router.push(`/movie/${movie.id}`)}>
                   <Image
                     source={posterUrl(movie.posterPath, 'w185')}
                     style={{ width: 38, height: 57, borderRadius: 6 }}
                   />
-                </Pressable>
+                </PressScale>
                 <View style={{ flex: 1, gap: 1 }}>
                   <Text
                     onPress={() => router.push(`/movie/${movie.id}`)}
@@ -229,7 +230,7 @@ export default function ImportReelScreen() {
                 {state !== 'watched' ? (
                   <View style={{ flexDirection: 'row', gap: 6 }}>
                     {!state && (
-                      <Pressable
+                      <PressScale
                         accessibilityRole="button"
                         accessibilityLabel={`Add ${movie.title} to watchlist`}
                         hitSlop={6}
@@ -243,9 +244,9 @@ export default function ImportReelScreen() {
                           borderColor: 'rgba(233,182,76,0.35)',
                         }}>
                         <Ionicons name="bookmark-outline" size={15} color={colors.gold} />
-                      </Pressable>
+                      </PressScale>
                     )}
-                    <Pressable
+                    <PressScale
                       accessibilityRole="button"
                       accessibilityLabel={`Mark ${movie.title} watched`}
                       hitSlop={6}
@@ -259,7 +260,7 @@ export default function ImportReelScreen() {
                         borderColor: colors.border,
                       }}>
                       <Ionicons name="checkmark" size={15} color={colors.textSecondary} />
-                    </Pressable>
+                    </PressScale>
                   </View>
                 ) : null}
               </View>
@@ -275,7 +276,7 @@ export default function ImportReelScreen() {
             <View key={`${item.title}:${item.year ?? ''}`} style={{ gap: 5 }}>
               <Text style={s.itemText}>{item.title}{item.year ? ` (${item.year})` : ''}</Text>
               {item.candidates.length ? item.candidates.map((candidate) => (
-                <Pressable
+                <PressScale
                   key={candidate.id}
                   accessibilityRole="button"
                   accessibilityLabel={`Use ${candidate.title}, ${releaseYear(candidate.releaseDate)}`}
@@ -288,7 +289,7 @@ export default function ImportReelScreen() {
                   }}>
                   <Image source={posterUrl(candidate.posterPath, 'w185')} style={{ width: 36, height: 54, borderRadius: 5 }} />
                   <Text style={s.itemText}>{candidate.title} · {releaseYear(candidate.releaseDate)}</Text>
-                </Pressable>
+                </PressScale>
               )) : <Text style={s.body}>No TMDB match found for this title.</Text>}
             </View>
           ))}

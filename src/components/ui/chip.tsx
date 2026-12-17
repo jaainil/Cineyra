@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, type ViewStyle } from 'react-native';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius } from '@/constants/tokens';
 
 type ChipProps = {
@@ -10,22 +11,20 @@ type ChipProps = {
   disabled?: boolean;
   onPress?: () => void;
   style?: ViewStyle;
+  /** Fire a selection haptic when the chip commits. */
+  haptic?: boolean;
 };
 
-export function Chip({ label, icon, active, disabled, onPress, style }: ChipProps) {
+export function Chip({ label, icon, active, disabled, onPress, style, haptic }: ChipProps) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ selected: active, disabled }}
       disabled={disabled || !onPress}
       hitSlop={6}
+      haptic={haptic ? 'selection' : 'none'}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.chip,
-        active && styles.chipActive,
-        (pressed || disabled) && styles.pressed,
-        style,
-      ]}>
+      style={[styles.chip, active && styles.chipActive, disabled && styles.pressed, style]}>
       {icon ? (
         <Ionicons
           name={icon}
@@ -34,7 +33,7 @@ export function Chip({ label, icon, active, disabled, onPress, style }: ChipProp
         />
       ) : null}
       <Text style={[styles.label, active && styles.labelActive]}>{label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 

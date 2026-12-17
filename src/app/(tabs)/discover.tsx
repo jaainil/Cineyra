@@ -7,7 +7,6 @@ import {
   ActivityIndicator,
   FlatList,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,11 +14,14 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import Animated, { css } from 'react-native-reanimated';
 
 import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PosterCard } from '@/components/ui/poster-card';
+import { PressScale } from '@/components/ui/press-scale';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
+import { CSS_EASE_OUT } from '@/constants/motion';
 import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
 import { api } from '@/lib/api';
@@ -45,6 +47,22 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: 'top_rated', label: 'Top rated' },
   { key: 'newest', label: 'Newest' },
 ];
+
+/** Poster grid rhythm: tighter across columns, roomier between rows under the meta. */
+const GRID_GAP = 12;
+const GRID_ROW_GAP = 16;
+
+function GridRowSeparator() {
+  return <View style={styles.gridRowGap} />;
+}
+
+const searchMotion = css.create({
+  bar: {
+    transitionProperty: ['backgroundColor', 'borderColor'],
+    transitionDuration: 150,
+    transitionTimingFunction: CSS_EASE_OUT,
+  },
+});
 
 /** PosterCard only needs display fields; routing uses the original item. */
 function displayMovie(item: SearchItem): MovieSummary {
@@ -249,10 +267,10 @@ function DiscoverContent() {
   }, [debounced, genre, isSearching, showForYou, personalizedResults,
     includeSeries, more, movies.data, movies.error, search.data, search.error, shows.data, filterKey]);
 
-  const columns = width > 1000 ? 5 : width > 700 ? 4 : 3;
+  const columns = width > 1000 ? 5 : width > 700 ? 4 : width < 360 ? 2 : 3;
   const horizontalPadding = 20;
-  const gap = 12;
-  const available = Math.min(width, 1100) - horizontalPadding * 2 - gap * (columns - 1);
+  const available =
+    Math.min(width, 1100) - horizontalPadding * 2 - GRID_GAP * (columns - 1);
   const cardWidth = Math.max(96, available / columns);
 
   const lastLoadedPage = more.key === filterKey ? more.page : (data?.page ?? 1);
@@ -300,7 +318,8 @@ function DiscoverContent() {
           },
         ]}
         contentInsetAdjustmentBehavior="always"
-        columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
+        ItemSeparatorComponent={columns > 1 ? GridRowSeparator : undefined}
         automaticallyAdjustKeyboardInsets
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         keyboardShouldPersistTaps="handled"
@@ -310,29 +329,31 @@ function DiscoverContent() {
             <View style={styles.titleRow}>
               <Text accessibilityRole="header" style={styles.title}>Discover</Text>
               <View style={styles.headerActions}>
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Release calendar"
+                  haptic="selection"
                   onPress={() => router.push('/calendar')}
-                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+                  style={styles.iconButton}>
                   <Ionicons name="calendar-outline" size={17} color={colors.text} />
-                </Pressable>
-                <Pressable
+                </PressScale>
+                <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Shuffle a title"
+                  haptic="selection"
                   disabled={!results.length}
                   onPress={() => {
                     if (!results.length) return;
                     const pick = results[Math.floor(Math.random() * results.length)];
                     router.push(`/${pick.mediaType}/${pick.id}`);
                   }}
-                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+                  style={styles.iconButton}>
                   <Ionicons name="shuffle" size={17} color={colors.gold} />
-                </Pressable>
+                </PressScale>
               </View>
             </View>
 
-            <View style={[styles.searchBar, focused && styles.searchBarFocused]}>
+            <Animated.View style={[styles.searchBar, searchMotion.bar, focused && styles.searchBarFocused]}>
               <Ionicons
                 name="search"
                 size={17}
@@ -353,35 +374,37 @@ function DiscoverContent() {
                 style={styles.searchInput}
               />
               {query.length > 0 ? (
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Clear search"
                   onPress={() => setQuery('')}
                   style={styles.clearSearch}>
                   <Ionicons name="close-circle" size={17} color={colors.textFaint} />
-                </Pressable>
+                </PressScale>
               ) : null}
-            </View>
+            </Animated.View>
 
             {!isSearching ? (
               <>
                 <View style={styles.discoveryActions}>
-                  <Pressable
+                  <PressScale
                     accessibilityRole="button"
                     accessibilityLabel="Scan ticket"
+                    haptic="selection"
                     onPress={() => router.push('/scan-ticket')}
-                    style={({ pressed }) => [styles.discoveryAction, pressed && styles.pressed]}>
+                    style={styles.discoveryAction}>
                     <Ionicons name="scan-outline" size={18} color={colors.gold} />
                     <Text style={styles.discoveryActionLabel}>Scan ticket</Text>
-                  </Pressable>
-                  <Pressable
+                  </PressScale>
+                  <PressScale
                     accessibilityRole="button"
                     accessibilityLabel="Import reel"
+                    haptic="selection"
                     onPress={() => router.push('/import-reel')}
-                    style={({ pressed }) => [styles.discoveryAction, pressed && styles.pressed]}>
+                    style={styles.discoveryAction}>
                     <Ionicons name="logo-instagram" size={17} color={colors.gold} />
                     <Text style={styles.discoveryActionLabel}>Import reel</Text>
-                  </Pressable>
+                  </PressScale>
                 </View>
 
                 {user ? (
@@ -408,20 +431,22 @@ function DiscoverContent() {
                             : 'Ranked by your Taste DNA'}
                         </Text>
                       </View>
-                      <Pressable
+                      <PressScale
                         accessibilityRole="button"
                         accessibilityLabel="Open Mood Match"
+                        haptic="selection"
                         onPress={() => router.push('/for-you')}
-                        style={({ pressed }) => [styles.forYouAction, pressed && styles.pressed]}>
+                        style={styles.forYouAction}>
                         <Text style={styles.forYouActionText}>Mood Match</Text>
                         <Ionicons name="arrow-forward" size={13} color={colors.gold} />
-                      </Pressable>
+                      </PressScale>
                     </View>
                   ) : (
-                    <Pressable
+                    <PressScale
                       accessibilityRole="button"
+                      haptic="selection"
                       onPress={() => router.push('/onboarding')}
-                      style={({ pressed }) => [styles.forYouCard, pressed && styles.pressed]}>
+                      style={styles.forYouCard}>
                       <View style={styles.forYouIcon}>
                         <Ionicons name="options-outline" size={17} color={colors.gold} />
                       </View>
@@ -432,7 +457,7 @@ function DiscoverContent() {
                         </Text>
                       </View>
                       <Ionicons name="arrow-forward" size={15} color={colors.gold} />
-                    </Pressable>
+                    </PressScale>
                   )
                 ) : null}
 
@@ -442,6 +467,7 @@ function DiscoverContent() {
                       key={item.key}
                       label={item.label}
                       active={sort === item.key}
+                      haptic
                       onPress={() => {
                         sortTouched.current = true;
                         setGenre(undefined);
@@ -455,12 +481,13 @@ function DiscoverContent() {
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.genreRow}>
-                  <Chip label="All genres" active={!genre} onPress={() => setGenre(undefined)} />
+                  <Chip label="All genres" active={!genre} haptic onPress={() => setGenre(undefined)} />
                   {offlineHome.genres.map((item) => (
                     <Chip
                       key={item.id}
                       label={item.name}
                       active={genre === item.id}
+                      haptic
                       onPress={() => setGenre(genre === item.id ? undefined : item.id)}
                     />
                   ))}
@@ -480,25 +507,24 @@ function DiscoverContent() {
                   <View style={styles.collectionsWrap}>
                     <View style={styles.collectionsHeader}>
                       <Text style={styles.collectionsTitle}>Collections</Text>
-                        <Pressable
+                        <PressScale
+                          haptic="selection"
                           onPress={() => router.push('/collections')}
-                          style={({ pressed }) => [styles.collectionsLink, pressed && styles.pressed]}>
+                          style={styles.collectionsLink}>
                           <Text style={styles.collectionsAction}>See all</Text>
                           <Ionicons name="chevron-forward" size={12} color={colors.gold} />
-                        </Pressable>
+                        </PressScale>
                     </View>
                     <ScrollView
                       horizontal
                       showsHorizontalScrollIndicator={false}
                       contentContainerStyle={styles.collectionRow}>
                       {collectionsQuery.data.collections.slice(0, 5).map((collection) => (
-                        <Pressable
+                        <PressScale
                           key={collection.id}
+                          haptic="selection"
                           onPress={() => router.push(`/collection/${collection.id}`)}
-                          style={({ pressed }) => [
-                            styles.collectionCard,
-                            pressed && styles.pressed,
-                          ]}>
+                          style={styles.collectionCard}>
                           {collection.preview[0]?.posterPath ? (
                             <Image
                               source={{
@@ -523,7 +549,7 @@ function DiscoverContent() {
                           <Text style={styles.collectionTitle} numberOfLines={2}>
                             {collection.title}
                           </Text>
-                        </Pressable>
+                        </PressScale>
                       ))}
                     </ScrollView>
                   </View>
@@ -563,7 +589,12 @@ function DiscoverContent() {
         )}
         ListEmptyComponent={
           isLoading ? (
-            <PosterGridSkeleton cardWidth={cardWidth} gap={gap} count={columns * 2} />
+            <PosterGridSkeleton
+              cardWidth={cardWidth}
+              gap={GRID_GAP}
+              rowGap={GRID_ROW_GAP}
+              count={columns * 2}
+            />
           ) : (
             <EmptyState
               icon="film-outline"
@@ -589,19 +620,21 @@ function DiscoverContent() {
           moreError ? (
             <View style={styles.moreErrorWrap}>
               <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>{moreError}</Text>
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 onPress={() => void loadMore()}
                 disabled={loadingMore}
-                style={({ pressed }) => [styles.loadMore, pressed && styles.pressed]}>
+                containerStyle={styles.loadMoreWrap}
+                style={styles.loadMore}>
                 <Text style={styles.loadMoreText}>Try again</Text>
-              </Pressable>
+              </PressScale>
             </View>
           ) : canLoadMore ? (
-            <Pressable
+            <PressScale
               onPress={() => void loadMore()}
               disabled={loadingMore}
-              style={({ pressed }) => [styles.loadMore, pressed && styles.pressed]}>
+              containerStyle={styles.loadMoreWrap}
+              style={styles.loadMore}>
               {loadingMore ? (
                 <ActivityIndicator size="small" color={colors.gold} />
               ) : (
@@ -610,7 +643,7 @@ function DiscoverContent() {
                   <Text style={styles.loadMoreText}>Load more films</Text>
                 </>
               )}
-            </Pressable>
+            </PressScale>
           ) : (
             <View style={styles.footerSpace} />
           )
@@ -625,9 +658,16 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 20,
   },
+  gridRow: {
+    columnGap: GRID_GAP,
+    alignItems: 'flex-start',
+  },
+  gridRowGap: {
+    height: GRID_ROW_GAP,
+  },
   headerWrap: {
     gap: 12,
-    paddingBottom: 16,
+    paddingBottom: GRID_ROW_GAP,
   },
   titleRow: {
     flexDirection: 'row',
@@ -859,13 +899,16 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     textAlign: 'center',
   },
+  loadMoreWrap: {
+    alignSelf: 'center',
+    maxWidth: 280,
+    marginTop: 18,
+    marginBottom: 8,
+  },
   loadMore: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'center',
     gap: 5,
-    marginTop: 14,
-    marginBottom: 8,
     height: 38,
     paddingHorizontal: 16,
     borderRadius: radius.pill,

@@ -2,10 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui/avatar';
+import { PressScale } from '@/components/ui/press-scale';
 import { StarRating } from '@/components/ui/rating';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
@@ -31,6 +39,25 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
   const [message, setMessage] = useState('');
   const [hidden, setHidden] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const heartScale = useSharedValue(1);
+  const wasLiked = useRef(liked);
+
+  useEffect(() => {
+    if (liked === wasLiked.current) return;
+    wasLiked.current = liked;
+    if (!liked || reducedMotion) return;
+    heartScale.set(
+      withSequence(
+        withSpring(1.22, { duration: 160, dampingRatio: 1 }),
+        withSpring(1, { duration: 200, dampingRatio: 1 })
+      )
+    );
+  }, [heartScale, liked, reducedMotion]);
+
+  const heartStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: heartScale.get() }],
+  }));
 
   // Sync when the parent refetches (Feed focus) while this card stays
   // mounted. Render-time adjustment (React docs pattern) instead of an
@@ -192,14 +219,14 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
         </Pressable>
         <View style={styles.headerRight}>
           <StarRating value={review.rating} size={11} showValue />
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="Review options"
             hitSlop={8}
             onPress={openMenu}
-            style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}>
+            style={styles.menuButton}>
             <Ionicons name="ellipsis-horizontal" size={15} color={colors.textFaint} />
-          </Pressable>
+          </PressScale>
         </View>
       </View>
 
@@ -281,28 +308,30 @@ export function ReviewCard({ review, compact, onLikeChange, onHidden }: ReviewCa
       ) : null}
 
       <View style={styles.footer}>
-        <Pressable
+        <PressScale
           accessibilityRole="button"
           accessibilityLabel={liked ? 'Unlike review' : 'Like review'}
           accessibilityState={{ selected: liked, disabled: busy }}
           disabled={busy}
           onPress={() => void toggleLike()}
-          style={({ pressed }) => [styles.likeButton, pressed && styles.pressed]}>
-          <Ionicons
-            name={liked ? 'heart' : 'heart-outline'}
-            size={16}
-            color={liked ? colors.crimson : colors.textFaint}
-          />
+          style={styles.likeButton}>
+          <Animated.View style={heartStyle}>
+            <Ionicons
+              name={liked ? 'heart' : 'heart-outline'}
+              size={16}
+              color={liked ? colors.crimson : colors.textFaint}
+            />
+          </Animated.View>
           <Text style={[styles.likeCount, liked && styles.likeCountActive]}>
             {likeCount > 0 ? likeCount : 'Like'}
           </Text>
-        </Pressable>
-        <Pressable
+        </PressScale>
+        <PressScale
           onPress={openTitle}
-          style={({ pressed }) => [styles.filmButton, pressed && styles.pressed]}>
+          style={styles.filmButton}>
           <Ionicons name="film-outline" size={13} color={colors.textFaint} />
           <Text style={styles.filmButtonText}>{review.mediaType === 'tv' ? 'View series' : 'View film'}</Text>
-        </Pressable>
+        </PressScale>
       </View>
       {message ? <Text accessibilityLiveRegion="polite" style={styles.handle}>{message}</Text> : null}
     </View>

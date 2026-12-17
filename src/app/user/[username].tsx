@@ -4,7 +4,6 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -16,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { MovieRail } from '@/components/ui/movie-rail';
+import { PressScale } from '@/components/ui/press-scale';
 import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
@@ -119,18 +119,24 @@ export default function UserProfileScreen() {
           />
         }>
         <View style={styles.topBar}>
-          <Pressable
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            haptic="selection"
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/feed'))}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+            style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
-          </Pressable>
+          </PressScale>
           <Text style={styles.topTitle}>Profile</Text>
           {isMe ? (
-            <Pressable
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Edit profile"
+              haptic="selection"
               onPress={() => router.push('/profile')}
-              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+              style={styles.iconButton}>
               <Ionicons name="create-outline" size={17} color={colors.text} />
-            </Pressable>
+            </PressScale>
           ) : (
             <View style={styles.iconPlaceholder} />
           )}
@@ -197,13 +203,11 @@ export default function UserProfileScreen() {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.directorRow}>
                   {profile.taste.directors.map((director) => (
-                    <Pressable
+                    <PressScale
                       key={director.id}
+                      haptic="selection"
                       onPress={() => router.push(`/person/${director.id}`)}
-                      style={({ pressed }) => [
-                        styles.directorCard,
-                        pressed && styles.pressed,
-                      ]}>
+                      style={styles.directorCard}>
                       {director.profilePath ? (
                         <Image
                           source={{ uri: posterUrl(director.profilePath, 'w185') ?? '' }}
@@ -219,7 +223,7 @@ export default function UserProfileScreen() {
                       <Text style={styles.directorName} numberOfLines={2}>
                         {director.name}
                       </Text>
-                    </Pressable>
+                    </PressScale>
                   ))}
                 </ScrollView>
               ) : null}

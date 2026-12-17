@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -13,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { LEGAL } from '@/constants/legal';
 import { useApi } from '@/hooks/use-api';
@@ -128,34 +128,38 @@ export default function SettingsScreen() {
     return (
       <View style={[styles.center, { paddingTop: insets.top }]}>
         <Text style={styles.emptyText}>Sign in to manage your account.</Text>
-        <Pressable onPress={() => router.push('/sign-in')} style={styles.primaryButton}>
+        <PressScale haptic="selection" onPress={() => router.push('/sign-in')} style={styles.primaryButton}>
           <Text style={styles.primaryButtonText}>Sign in</Text>
-        </Pressable>
+        </PressScale>
         <View style={styles.signedOutLegal}>
-          <Pressable
+          <PressScale
             accessibilityRole="link"
+            haptic="selection"
             onPress={() => router.push('/legal/privacy')}
-            style={({ pressed }) => [styles.signedOutLegalLink, pressed && styles.pressed]}>
+            style={styles.signedOutLegalLink}>
             <Text style={styles.signedOutLegalText}>Privacy Policy</Text>
-          </Pressable>
-          <Pressable
+          </PressScale>
+          <PressScale
             accessibilityRole="link"
+            haptic="selection"
             onPress={() => router.push('/legal/terms')}
-            style={({ pressed }) => [styles.signedOutLegalLink, pressed && styles.pressed]}>
+            style={styles.signedOutLegalLink}>
             <Text style={styles.signedOutLegalText}>Terms of Use</Text>
-          </Pressable>
-          <Pressable
+          </PressScale>
+          <PressScale
             accessibilityRole="link"
+            haptic="selection"
             onPress={() => router.push('/legal/about')}
-            style={({ pressed }) => [styles.signedOutLegalLink, pressed && styles.pressed]}>
+            style={styles.signedOutLegalLink}>
             <Text style={styles.signedOutLegalText}>About & support</Text>
-          </Pressable>
-          <Pressable
+          </PressScale>
+          <PressScale
             accessibilityRole="link"
+            haptic="selection"
             onPress={() => router.push('/legal/delete-account')}
-            style={({ pressed }) => [styles.signedOutLegalLink, pressed && styles.pressed]}>
+            style={styles.signedOutLegalLink}>
             <Text style={styles.signedOutLegalText}>Delete your account</Text>
-          </Pressable>
+          </PressScale>
         </View>
       </View>
     );
@@ -170,13 +174,14 @@ export default function SettingsScreen() {
         ]}
         showsVerticalScrollIndicator={false}>
         <View style={styles.topBar}>
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="Go back"
+            haptic="selection"
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
-            style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+            style={styles.back}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
-          </Pressable>
+          </PressScale>
           <Text style={styles.topTitle}>Settings</Text>
           <View style={styles.placeholder}>
             {savingSettings ? (
@@ -192,9 +197,9 @@ export default function SettingsScreen() {
             <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>{settingsQuery.error ?? settingsError}</Text>
           ) : null}
           {settingsQuery.error ? (
-            <Pressable accessibilityRole="button" onPress={settingsQuery.refresh} style={styles.ghostButton}>
+            <PressScale accessibilityRole="button" onPress={settingsQuery.refresh} style={styles.ghostButton}>
               <Text style={styles.ghostButtonText}>Retry loading privacy settings</Text>
-            </Pressable>
+            </PressScale>
           ) : null}
           <ToggleRow
             icon="globe-outline"
@@ -259,9 +264,9 @@ export default function SettingsScreen() {
               <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>
                 Couldn’t load blocked people. {blocksQuery.error}
               </Text>
-              <Pressable accessibilityRole="button" onPress={blocksQuery.refresh} style={styles.ghostButton}>
+              <PressScale accessibilityRole="button" onPress={blocksQuery.refresh} style={styles.ghostButton}>
                 <Text style={styles.ghostButtonText}>Retry</Text>
-              </Pressable>
+              </PressScale>
             </View>
           ) : blocksQuery.isLoading ? (
             <ActivityIndicator color={colors.gold} style={styles.loading} />
@@ -284,12 +289,13 @@ export default function SettingsScreen() {
                       @{person.username}
                     </Text>
                   </View>
-                  <Pressable
+                  <PressScale
                     accessibilityRole="button"
+                    haptic="selection"
                     onPress={() => void unblock(person)}
-                    style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}>
+                    style={styles.ghostButton}>
                     <Text style={styles.ghostButtonText}>Unblock</Text>
-                  </Pressable>
+                  </PressScale>
                 </View>
               </View>
             ))
@@ -349,13 +355,13 @@ export default function SettingsScreen() {
           />
         </Section>
 
-        <Pressable
+        <PressScale
           accessibilityRole="button"
           onPress={() => void signOut()}
-          style={({ pressed }) => [styles.signOut, pressed && styles.pressed]}>
+          style={styles.signOut}>
           <Ionicons name="log-out-outline" size={17} color={colors.danger} />
           <Text style={styles.signOutText}>Sign out</Text>
-        </Pressable>
+        </PressScale>
 
         <Text style={styles.footer}>
           {LEGAL.product} · {LEGAL.entity} · {LEGAL.supportEmail}
@@ -425,11 +431,12 @@ function ActionRow({
   busy?: boolean;
 }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       disabled={busy}
+      haptic={danger ? 'none' : 'selection'}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed, busy && styles.busy]}>
+      style={[styles.row, busy && styles.busy]}>
       <Ionicons name={icon} size={18} color={danger ? colors.danger : colors.textSecondary} />
       <View style={styles.rowText}>
         <Text style={[styles.rowLabel, danger && styles.dangerText]}>{label}</Text>
@@ -440,7 +447,7 @@ function ActionRow({
       ) : (
         <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -577,5 +584,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   busy: { opacity: 0.6 },
-  pressed: { opacity: 0.7 },
 });

@@ -5,7 +5,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PosterCard } from '@/components/ui/poster-card';
+import { PressScale } from '@/components/ui/press-scale';
 import { DiscoveryInput } from '@/components/ui/discovery-screen';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
@@ -57,19 +57,19 @@ export default function CollectionDetailScreen() {
             <Ionicons name="cloud-offline-outline" size={24} color={colors.danger} />
             <Text style={styles.missingText}>Couldn’t load this collection</Text>
             <Text style={styles.missingDetail}>{query.error}</Text>
-            <Pressable onPress={query.refresh} style={styles.missingButton}>
+            <PressScale onPress={query.refresh} style={styles.missingButton}>
               <Text style={styles.missingButtonText}>Retry</Text>
-            </Pressable>
+            </PressScale>
           </>
         ) : (
           <>
             <Ionicons name="albums-outline" size={24} color={colors.textFaint} />
             <Text style={styles.missingText}>Collection not found</Text>
-            <Pressable
+            <PressScale
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/collections'))}
               style={styles.missingButton}>
               <Text style={styles.missingButtonText}>Go back</Text>
-            </Pressable>
+            </PressScale>
           </>
         )}
       </View>
@@ -99,11 +99,14 @@ export default function CollectionDetailScreen() {
           />
 
           <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
-            <Pressable
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              haptic="selection"
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/collections'))}
-              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+              style={styles.iconButton}>
               <Ionicons name="arrow-back" size={19} color={colors.text} />
-            </Pressable>
+            </PressScale>
           </View>
 
           <View style={styles.heroContent}>

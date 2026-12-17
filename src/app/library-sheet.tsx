@@ -3,7 +3,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   FlatList,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -16,6 +15,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryScreen, discoveryStyles } from '@/components/ui/discovery-screen';
 import { LibraryCard } from '@/components/ui/library-card';
+import { PressScale } from '@/components/ui/press-scale';
 import { ReviewCard } from '@/components/ui/review-card';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius } from '@/constants/tokens';
@@ -62,6 +62,9 @@ const SEGMENTS: Record<
 function param(value: string | string[] | undefined) {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
 }
+
+const GRID_GAP = 12;
+const GRID_ROW_GAP = 16;
 
 export default function LibrarySheetScreen() {
   const { segment: segmentParam } = useLocalSearchParams<{ segment?: string }>();
@@ -126,9 +129,9 @@ function MoviesSheet({ requested }: { requested: string }) {
     return all.filter((entry) => entry.status === 'watchlist');
   }, [all, segment]);
 
-  const columns = width > 1000 ? 5 : width > 700 ? 4 : 3;
-  const gap = 12;
-  const cardWidth = (Math.min(width, 1100) - 40 - gap * (columns - 1)) / columns;
+  const columns = width > 1000 ? 5 : width > 700 ? 4 : width < 360 ? 2 : 3;
+  const cardWidth =
+    Math.max(96, (Math.min(width, 1100) - 40 - GRID_GAP * (columns - 1)) / columns);
 
   async function onRefresh() {
     setRefreshing(true);
@@ -145,13 +148,14 @@ function MoviesSheet({ requested }: { requested: string }) {
             <Text style={styles.eyebrow}>{config.eyebrow}</Text>
             <Text style={styles.title}>{config.title}</Text>
           </View>
-          <Pressable
+          <PressScale
             accessibilityLabel="Close"
+            haptic="selection"
             hitSlop={10}
             onPress={() => router.back()}
-            style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
+            style={styles.close}>
             <Ionicons name="close" size={20} color={colors.text} />
-          </Pressable>
+          </PressScale>
         </View>
 
         <Text style={styles.count}>
@@ -164,7 +168,7 @@ function MoviesSheet({ requested }: { requested: string }) {
           data={list}
           numColumns={columns}
           keyExtractor={(item) => `${item.mediaType}:${item.movieId}`}
-          columnWrapperStyle={columns > 1 ? { gap } : undefined}
+          columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 40 }]}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -187,7 +191,12 @@ function MoviesSheet({ requested }: { requested: string }) {
           )}
           ListEmptyComponent={
             isLoading && !all.length ? (
-              <PosterGridSkeleton cardWidth={cardWidth} gap={gap} count={columns * 2} />
+              <PosterGridSkeleton
+                cardWidth={cardWidth}
+                gap={GRID_GAP}
+                rowGap={GRID_ROW_GAP}
+                count={columns * 2}
+              />
             ) : (
               <EmptyState
                 compact
@@ -263,6 +272,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 12,
   },
-  list: { gap: 14 },
+  gridRow: {
+    columnGap: GRID_GAP,
+    alignItems: 'flex-start',
+  },
+  list: { rowGap: GRID_ROW_GAP },
   pressed: { opacity: 0.7 },
 });

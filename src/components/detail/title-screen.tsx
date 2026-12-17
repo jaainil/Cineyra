@@ -7,7 +7,6 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -15,18 +14,32 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, {
+  Extrapolation,
+  Keyframe,
+  css,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { MovieRail } from '@/components/ui/movie-rail';
+import { PressScale } from '@/components/ui/press-scale';
 import { RatingBar, StarRating } from '@/components/ui/rating';
+import { Reveal } from '@/components/ui/reveal';
 import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { TmdbAttribution } from '@/components/ui/tmdb-attribution';
 import { VibeChart } from '@/components/ui/vibe-chart';
 import { VerdictChart } from '@/components/ui/verdict-chart';
+import { CSS_EASE_OUT, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { api } from '@/lib/api';
 import { useApi } from '@/hooks/use-api';
@@ -82,6 +95,24 @@ type Detail = {
   inProduction?: boolean;
   networks?: Network[];
 };
+
+const TOAST_ENTER = new Keyframe({
+  0: { transform: [{ translateY: 26 }] },
+  100: { transform: [{ translateY: 0 }], easing: EASE_OUT },
+}).duration(260);
+
+const TOAST_EXIT = new Keyframe({
+  0: { transform: [{ translateY: 0 }] },
+  100: { transform: [{ translateY: 26 }], easing: EASE_OUT },
+}).duration(200);
+
+const heartPop = css.create({
+  heart: {
+    transitionProperty: 'transform',
+    transitionDuration: 220,
+    transitionTimingFunction: CSS_EASE_OUT,
+  },
+});
 
 function showAsMovie(show: ShowDetail['similar'][number]): MovieSummary {
   return {
@@ -164,6 +195,11 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const [actionError, setActionError] = useState('');
   const [reviewPrompt, setReviewPrompt] = useState(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.set(event.contentOffset.y);
+  });
 
   const shownRating =
     optimisticRating !== undefined ? optimisticRating : (entry?.rating ?? null);
@@ -379,19 +415,18 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
   return (
     <View style={styles.root}>
-      <ScrollView
+      <Animated.ScrollView
         ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           {backdrop ? (
-            <Image
-              source={{ uri: backdrop }}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              cachePolicy="memory-disk"
+            <DetailBackdrop
+              uri={backdrop}
               recyclingKey={`backdrop:${detail.id}`}
-              transition={400}
+              scrollY={scrollY}
             />
           ) : null}
           <LinearGradient
@@ -406,46 +441,54 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
           {detail.trailerKey ? (
             <View pointerEvents="box-none" style={styles.playWrap}>
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Watch trailer"
                 onPress={openTrailer}
-                style={({ pressed }) => [styles.playButton, pressed && styles.pressed]}>
+                style={styles.playButton}>
                 <Ionicons name="play" size={22} color={colors.ink} style={styles.playIcon} />
-              </Pressable>
+              </PressScale>
             </View>
           ) : null}
 
           <View style={[styles.heroButtons, { paddingTop: insets.top + 6 }]}>
-            <Pressable
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              haptic="selection"
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-              style={({ pressed }) => [styles.glassButton, pressed && styles.pressed]}>
+              style={styles.glassButton}>
               <Ionicons name="arrow-back" size={18} color={colors.text} />
-            </Pressable>
+            </PressScale>
             <View style={styles.heroRight}>
-              <Pressable
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Share"
+                haptic="selection"
                 onPress={() => void share()}
-                style={({ pressed }) => [styles.glassButton, pressed && styles.pressed]}>
+                style={styles.glassButton}>
                 <Ionicons name="share-outline" size={17} color={colors.text} />
-              </Pressable>
-              <Pressable
+              </PressScale>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel={entry?.favorite ? 'Remove from favourites' : 'Add to favourites'}
+                accessibilityState={{ selected: !!entry?.favorite }}
                 onPress={() => void onFavorite()}
-                style={({ pressed }) => [
-                  styles.glassButton,
-                  entry?.favorite && styles.glassButtonActive,
-                  pressed && styles.pressed,
-                ]}>
-                <Ionicons
-                  name={entry?.favorite ? 'heart' : 'heart-outline'}
-                  size={17}
-                  color={entry?.favorite ? colors.crimson : colors.text}
-                />
-              </Pressable>
+                style={[styles.glassButton, entry?.favorite && styles.glassButtonActive]}>
+                <Animated.View
+                  style={[heartPop.heart, entry?.favorite && styles.heartLiked]}>
+                  <Ionicons
+                    name={entry?.favorite ? 'heart' : 'heart-outline'}
+                    size={17}
+                    color={entry?.favorite ? colors.crimson : colors.text}
+                  />
+                </Animated.View>
+              </PressScale>
             </View>
           </View>
         </View>
 
-        <View style={styles.main}>
+        <Reveal style={styles.main}>
           <View style={styles.titleBlock}>
             <View style={styles.posterWrap}>
               {poster ? (
@@ -557,17 +600,18 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 {REMINDER_OPTIONS.map((option) => {
                   const active = releaseReminder.reminder?.leadDays === option.days;
                   return (
-                    <Pressable
+                    <PressScale
                       key={option.days}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active, disabled: releaseReminder.busy }}
                       disabled={releaseReminder.busy}
+                      haptic="selection"
                       onPress={() => void releaseReminder.setLeadDays(option.days)}
                       style={[styles.reminderChip, active && styles.reminderChipActive]}>
                       <Text style={[styles.reminderText, active && styles.reminderTextActive]}>
                         {option.label}
                       </Text>
-                    </Pressable>
+                    </PressScale>
                   );
                 })}
               </View>
@@ -755,11 +799,12 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 {(detail.seasons ?? []).map((item) => {
                   const active = selectedSeason?.number === item.number;
                   return (
-                    <Pressable
+                    <PressScale
                       key={item.number}
                       accessibilityRole="tab"
                       accessibilityState={{ selected: active }}
                       accessibilityLabel={item.title}
+                      haptic="selection"
                       onPress={() => setSeason(item.number)}
                       style={styles.seasonCard}>
                       <View style={[styles.seasonPoster, active && styles.seasonPosterActive]}>
@@ -774,7 +819,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                         numberOfLines={2}>
                         {item.title}
                       </Text>
-                    </Pressable>
+                    </PressScale>
                   );
                 })}
               </ScrollView>
@@ -795,15 +840,15 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 style={styles.episodeInput}
                 maxLength={10}
               />
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 disabled={episodeBusy || !selectedSeason}
                 onPress={() => void logEpisodes(true, undefined, true)}
-                style={({ pressed }) => [styles.episodeAction, pressed && styles.pressed]}>
+                style={styles.episodeAction}>
                 <Text style={styles.episodeActionText}>
                   {episodeBusy ? 'Saving…' : 'Mark aired episodes watched'}
                 </Text>
-              </Pressable>
+              </PressScale>
               <Text style={styles.episodeHint}>
                 Tap an episode below. Leave the date blank to log today.
               </Text>
@@ -815,7 +860,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               ) : null}
               {episodesQuery.isLoading ? <ActivityIndicator color={colors.gold} /> : null}
               {episodesQuery.error && !episodesQuery.data ? (
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Retry loading episodes"
                   hitSlop={8}
@@ -823,7 +868,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   <Text style={styles.episodeError}>
                     Couldn’t load episodes. {episodesQuery.error} Tap to retry.
                   </Text>
-                </Pressable>
+                </PressScale>
               ) : null}
               {seasonEpisodes.map((episode) => {
                 const log = loggedEpisodes.find(
@@ -831,16 +876,17 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 );
                 const waiting = !episode.airDate || getReleaseStatus(episode.airDate).kind === 'upcoming';
                 return (
-                  <Pressable
+                  <PressScale
                     key={episode.number}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: !!log, disabled: waiting }}
                     disabled={waiting || episodeBusy}
+                    haptic="selection"
                     onPress={() => void logEpisodes(!log, episode.number)}
-                    style={({ pressed }) => [
+                    style={[
                       styles.episodeRow,
                       log && styles.episodeRowDone,
-                      (pressed || waiting) && styles.pressed,
+                      waiting && styles.pressed,
                     ]}>
                     <View style={styles.episodeText}>
                       <Text style={styles.episodeTitle} numberOfLines={2}>
@@ -855,7 +901,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                       size={22}
                       color={log ? colors.gold : colors.textSecondary}
                     />
-                  </Pressable>
+                  </PressScale>
                 );
               })}
             </View>
@@ -888,11 +934,12 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                     Sign in to save your rating and build your diary.
                   </Text>
                 </View>
-                <Pressable
+                <PressScale
+                  haptic="selection"
                   onPress={() => router.push('/sign-in')}
-                  style={({ pressed }) => [styles.signInRateButton, pressed && styles.pressed]}>
+                  style={styles.signInRateButton}>
                   <Text style={styles.signInRateButtonText}>Sign in</Text>
-                </Pressable>
+                </PressScale>
               </View>
             )}
           </View>
@@ -934,12 +981,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.castRow}>
                 {detail.cast.slice(0, 14).map((person) => (
-                  <Pressable
+                  <PressScale
                     key={`${person.id}-${person.order}`}
                     accessibilityRole="button"
                     accessibilityLabel={`${person.name} as ${person.character}. View filmography`}
+                    haptic="selection"
                     onPress={() => router.push(`/person/${person.id}`)}
-                    style={({ pressed }) => [styles.castCard, pressed && styles.pressed]}>
+                    style={styles.castCard}>
                     {person.profilePath ? (
                       <Image
                         source={{ uri: posterUrl(person.profilePath, 'w185') ?? '' }}
@@ -958,7 +1006,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                     <Text style={styles.castRole} numberOfLines={1}>
                       {person.character}
                     </Text>
-                  </Pressable>
+                  </PressScale>
                 ))}
               </ScrollView>
             </View>
@@ -972,12 +1020,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.crewRow}>
                 {keyCrew.map((person) => (
-                  <Pressable
+                  <PressScale
                     key={`${person.id}-${person.job}`}
                     accessibilityRole="button"
                     accessibilityLabel={`${person.name}, ${person.job}. View filmography`}
+                    haptic="selection"
                     onPress={() => router.push(`/person/${person.id}`)}
-                    style={({ pressed }) => [styles.crewCard, pressed && styles.pressed]}>
+                    style={styles.crewCard}>
                     {person.profilePath ? (
                       <Image
                         source={{ uri: posterUrl(person.profilePath, 'w185') ?? '' }}
@@ -996,7 +1045,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                     <Text style={styles.crewRole} numberOfLines={1}>
                       {person.job}
                     </Text>
-                  </Pressable>
+                  </PressScale>
                 ))}
               </ScrollView>
             </View>
@@ -1010,12 +1059,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.companyRow}>
                 {detail.productionCompanies.map((company) => (
-                  <Pressable
+                  <PressScale
                     key={company.id}
                     accessibilityRole="button"
                     accessibilityLabel={`${company.name}. View production house`}
+                    haptic="selection"
                     onPress={() => router.push(`/company/${company.id}`)}
-                    style={({ pressed }) => [styles.companyCard, pressed && styles.pressed]}>
+                    style={styles.companyCard}>
                     {company.logoPath ? (
                       <View style={styles.companyLogoWrap}>
                         <Image
@@ -1033,7 +1083,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                     <Text style={styles.companyName} numberOfLines={2}>
                       {company.name}
                     </Text>
-                  </Pressable>
+                  </PressScale>
                 ))}
               </ScrollView>
             </View>
@@ -1051,23 +1101,28 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                     : `${reviews.length} ${reviews.length === 1 ? 'voice' : 'voices'} on this ${noun}`
                 }
               />
-              <Pressable
+              <PressScale
+                haptic="selection"
                 onPress={openReview}
-                style={({ pressed }) => [styles.writeSmall, pressed && styles.pressed]}>
+                style={styles.writeSmall}>
                 <Ionicons name="create-outline" size={14} color={colors.ink} />
                 <Text style={styles.writeSmallText}>
                   {myReview ? 'Edit yours' : 'Write one'}
                 </Text>
-              </Pressable>
+              </PressScale>
             </View>
 
             {myReview ? (
               <View style={styles.myReview}>
                 <StarRating value={myReview.rating} size={12} showValue />
                 <Text style={styles.myReviewBody}>{myReview.body}</Text>
-                <Pressable onPress={openReview} style={styles.myReviewEdit}>
+                <PressScale
+                  haptic="selection"
+                  onPress={openReview}
+                  containerStyle={styles.myReviewEditWrap}
+                  style={styles.myReviewEdit}>
                   <Text style={styles.myReviewEditText}>Edit your review</Text>
-                </Pressable>
+                </PressScale>
               </View>
             ) : null}
 
@@ -1090,7 +1145,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             ) : reviewsQuery.isLoading ? (
               <ActivityIndicator color={colors.gold} style={styles.reviewsLoading} />
             ) : reviewsQuery.error && !reviewsQuery.data ? (
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading reviews"
                 hitSlop={8}
@@ -1100,7 +1155,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 <Text style={styles.firstReviewText}>
                   Couldn’t load reviews. Tap to retry.
                 </Text>
-              </Pressable>
+              </PressScale>
             ) : !myReview ? (
               <View style={styles.firstReview}>
                 <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.gold} />
@@ -1122,45 +1177,86 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               />
             </View>
           ) : null}
-        </View>
+        </Reveal>
 
         <TmdbAttribution compact />
-      </ScrollView>
+      </Animated.ScrollView>
 
       {reviewPrompt ? (
-        <GlassSurface
-          glassEffectStyle="regular"
-          tintColor="rgba(18,18,23,0.55)"
-          fallbackTint="rgba(18,18,23,0.94)"
-          accessibilityLiveRegion="polite"
-          accessibilityRole="alert"
-          style={[styles.reviewToast, { bottom: Math.max(insets.bottom, 16) }]}>
-          <View style={styles.reviewToastIcon}>
-            <Ionicons name="sparkles" size={16} color={colors.gold} />
-          </View>
-          <View style={styles.reviewToastText}>
-            <Text style={styles.reviewToastTitle}>Marked as watched</Text>
-            <Text style={styles.reviewToastBody}>Would you like to review it?</Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setReviewPrompt(false);
-              openReview();
-            }}
-            style={({ pressed }) => [styles.reviewToastAction, pressed && styles.pressed]}>
-            <Text style={styles.reviewToastActionText}>Review</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss"
-            hitSlop={10}
-            onPress={() => setReviewPrompt(false)}>
-            <Ionicons name="close" size={17} color={colors.textFaint} />
-          </Pressable>
-        </GlassSurface>
+        <Animated.View
+          entering={reducedMotion ? undefined : TOAST_ENTER}
+          exiting={reducedMotion ? undefined : TOAST_EXIT}
+          style={[styles.reviewToastWrap, { bottom: Math.max(insets.bottom, 16) }]}>
+          <GlassSurface
+            glassEffectStyle="regular"
+            tintColor="rgba(18,18,23,0.55)"
+            fallbackTint="rgba(18,18,23,0.94)"
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            style={styles.reviewToast}>
+            <View style={styles.reviewToastIcon}>
+              <Ionicons name="sparkles" size={16} color={colors.gold} />
+            </View>
+            <View style={styles.reviewToastText}>
+              <Text style={styles.reviewToastTitle}>Marked as watched</Text>
+              <Text style={styles.reviewToastBody}>Would you like to review it?</Text>
+            </View>
+            <PressScale
+              accessibilityRole="button"
+              haptic="selection"
+              onPress={() => {
+                setReviewPrompt(false);
+                openReview();
+              }}
+              style={styles.reviewToastAction}>
+              <Text style={styles.reviewToastActionText}>Review</Text>
+            </PressScale>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss"
+              hitSlop={14}
+              onPress={() => setReviewPrompt(false)}>
+              <Ionicons name="close" size={17} color={colors.textFaint} />
+            </PressScale>
+          </GlassSurface>
+        </Animated.View>
       ) : null}
     </View>
+  );
+}
+
+function DetailBackdrop({
+  uri,
+  recyclingKey,
+  scrollY,
+}: {
+  uri: string;
+  recyclingKey: string;
+  scrollY: SharedValue<number>;
+}) {
+  const reducedMotion = useReducedMotion();
+  const parallaxStyle = useAnimatedStyle(() => {
+    if (reducedMotion) return {};
+    const offset = scrollY.get();
+    return {
+      transform: [
+        { translateY: interpolate(offset, [-160, 0, 380], [-48, 0, 110], Extrapolation.CLAMP) },
+        { scale: interpolate(offset, [-160, 0, 380], [1.22, 1.05, 1.05], Extrapolation.CLAMP) },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, parallaxStyle]}>
+      <Image
+        source={{ uri }}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        cachePolicy="memory-disk"
+        recyclingKey={recyclingKey}
+        transition={400}
+      />
+    </Animated.View>
   );
 }
 
@@ -1204,20 +1300,20 @@ function ActionButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      containerStyle={styles.actionButtonWrap}
+      style={[
         styles.actionButton,
         active && styles.actionButtonActive,
         disabled && styles.actionButtonDisabled,
-        pressed && styles.actionPressed,
       ]}>
       <Ionicons name={icon} size={16} color={active ? colors.gold : colors.text} />
       <Text style={[styles.actionLabel, active && styles.actionLabelActive]}>{label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -1234,6 +1330,7 @@ const styles = StyleSheet.create({
   hero: {
     height: 380,
     backgroundColor: colors.panel,
+    overflow: 'hidden',
   },
   topFade: {
     position: 'absolute',
@@ -1285,6 +1382,9 @@ const styles = StyleSheet.create({
   glassButtonActive: {
     backgroundColor: 'rgba(228,87,61,0.14)',
     borderColor: 'rgba(228,87,61,0.45)',
+  },
+  heartLiked: {
+    transform: [{ scale: 1.18 }],
   },
   main: {
     marginTop: -54,
@@ -1383,8 +1483,8 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: -4,
   },
+  actionButtonWrap: { flex: 1 },
   actionButton: {
-    flex: 1,
     flexDirection: 'row',
     height: 42,
     borderRadius: radius.pill,
@@ -1780,10 +1880,12 @@ const styles = StyleSheet.create({
     lineHeight: 13,
   },
   reviewsSection: { gap: 10 },
-  reviewToast: {
+  reviewToastWrap: {
     position: 'absolute',
     left: 16,
     right: 16,
+  },
+  reviewToast: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -1867,7 +1969,8 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 19,
   },
-  myReviewEdit: { alignSelf: 'flex-start' },
+  myReviewEditWrap: { alignSelf: 'flex-start' },
+  myReviewEdit: {},
   myReviewEditText: {
     color: colors.gold,
     fontFamily: fonts.semibold,

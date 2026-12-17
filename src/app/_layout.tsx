@@ -17,7 +17,9 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { AnimatedSplash } from '@/components/animated-splash';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -92,6 +94,7 @@ export default function RootLayout() {
     Manrope_800ExtraBold,
   });
   const [showSplash, setShowSplash] = useState(true);
+  const reducedMotion = useReducedMotion();
 
   const handleSplashFinish = useCallback(() => setShowSplash(false), []);
 
@@ -100,6 +103,7 @@ export default function RootLayout() {
   }
 
   return (
+    <GestureHandlerRootView style={styles.root}>
     <KeyboardProvider>
       <AuthProvider>
         <AccountDataProvider>
@@ -116,6 +120,8 @@ export default function RootLayout() {
                 screenOptions={{
                   headerShown: false,
                   contentStyle: { backgroundColor: colors.ink },
+                  animation: reducedMotion ? 'fade' : 'default',
+                  animationMatchesGesture: !reducedMotion,
                 }}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen
@@ -143,6 +149,7 @@ export default function RootLayout() {
         </AccountDataProvider>
       </AuthProvider>
     </KeyboardProvider>
+    </GestureHandlerRootView>
   );
 }
 

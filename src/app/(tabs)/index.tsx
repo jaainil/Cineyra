@@ -5,7 +5,6 @@ import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Pressable,
   RefreshControl,
   FlatList,
   Platform,
@@ -15,6 +14,14 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
@@ -23,6 +30,7 @@ import { ReviewCard } from '@/components/ui/review-card';
 import { MovieRail } from '@/components/ui/movie-rail';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Chip } from '@/components/ui/chip';
+import { PressScale } from '@/components/ui/press-scale';
 import { DEFAULT_COUNTRY_CODE, countryLabel } from '@/constants/countries';
 import { OTT_PROVIDERS, type OttProvider } from '@/constants/providers';
 import { colors, fonts, backdropUrl, posterUrl, radius, spacing, typeSize } from '@/constants/tokens';
@@ -99,6 +107,10 @@ export default function HomeScreen() {
   const [feedbackError, setFeedbackError] = useState('');
   const [actionError, setActionError] = useState('');
   const listRef = useRef<React.ComponentRef<typeof FlatList<HomeSection>>>(null);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.set(event.contentOffset.y);
+  });
   useTabScrollToTop('index', listRef);
 
   const data = resolveHomeFeed(feed.data);
@@ -267,21 +279,21 @@ export default function HomeScreen() {
   const watchlistLabel = isWatched ? 'Watched' : inWatchlist ? 'In watchlist' : 'Save';
 
   const detailsButton = (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel="View details"
+      haptic="selection"
       onPress={openHero}
-      style={({ pressed }) => [
+      style={[
         styles.heroButton,
         user ? styles.heroButtonSecondary : styles.heroButtonPrimary,
-        pressed && styles.pressed,
       ]}>
       <Text style={user ? styles.heroButtonText : styles.heroButtonTextOnGold}>View details</Text>
       <Ionicons name="arrow-forward" size={14} color={user ? colors.text : colors.ink} />
-    </Pressable>
+    </PressScale>
   );
   const watchlistButton = (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={
         isWatched ? 'Watched, view details' : inWatchlist ? 'Remove from watchlist' : 'Save to watchlist'
@@ -289,10 +301,10 @@ export default function HomeScreen() {
       accessibilityHint={user ? undefined : 'Opens sign-up to start a watchlist'}
       onPress={() => void onWatchlist()}
       disabled={actionBusy}
-      style={({ pressed }) => [
+      style={[
         styles.heroButton,
         user && !saved ? styles.heroButtonPrimary : styles.heroButtonSecondary,
-        (pressed || actionBusy) && styles.pressed,
+        actionBusy && styles.pressed,
       ]}>
       <Ionicons
         name={saved ? 'checkmark' : 'bookmark-outline'}
@@ -302,7 +314,7 @@ export default function HomeScreen() {
       <Text style={user && !saved ? styles.heroButtonTextOnGold : styles.heroButtonText}>
         {watchlistLabel}
       </Text>
-    </Pressable>
+    </PressScale>
   );
 
   type HomeSection = { key: string; node: React.ReactNode };
@@ -361,14 +373,16 @@ export default function HomeScreen() {
               <Text style={styles.guestBody}>
                 Save films and series for later, and get picks based on what you like.
               </Text>
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Create an account"
+                haptic="selection"
                 onPress={() => router.push('/sign-in')}
-                style={({ pressed }) => [styles.guestAction, pressed && styles.pressed]}>
+                containerStyle={styles.guestActionWrap}
+                style={styles.guestAction}>
                 <Text style={styles.guestActionText}>Create an account</Text>
                 <Ionicons name="arrow-forward" size={15} color={colors.gold} />
-              </Pressable>
+              </PressScale>
             </View>
           ) : null},
     { key: 'now-playing', node: (
@@ -414,14 +428,13 @@ export default function HomeScreen() {
                 {providers.map((item) => {
                   const active = item.id === selectedProvider.id;
                   return (
-                    <Pressable
+                    <PressScale
                       key={item.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      haptic="selection"
                       onPress={() => setProvider(item.id)}
-                      style={({ pressed }) => [
-                        styles.providerChip,
-                        active && styles.providerChipActive,
-                        pressed && styles.pressed,
-                      ]}>
+                      style={[styles.providerChip, active && styles.providerChipActive]}>
                       {item.logoPath ? (
                         <Image
                           source={{ uri: posterUrl(item.logoPath, 'w185') ?? '' }}
@@ -432,7 +445,7 @@ export default function HomeScreen() {
                       <Text style={[styles.providerLabel, active && styles.providerLabelActive]}>
                         {item.shortName}
                       </Text>
-                    </Pressable>
+                    </PressScale>
                   );
                 })}
               </ScrollView>
@@ -562,9 +575,11 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root}>
-      <FlatList
+      <Animated.FlatList
         ref={listRef}
         data={homeSections}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         keyExtractor={(item) => item.key}
         renderItem={({ item }) => item.node}
         ItemSeparatorComponent={() => <View style={styles.sectionGap} />}
@@ -583,14 +598,7 @@ export default function HomeScreen() {
           <>
 <View style={[styles.hero, { minHeight: Math.min(430, height * (user ? 0.44 : 0.5)) }]}>
           {backdrop ? (
-            <Image
-              source={{ uri: backdrop }}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              recyclingKey={`hero:${hero.id}`}
-              transition={350}
-            />
+            <HeroBackdrop uri={backdrop} recyclingKey={`hero:${hero.id}`} scrollY={scrollY} />
           ) : null}
           <LinearGradient
             colors={['transparent', 'rgba(8,8,11,0.18)', 'rgba(8,8,11,0.94)', colors.ink]}
@@ -612,36 +620,40 @@ export default function HomeScreen() {
 
             <View style={styles.headerActions}>
               {user ? (
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Notifications"
+                  haptic="selection"
                   onPress={() => router.push('/notifications')}
-                  style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}>
+                  style={styles.headerIcon}>
                   <Ionicons name="notifications-outline" size={18} color={colors.text} />
-                </Pressable>
+                </PressScale>
               ) : null}
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Release calendar"
+                haptic="selection"
                 onPress={() => router.push('/calendar')}
-                style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}>
+                style={styles.headerIcon}>
                 <Ionicons name="calendar-outline" size={18} color={colors.text} />
-              </Pressable>
+              </PressScale>
               {user ? (
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Your profile"
+                  haptic="selection"
                   onPress={() => router.navigate('/profile')}
-                  style={({ pressed }) => [styles.account, pressed && styles.pressed]}>
+                  style={styles.account}>
                   <Avatar name={user.name || user.email} seed={user.id} size={32} />
-                </Pressable>
+                </PressScale>
               ) : !authLoading ? (
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
+                  haptic="selection"
                   onPress={() => router.push('/sign-in?mode=signin')}
-                  style={({ pressed }) => [styles.account, pressed && styles.pressed]}>
+                  style={styles.account}>
                   <Text style={styles.signInText}>Sign in</Text>
-                </Pressable>
+                </PressScale>
               ) : null}
             </View>
           </View>
@@ -768,11 +780,12 @@ function HomeShortcut({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={detail ? `${title}. ${detail}` : title}
+      haptic="selection"
       onPress={onPress}
-      style={({ pressed }) => [styles.shortcut, pressed && styles.pressed]}>
+      style={styles.shortcut}>
       <View style={styles.shortcutIcon}>
         <Ionicons name={icon} size={19} color={colors.gold} />
         {artwork ? <Image source={artwork} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
@@ -784,7 +797,40 @@ function HomeShortcut({
         ) : null}
       </View>
       <Ionicons name="chevron-forward" size={15} color={colors.gold} />
-    </Pressable>
+    </PressScale>
+  );
+}
+
+function HeroBackdrop({
+  uri,
+  recyclingKey,
+  scrollY,
+}: {
+  uri: string;
+  recyclingKey: string;
+  scrollY: SharedValue<number>;
+}) {
+  const parallaxStyle = useAnimatedStyle(() => {
+    const offset = scrollY.get();
+    return {
+      transform: [
+        { translateY: interpolate(offset, [-160, 0, 480], [-48, 0, 132], Extrapolation.CLAMP) },
+        { scale: interpolate(offset, [-160, 0, 480], [1.22, 1.04, 1.04], Extrapolation.CLAMP) },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, parallaxStyle]}>
+      <Image
+        source={{ uri }}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        cachePolicy="memory-disk"
+        recyclingKey={recyclingKey}
+        transition={350}
+      />
+    </Animated.View>
   );
 }
 
@@ -793,6 +839,7 @@ const styles = StyleSheet.create({
   hero: {
     justifyContent: 'space-between',
     backgroundColor: colors.panel,
+    overflow: 'hidden',
   },
   topFade: {
     position: 'absolute',
@@ -1031,12 +1078,12 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
   },
+  guestActionWrap: { alignSelf: 'flex-start' },
   guestAction: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     minHeight: 36,
-    alignSelf: 'flex-start',
   },
   guestActionText: {
     color: colors.gold,

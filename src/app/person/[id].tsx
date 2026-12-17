@@ -4,7 +4,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   FlatList,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -13,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { MovieRail } from '@/components/ui/movie-rail';
+import { PressScale } from '@/components/ui/press-scale';
 import { Skeleton } from '@/components/ui/skeleton';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
@@ -116,12 +116,14 @@ export default function PersonScreen() {
         ListHeaderComponent={
           <>
         <View style={styles.topBar}>
-          <Pressable
+          <PressScale
+            accessibilityRole="button"
             accessibilityLabel="Go back"
+            haptic="selection"
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+            style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
-          </Pressable>
+          </PressScale>
           <Text style={styles.topTitle}>Filmography</Text>
           <View style={styles.iconPlaceholder} />
         </View>
@@ -172,9 +174,9 @@ export default function PersonScreen() {
               {person.biography}
             </Text>
             {person.biography.length > 320 ? (
-              <Pressable onPress={() => setExpanded((value) => !value)}>
+              <PressScale onPress={() => setExpanded((value) => !value)}>
                 <Text style={styles.more}>{expanded ? 'Show less' : 'Read more'}</Text>
-              </Pressable>
+              </PressScale>
             ) : null}
           </View>
         ) : null}
@@ -216,11 +218,12 @@ export default function PersonScreen() {
           const creditPoster = posterUrl(credit.posterPath, 'w185');
           const role = credit.character || credit.job || credit.department || 'Film';
           return (
-                  <Pressable
+                  <PressScale
                     accessibilityRole="button"
                     accessibilityLabel={`${credit.title}. ${role}`}
+                    haptic="selection"
                     onPress={() => router.push(`/${credit.mediaType}/${credit.id}`)}
-                    style={({ pressed }) => [styles.creditRow, pressed && styles.pressed]}>
+                    style={styles.creditRow}>
                     {creditPoster ? (
                       <Image
                         source={{ uri: creditPoster }}
@@ -242,7 +245,7 @@ export default function PersonScreen() {
                       </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-                  </Pressable>
+                  </PressScale>
           );
         }}
         ListEmptyComponent={

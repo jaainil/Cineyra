@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 
 type EmptyStateProps = {
@@ -28,13 +29,13 @@ export function EmptyState({
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       <Text style={styles.body}>{body}</Text>
       {actionLabel && onAction ? (
-        <Pressable
+        <PressScale
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
           onPress={onAction}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+          style={styles.action}>
           <Text style={styles.actionText}>{actionLabel}</Text>
-        </Pressable>
+        </PressScale>
       ) : null}
     </View>
   );
@@ -83,8 +84,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 12.5,
     textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { Chip } from '@/components/ui/chip';
+import { PressScale } from '@/components/ui/press-scale';
 import { RatingBar } from '@/components/ui/rating';
 import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
 import { api } from '@/lib/api';
@@ -209,6 +210,7 @@ export default function WriteReviewScreen() {
       disableRemovalPrevention();
       router.back();
     } catch (error) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // Inline error (Alert.alert is a no-op on web, so failures vanished).
       setPublishError(
         `Could not publish: ${error instanceof Error ? error.message : 'Try again in a moment.'}`,
@@ -243,22 +245,21 @@ export default function WriteReviewScreen() {
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.safe}>
           <View style={styles.header}>
-            <Pressable
+            <PressScale
               accessibilityRole="button"
               accessibilityLabel={isDirty ? 'Close and discard draft' : 'Close'}
               onPress={() => router.back()}
               disabled={publishing}
-              style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
+              style={styles.close}>
               <Ionicons name="close" size={19} color={colors.text} />
-            </Pressable>
+            </PressScale>
             <Text style={styles.headerTitle}>{initialBody ? 'Edit review' : 'New review'}</Text>
-            <Pressable
+            <PressScale
               onPress={() => void publish()}
               disabled={!canPublish}
-              style={({ pressed }) => [
+              style={[
                 styles.publishTop,
                 !canPublish && styles.publishTopDisabled,
-                pressed && styles.pressed,
               ]}>
               {publishing ? (
                 <ActivityIndicator size="small" color={colors.ink} />
@@ -267,7 +268,7 @@ export default function WriteReviewScreen() {
                   Publish
                 </Text>
               )}
-            </Pressable>
+            </PressScale>
           </View>
 
           <KeyboardAwareScrollView
@@ -306,16 +307,15 @@ export default function WriteReviewScreen() {
                 {VERDICTS.map((item) => {
                   const active = verdict === item.id;
                   return (
-                    <Pressable
+                    <PressScale
                       key={item.id}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       accessibilityLabel={`${item.label} verdict`}
                       onPress={() => toggleVerdict(item.id)}
-                      style={({ pressed }) => [
+                      style={[
                         styles.verdictChip,
                         active && styles.verdictChipActive,
-                        pressed && styles.pressed,
                       ]}>
                       <Ionicons
                         name={item.icon}
@@ -325,7 +325,7 @@ export default function WriteReviewScreen() {
                       <Text style={[styles.verdictLabel, active && styles.verdictLabelActive]}>
                         {item.label}
                       </Text>
-                    </Pressable>
+                    </PressScale>
                   );
                 })}
               </View>
@@ -335,7 +335,7 @@ export default function WriteReviewScreen() {
               <Text style={styles.craftTitle}>How did it feel?</Text>
               <Text style={styles.hint}>Pick up to three vibes for your review. {vibes.length}/3 selected.</Text>
               <View style={styles.moodRow}>
-                {VIBES.map((vibe) => <Chip key={vibe} label={vibe} active={vibes.includes(vibe)}
+                {VIBES.map((vibe) => <Chip key={vibe} label={vibe} active={vibes.includes(vibe)} haptic
                   onPress={() => setVibes((current) => current.includes(vibe)
                     ? current.filter((item) => item !== vibe)
                     : current.length < 3 ? [...current, vibe] : current)} />)}
@@ -370,12 +370,12 @@ export default function WriteReviewScreen() {
               {tagged.length ? (
                 <View style={styles.taggedRow}>
                   {tagged.map((person) => (
-                    <Pressable
+                    <PressScale
                       key={person.id}
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${person.displayName}`}
                       onPress={() => removeTag(person.id)}
-                      style={({ pressed }) => [styles.taggedChip, pressed && styles.pressed]}>
+                      style={styles.taggedChip}>
                       <Avatar
                         name={person.displayName}
                         uri={person.avatarUrl}
@@ -386,7 +386,7 @@ export default function WriteReviewScreen() {
                         {person.displayName}
                       </Text>
                       <Ionicons name="close" size={12} color={colors.textFaint} />
-                    </Pressable>
+                    </PressScale>
                   ))}
                 </View>
               ) : null}
@@ -409,12 +409,12 @@ export default function WriteReviewScreen() {
               {visibleResults.length ? (
                 <View style={styles.tagResults}>
                   {visibleResults.map((person) => (
-                    <Pressable
+                    <PressScale
                       key={person.id}
                       accessibilityRole="button"
                       accessibilityLabel={`Tag ${person.displayName}`}
                       onPress={() => addTag(person)}
-                      style={({ pressed }) => [styles.tagResult, pressed && styles.pressed]}>
+                      style={styles.tagResult}>
                       <Avatar
                         name={person.displayName}
                         uri={person.avatarUrl}
@@ -430,7 +430,7 @@ export default function WriteReviewScreen() {
                         </Text>
                       </View>
                       <Ionicons name="add-circle-outline" size={18} color={colors.gold} />
-                    </Pressable>
+                    </PressScale>
                   ))}
                 </View>
               ) : tagQuery.trim().length >= 2 && !tagSearching ? (

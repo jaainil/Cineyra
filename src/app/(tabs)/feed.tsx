@@ -4,15 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 
 import { EmptyState } from '@/components/ui/empty-state';
+import { PressScale } from '@/components/ui/press-scale';
 import { ReviewCard } from '@/components/ui/review-card';
+import { DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { api } from '@/lib/api';
@@ -20,6 +22,8 @@ import { useAuth } from '@/lib/auth-context';
 import { useTabVisited } from '@/hooks/use-tab-visited';
 import { useTabScrollToTop } from '@/lib/tab-scroll';
 import type { Review } from '@/types/movie';
+
+const FEED_LAYOUT = LinearTransition.duration(DURATION.move).easing(EASE_OUT);
 
 export default function FeedScreen() {
   return useTabVisited() ? <FeedContent /> : null;
@@ -100,9 +104,10 @@ function FeedContent() {
 
   return (
     <View style={styles.root}>
-      <FlatList
+      <Animated.FlatList
         ref={listRef}
         data={reviews}
+        itemLayoutAnimation={FEED_LAYOUT}
         keyExtractor={(review) => String(review.id)}
         contentContainerStyle={[
           styles.content,
@@ -131,22 +136,23 @@ function FeedContent() {
               </View>
               <View style={styles.headerActions}>
                 {user ? (
-                  <Pressable
+                  <PressScale
                     accessibilityRole="button"
                     accessibilityLabel="Notifications"
+                    haptic="selection"
                     onPress={() => router.push('/notifications')}
-                    style={({ pressed }) => [styles.refresh, pressed && styles.pressed]}>
+                    style={styles.refresh}>
                     <Ionicons name="notifications-outline" size={16} color={colors.gold} />
                     {unread > 0 ? <View style={styles.unreadDot} /> : null}
-                  </Pressable>
+                  </PressScale>
                 ) : null}
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Refresh reviews"
                   onPress={() => feed.refresh()}
-                  style={({ pressed }) => [styles.refresh, pressed && styles.pressed]}>
+                  style={styles.refresh}>
                   <Ionicons name="refresh" size={16} color={colors.gold} />
-                </Pressable>
+                </PressScale>
               </View>
             </View>
             <Text style={styles.subtitle}>
@@ -154,9 +160,10 @@ function FeedContent() {
             </Text>
 
             {!user ? (
-              <Pressable
+              <PressScale
+                haptic="selection"
                 onPress={() => router.push('/sign-in')}
-                style={({ pressed }) => [styles.joinCard, pressed && styles.pressed]}>
+                style={styles.joinCard}>
                 <View style={styles.joinIcon}>
                   <Ionicons name="sparkles" size={16} color={colors.gold} />
                 </View>
@@ -167,14 +174,16 @@ function FeedContent() {
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={15} color={colors.gold} />
-              </Pressable>
+              </PressScale>
             ) : (
-              <Pressable
+              <PressScale
+                haptic="selection"
                 onPress={() => router.push('/discover')}
-                style={({ pressed }) => [styles.writeButton, pressed && styles.pressed]}>
+                containerStyle={styles.writeButtonWrap}
+                style={styles.writeButton}>
                 <Ionicons name="create-outline" size={14} color={colors.ink} />
                 <Text style={styles.writeText}>Find a film to review</Text>
-              </Pressable>
+              </PressScale>
             )}
 
             {reviews.length > 0 ? (
@@ -202,13 +211,13 @@ function FeedContent() {
           ) : moreError ? (
             <View style={styles.moreErrorWrap}>
               <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>{moreError}</Text>
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading more reviews"
                 onPress={() => void loadMore()}
-                style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}>
+                style={styles.retryButton}>
                 <Text style={styles.retryButtonText}>Try again</Text>
-              </Pressable>
+              </PressScale>
             </View>
           ) : undefined
         }
@@ -323,10 +332,10 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 16,
   },
+  writeButtonWrap: { alignSelf: 'flex-start' },
   writeButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     justifyContent: 'center',
     gap: 6,
     height: 36,
@@ -384,5 +393,4 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
   },
   loading: { paddingVertical: 60, alignItems: 'center' },
-  pressed: { opacity: 0.7 },
 });

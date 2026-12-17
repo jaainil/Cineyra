@@ -3,10 +3,11 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryInput, DiscoveryScreen, discoveryStyles as s } from '@/components/ui/discovery-screen';
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, posterUrl } from '@/constants/tokens';
 import { AI_MEDIA_REQUEST_TIMEOUT_MS } from '@/constants/uploads';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
@@ -106,13 +107,14 @@ export default function ScanTicketScreen() {
         <Text style={s.body}>
           Sign in to log a ticket — your screening history is saved to your profile.
         </Text>
-        <Pressable
+        <PressScale
           accessibilityRole="button"
           accessibilityLabel="Sign in to scan a ticket"
+          haptic="selection"
           style={s.action}
           onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'signin', returnTo: '/scan-ticket' } })}>
           <Text style={s.actionText}>Sign in to continue</Text>
-        </Pressable>
+        </PressScale>
       </DiscoveryScreen>
     );
   }
@@ -163,14 +165,14 @@ export default function ScanTicketScreen() {
           <Text style={[s.body, { flex: 1 }]}>
             Selected: {movie.title} ({releaseYear(movie.releaseDate)})
           </Text>
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="Change matched film"
             hitSlop={8}
             disabled={busy}
             onPress={() => setMovie(undefined)}>
             <Text style={{ color: colors.gold, fontSize: 13 }}>Change</Text>
-          </Pressable>
+          </PressScale>
         </View>
       ) : (
         <>
@@ -178,7 +180,7 @@ export default function ScanTicketScreen() {
             <Text style={s.body}>Closest matches for “{ticketSearchTitle(title)}”</Text>
           ) : null}
           {matches.data?.results.slice(0, 8).map((item) => (
-            <Pressable
+            <PressScale
               key={item.id}
               accessibilityRole="button"
               accessibilityLabel={`${item.title}, ${releaseYear(item.releaseDate)}`}
@@ -193,7 +195,7 @@ export default function ScanTicketScreen() {
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </Pressable>
+            </PressScale>
           ))}
         </>
       )}
@@ -210,13 +212,13 @@ export default function ScanTicketScreen() {
             onChangeText={(value) => setTicket((previous) => ({ ...previous, [key]: value }))} />
         </View>
       ))}
-      <Pressable accessibilityRole="button" disabled={!movie || busy}
+      <PressScale accessibilityRole="button" disabled={!movie || busy}
         style={[s.action, (!movie || busy) && { opacity: 0.5 }]} onPress={() => void save()}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Ionicons name="checkmark-circle-outline" size={15} color={colors.ink} />
           <Text style={s.actionText}>{operation === 'save' ? 'Saving…' : 'Confirm and mark watched'}</Text>
         </View>
-      </Pressable>
+      </PressScale>
     </DiscoveryScreen>
   );
 }

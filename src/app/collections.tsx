@@ -5,7 +5,6 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +13,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PressScale } from '@/components/ui/press-scale';
+import { Reveal } from '@/components/ui/reveal';
 import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import type { CollectionPreview } from '@/types/movie';
@@ -41,11 +42,14 @@ export default function CollectionsScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
-            <Pressable
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              haptic="selection"
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}
-              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+              style={styles.iconButton}>
               <Ionicons name="arrow-back" size={19} color={colors.text} />
-            </Pressable>
+            </PressScale>
             <View style={styles.headerText}>
               <Text style={styles.eyebrow}>Curated collections</Text>
               <Text style={styles.title}>Collections</Text>
@@ -69,9 +73,9 @@ export default function CollectionsScreen() {
               style={styles.searchInput}
             />
             {search.length ? (
-              <Pressable onPress={() => setSearch('')} hitSlop={10}>
+              <PressScale accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')} hitSlop={10}>
                 <Ionicons name="close-circle" size={16} color={colors.textFaint} />
-              </Pressable>
+              </PressScale>
             ) : null}
           </View>
 
@@ -80,14 +84,16 @@ export default function CollectionsScreen() {
               <ActivityIndicator color={colors.gold} />
             </View>
           ) : collections.length ? (
-            <View style={styles.list}>
+            <Reveal style={styles.list}>
               {collections.map((collection) => {
                 const cover = posterUrl(collection.preview[0]?.posterPath, 'w500');
                 return (
-                  <Pressable
+                  <PressScale
                     key={collection.id}
+                    accessibilityRole="button"
+                    haptic="selection"
                     onPress={() => router.push(`/collection/${collection.id}`)}
-                    style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+                    style={styles.card}>
                     {cover ? (
                       <Image
                         source={{ uri: cover }}
@@ -135,21 +141,21 @@ export default function CollectionsScreen() {
                     <View style={styles.arrow}>
                       <Ionicons name="arrow-forward" size={16} color={colors.ink} />
                     </View>
-                  </Pressable>
+                  </PressScale>
                 );
               })}
-            </View>
+            </Reveal>
           ) : query.error && !query.data ? (
             <View style={styles.empty}>
               <Ionicons name="cloud-offline-outline" size={22} color={colors.danger} />
               <Text style={styles.emptyTitle}>Collections didn’t load</Text>
               <Text style={styles.emptyBody}>{query.error}</Text>
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 onPress={query.refresh}
-                style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}>
+                style={styles.retryButton}>
                 <Text style={styles.retryButtonText}>Retry</Text>
-              </Pressable>
+              </PressScale>
             </View>
           ) : (
             <View style={styles.empty}>

@@ -2,7 +2,6 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -14,6 +13,8 @@ import { Avatar } from '@/components/ui/avatar';
 import { AuthWall } from '@/components/ui/auth-wall';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LibraryCard } from '@/components/ui/library-card';
+import { PressScale } from '@/components/ui/press-scale';
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
@@ -35,6 +36,14 @@ const KINDS: { key: KindFilter; label: string }[] = [
   { key: 'movie', label: 'Films' },
   { key: 'tv', label: 'Series' },
 ];
+
+/** Same poster grid rhythm as Discover: tighter across columns, roomier under the meta. */
+const GRID_GAP = 12;
+const GRID_ROW_GAP = 16;
+
+function GridRowSeparator() {
+  return <View style={styles.gridRowGap} />;
+}
 
 export default function LibraryScreen() {
   const { user } = useAuth();
@@ -77,10 +86,11 @@ export default function LibraryScreen() {
   const list =
     segment === 'watchlist' ? watchlist : segment === 'watched' ? watched : favorites;
 
-  const columns = width > 1000 ? 5 : width > 700 ? 4 : 3;
-  const gap = 12;
+  const columns = width > 1000 ? 5 : width > 700 ? 4 : width < 360 ? 2 : 3;
   const horizontalPadding = 20;
-  const cardWidth = (Math.min(width, 1100) - horizontalPadding * 2 - gap * (columns - 1)) / columns;
+  const available =
+    Math.min(width, 1100) - horizontalPadding * 2 - GRID_GAP * (columns - 1);
+  const cardWidth = Math.max(96, available / columns);
 
   async function onRefresh() {
     setRefreshing(true);
@@ -121,7 +131,8 @@ export default function LibraryScreen() {
           },
         ]}
         contentInsetAdjustmentBehavior="always"
-        columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
+        ItemSeparatorComponent={columns > 1 ? GridRowSeparator : undefined}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -138,29 +149,15 @@ export default function LibraryScreen() {
               <View>
                 <Text style={styles.title}>Library</Text>
               </View>
-              <Pressable
-                onPress={() => router.push('/profile')}
-                style={({ pressed }) => [pressed && styles.pressed]}>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Open your profile"
+                haptic="selection"
+                onPress={() => router.push('/profile')}>
                 <Avatar name={user.name || user.email} seed={user.id} size={34} />
-              </Pressable>
+              </PressScale>
             </View>
-            <View style={styles.segments}>
-              {KINDS.map((item) => {
-                const active = kind === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setKind(item.key)}
-                    style={[styles.segment, active && styles.segmentActive]}>
-                    <Text style={[styles.segmentLabel, active && styles.segmentLabelActive]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <SegmentedTabs tabs={KINDS} active={kind} onChange={setKind} />
 
             <View style={styles.stats}>
               <Stat
@@ -187,23 +184,11 @@ export default function LibraryScreen() {
               <Stat value={average ? average.toFixed(1) : '—'} label="Avg rating" accent />
             </View>
 
-            <View style={styles.segments}>
-              {SEGMENTS.map((item) => {
-                const active = segment === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => router.setParams({ segment: item.key })}
-                    style={[styles.segment, active && styles.segmentActive]}>
-                    <Text style={[styles.segmentLabel, active && styles.segmentLabelActive]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <SegmentedTabs
+              tabs={SEGMENTS}
+              active={segment}
+              onChange={(next) => router.setParams({ segment: next })}
+            />
 
             {list.length > 0 ? (
               <Text style={styles.count}>
@@ -211,7 +196,12 @@ export default function LibraryScreen() {
                 {isLoading ? ' · syncing' : ''}
               </Text>
             ) : isLoading && !all.length ? (
-              <PosterGridSkeleton cardWidth={cardWidth} gap={gap} count={columns * 2} />
+              <PosterGridSkeleton
+                cardWidth={cardWidth}
+                gap={GRID_GAP}
+                rowGap={GRID_ROW_GAP}
+                count={columns * 2}
+              />
             ) : loadError && !all.length ? (
               <EmptyState
                 compact
@@ -279,12 +269,14 @@ function Stat({
   onPress?: () => void;
 }) {
   return (
-    <Pressable
+    <PressScale
       onPress={onPress}
       disabled={!onPress}
+      haptic={onPress ? 'selection' : 'none'}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={onPress ? { selected: active } : undefined}
-      style={({ pressed }) => [styles.stat, pressed && onPress && styles.pressed]}>
+      containerStyle={styles.statWrap}
+      style={styles.stat}>
       <Text
         style={[
           styles.statValue,
@@ -294,14 +286,21 @@ function Stat({
         {value}
       </Text>
       <Text style={[styles.statLabel, active && styles.statLabelActive]}>{label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingHorizontal: 20 },
-  header: { gap: 14, paddingBottom: 16 },
+  gridRow: {
+    columnGap: GRID_GAP,
+    alignItems: 'flex-start',
+  },
+  gridRowGap: {
+    height: GRID_ROW_GAP,
+  },
+  header: { gap: 14, paddingBottom: GRID_ROW_GAP },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -329,7 +328,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingVertical: 12,
   },
-  stat: { flex: 1, alignItems: 'center', gap: 1 },
+  statWrap: { flex: 1 },
+  stat: { alignItems: 'center', gap: 1 },
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -349,37 +349,9 @@ const styles = StyleSheet.create({
     height: 22,
     backgroundColor: colors.border,
   },
-  segments: {
-    flexDirection: 'row',
-    backgroundColor: colors.panelInset,
-    borderRadius: radius.pill,
-    padding: 3,
-  },
-  segment: {
-    flex: 1,
-    height: 32,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentActive: {
-    backgroundColor: colors.panelRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
-  },
-  segmentLabel: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 12,
-  },
-  segmentLabelActive: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-  },
   count: {
     color: colors.textFaint,
     fontFamily: fonts.body,
     fontSize: 11.5,
   },
-  pressed: { opacity: 0.75 },
 });

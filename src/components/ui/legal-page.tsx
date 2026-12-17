@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { PropsWithChildren, ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 
 export function LegalPage({
@@ -22,13 +23,13 @@ export function LegalPage({
         ]}
         showsVerticalScrollIndicator={false}>
         <View style={styles.topBar}>
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="Go back"
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
-            style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+            style={styles.back}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
-          </Pressable>
+          </PressScale>
           <Text style={styles.topTitle}>Cineyra</Text>
           <View style={styles.placeholder} />
         </View>
@@ -113,5 +114,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 21,
   },
-  pressed: { opacity: 0.7 },
 });

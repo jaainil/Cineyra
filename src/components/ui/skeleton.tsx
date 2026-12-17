@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { css, useReducedMotion } from 'react-native-reanimated';
 
 import { colors } from '@/constants/tokens';
 
@@ -10,41 +10,34 @@ type SkeletonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
+const pulseKeyframes = css.keyframes({
+  '0%': { opacity: 0.4 },
+  '100%': { opacity: 0.85 },
+});
+
 /**
- * A quiet pulsing placeholder used while real content is loading. The
- * animation runs on the native driver, so it stays smooth while JS is busy.
+ * A quiet pulsing placeholder used while real content is loading. The pulse is
+ * a Reanimated CSS keyframe animation, so it runs off the JS thread. With
+ * reduced motion it settles at a static tone.
  */
-// One shared pulse for every skeleton on screen. Previously each Skeleton
-// ran its own Animated loop — a 10-card grid meant ~30 concurrent loops.
-const sharedPulse = new Animated.Value(0);
-let pulseStarted = false;
-
-function ensurePulseLoop() {
-  if (pulseStarted) return;
-  pulseStarted = true;
-  Animated.loop(
-    Animated.sequence([
-      Animated.timing(sharedPulse, { toValue: 1, duration: 850, useNativeDriver: true }),
-      Animated.timing(sharedPulse, { toValue: 0, duration: 850, useNativeDriver: true }),
-    ])
-  ).start();
-}
-
 export function Skeleton({ width, height = 12, radius = 8, style }: SkeletonProps) {
-  useEffect(() => {
-    ensurePulseLoop();
-  }, []);
-  const pulse = sharedPulse;
+  const reduced = useReducedMotion();
 
   return (
     <Animated.View
       style={[
         styles.base,
         { width, height, borderRadius: radius },
-        {
-          opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.85] }),
-        },
         style,
+        reduced
+          ? styles.reduced
+          : {
+              animationName: pulseKeyframes,
+              animationDuration: 1700,
+              animationIterationCount: 'infinite',
+              animationDirection: 'alternate',
+              animationTimingFunction: 'ease-in-out',
+            },
       ]}
     />
   );
@@ -54,14 +47,16 @@ export function Skeleton({ width, height = 12, radius = 8, style }: SkeletonProp
 export function PosterGridSkeleton({
   cardWidth,
   gap = 12,
+  rowGap = gap,
   count = 6,
 }: {
   cardWidth: number;
   gap?: number;
+  rowGap?: number;
   count?: number;
 }) {
   return (
-    <View style={[styles.grid, { gap }]}>
+    <View style={[styles.grid, { columnGap: gap, rowGap }]}>
       {Array.from({ length: count }, (_, index) => (
         <View key={index} style={{ width: cardWidth, gap: 8 }}>
           <Skeleton width={cardWidth} height={cardWidth * 1.5} radius={14} />
@@ -75,5 +70,6 @@ export function PosterGridSkeleton({
 
 const styles = StyleSheet.create({
   base: { backgroundColor: colors.panelRaised },
+  reduced: { opacity: 0.7 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
 });

@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { css, useReducedMotion } from 'react-native-reanimated';
 
+import { CSS_EASE_OUT, DURATION } from '@/constants/motion';
 import { colors, fonts } from '@/constants/tokens';
 
 export function StarRating({
@@ -62,31 +64,65 @@ export function RatingBar({
         <Text style={styles.barValue}>{value ? `${value}/10` : 'Not rated'}</Text>
       </View>
       <View style={styles.bar}>
-        {Array.from({ length: 10 }, (_, index) => {
-          const score = index + 1;
-          const active = (value ?? 0) >= score;
-          return (
-            <Pressable
-              key={score}
-              accessibilityLabel={`Rate ${score} out of 10`}
-              disabled={disabled}
-              onPress={() => {
-                void Haptics.selectionAsync();
-                onChange(score);
-              }}
-              style={({ pressed }) => [
-                styles.segment,
-                active && styles.segmentActive,
-                pressed && !disabled && styles.segmentPressed,
-              ]}>
-              <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                {score}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {Array.from({ length: 10 }, (_, index) => (
+          <RatingSegment
+            key={index + 1}
+            score={index + 1}
+            active={(value ?? 0) >= index + 1}
+            disabled={disabled}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              onChange(index + 1);
+            }}
+          />
+        ))}
       </View>
     </View>
+  );
+}
+
+const segmentTransition = css.create({
+  segment: {
+    transitionProperty: ['transform', 'opacity', 'backgroundColor', 'borderColor'],
+    transitionDuration: DURATION.state,
+    transitionTimingFunction: CSS_EASE_OUT,
+  },
+});
+
+function RatingSegment({
+  score,
+  active,
+  disabled,
+  onPress,
+}: {
+  score: number;
+  active: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const reduced = useReducedMotion();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Rate ${score} out of 10`}
+      accessibilityState={{ selected: active, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={styles.segmentWrap}>
+      {({ pressed }) => (
+        <Animated.View
+          style={[
+            styles.segment,
+            segmentTransition.segment,
+            active && styles.segmentActive,
+            pressed && !disabled && !reduced && styles.segmentPressed,
+          ]}>
+          <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+            {score}
+          </Text>
+        </Animated.View>
+      )}
+    </Pressable>
   );
 }
 
@@ -139,8 +175,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 4,
   },
-  segment: {
+  segmentWrap: {
     flex: 1,
+  },
+  segment: {
     height: 38,
     borderRadius: 8,
     backgroundColor: colors.panelInset,

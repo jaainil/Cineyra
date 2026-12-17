@@ -9,7 +9,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,13 +16,30 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
+import Animated, { css } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { GlassSurface } from '@/components/ui/glass-surface';
+import { PressScale } from '@/components/ui/press-scale';
+import { SegmentedTabs, type SegmentedTab } from '@/components/ui/segmented-tabs';
+import { CSS_EASE_OUT } from '@/constants/motion';
 import { useAuth } from '@/lib/auth-context';
 
 type Mode = 'signin' | 'signup';
+
+const AUTH_TABS: SegmentedTab<Mode>[] = [
+  { key: 'signup', label: 'Create account' },
+  { key: 'signin', label: 'Sign in' },
+];
+
+const fieldMotion = css.create({
+  wrap: {
+    transitionProperty: ['borderColor', 'backgroundColor'],
+    transitionDuration: 150,
+    transitionTimingFunction: CSS_EASE_OUT,
+  },
+});
 
 const posters = [
   'https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg',
@@ -64,7 +80,6 @@ export default function SignInScreen() {
 
   function switchMode(next: Mode) {
     if (next === mode || busy || resending || verifying) return;
-    void Haptics.selectionAsync();
     setMode(next);
     setError(null);
     setNotice(null);
@@ -227,13 +242,14 @@ export default function SignInScreen() {
               </View>
               <Text style={styles.brandName}>CINEYRA</Text>
             </View>
-            <Pressable
+            <PressScale
               accessibilityRole="button"
               accessibilityLabel="Close"
+              haptic="selection"
               onPress={leaveScreen}
-              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
+              style={styles.closeButton}>
               <Ionicons name="close" size={19} color={colors.text} />
-            </Pressable>
+            </PressScale>
           </View>
 
           <ScrollView
@@ -264,16 +280,17 @@ export default function SignInScreen() {
                 </View>
                 <Text style={styles.signedInTitle}>You’re signed in</Text>
                 <Text style={styles.signedInEmail}>{user.email}</Text>
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
+                  haptic="selection"
                   onPress={() => finishAuth(params.returnTo)}
-                  style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}>
+                  style={styles.cta}>
                   <Text style={styles.ctaText}>{params.returnTo ? 'Continue' : 'Go to my account'}</Text>
                   <Ionicons name="arrow-forward" size={16} color={colors.ink} />
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => void signOut()} style={styles.textButton}>
+                </PressScale>
+                <PressScale accessibilityRole="button" onPress={() => void signOut()} style={styles.textButton}>
                   <Text style={styles.textButtonLabel}>Sign out</Text>
-                </Pressable>
+                </PressScale>
               </GlassSurface>
             ) : (
               <GlassSurface
@@ -281,28 +298,12 @@ export default function SignInScreen() {
                 tintColor="rgba(8,8,11,0.42)"
                 fallbackTint="rgba(18,18,23,0.92)"
                 style={styles.card}>
-                <View accessibilityRole="tablist" style={styles.switcher}>
-                  <Pressable
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: isSignup }}
-                    disabled={busy || resending || verifying}
-                    onPress={() => switchMode('signup')}
-                    style={[styles.switchItem, isSignup && styles.switchItemActive]}>
-                    <Text style={[styles.switchLabel, isSignup && styles.switchLabelActive]}>
-                      Create account
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: !isSignup }}
-                    disabled={busy || resending || verifying}
-                    onPress={() => switchMode('signin')}
-                    style={[styles.switchItem, !isSignup && styles.switchItemActive]}>
-                    <Text style={[styles.switchLabel, !isSignup && styles.switchLabelActive]}>
-                      Sign in
-                    </Text>
-                  </Pressable>
-                </View>
+                <SegmentedTabs
+                  tabs={AUTH_TABS}
+                  active={mode}
+                  onChange={switchMode}
+                  style={styles.switcher}
+                />
 
                 {isSignup && (
                   <Field
@@ -346,7 +347,7 @@ export default function SignInScreen() {
                   inputRef={passwordRef}
                   onSubmitEditing={() => void submit()}
                   right={
-                    <Pressable
+                    <PressScale
                       accessibilityRole="button"
                       accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                       style={styles.passwordToggle}
@@ -356,17 +357,19 @@ export default function SignInScreen() {
                         size={18}
                         color={colors.textFaint}
                       />
-                    </Pressable>
+                    </PressScale>
                   }
                 />
 
                 {!isSignup ? (
-                  <Pressable
+                  <PressScale
                     accessibilityRole="button"
+                    haptic="selection"
                     onPress={() => router.push('/forgot-password')}
+                    containerStyle={styles.forgotButtonWrap}
                     style={styles.forgotButton}>
                     <Text style={styles.forgotText}>Forgot password?</Text>
-                  </Pressable>
+                  </PressScale>
                 ) : null}
 
                 {notice ? (
@@ -391,19 +394,18 @@ export default function SignInScreen() {
                           returnKeyType="done"
                           onSubmitEditing={() => void verify()}
                         />
-                        <Pressable
+                        <PressScale
                           accessibilityRole="button"
                           disabled={verifying || code.length < 4 || !pendingEmail}
                           onPress={() => void verify()}
-                          style={({ pressed }) => [
+                          style={[
                             styles.codeButton,
-                            pressed && styles.pressed,
                             (verifying || code.length < 4 || !pendingEmail) && styles.codeButtonDisabled,
                           ]}>
                           <Text style={styles.codeButtonText}>
                             {verifying ? 'Checking…' : 'Verify'}
                           </Text>
-                        </Pressable>
+                        </PressScale>
                       </View>
                       {!pendingEmail ? (
                         <Text style={styles.verifyHint}>
@@ -411,25 +413,26 @@ export default function SignInScreen() {
                         </Text>
                       ) : null}
                       <View style={styles.verifyActions}>
-                        <Pressable
+                        <PressScale
                           accessibilityRole="button"
                           disabled={resending || !pendingEmail}
                           onPress={() => void resend()}
-                          style={({ pressed }) => [styles.verifyAction, pressed && styles.pressed]}>
+                          style={styles.verifyAction}>
                           <Text style={styles.verifyActionText}>
                             {resending ? 'Sending…' : 'Resend email'}
                           </Text>
-                        </Pressable>
-                        <Pressable
+                        </PressScale>
+                        <PressScale
                           accessibilityRole="button"
+                          haptic="selection"
                           onPress={() => {
                             setNotice(null);
                             setError(null);
                             switchMode('signin');
                           }}
-                          style={({ pressed }) => [styles.verifyAction, pressed && styles.pressed]}>
+                          style={styles.verifyAction}>
                           <Text style={styles.verifyActionText}>I’ve verified</Text>
-                        </Pressable>
+                        </PressScale>
                       </View>
                     </View>
                   </View>
@@ -449,18 +452,14 @@ export default function SignInScreen() {
                   </View>
                 ) : null}
 
-                <Pressable
+                <PressScale
                   accessibilityRole="button"
                   accessibilityLabel={isSignup ? 'Create account' : 'Sign in'}
                   accessibilityState={{ busy, disabled: busy }}
                   testID="sign-in-submit"
                   disabled={busy}
                   onPress={() => void submit()}
-                  style={({ pressed }) => [
-                    styles.cta,
-                    pressed && styles.ctaPressed,
-                    busy && styles.ctaBusy,
-                  ]}>
+                  style={[styles.cta, busy && styles.ctaBusy]}>
                   {busy ? (
                     <ActivityIndicator color={colors.ink} />
                   ) : (
@@ -471,14 +470,14 @@ export default function SignInScreen() {
                       <Ionicons name="arrow-forward" size={16} color={colors.ink} />
                     </>
                   )}
-                </Pressable>
+                </PressScale>
 
               </GlassSurface>
             )}
 
-            <Pressable accessibilityRole="button" onPress={leaveScreen} style={styles.guestButton}>
+            <PressScale accessibilityRole="button" haptic="selection" onPress={leaveScreen} style={styles.guestButton}>
               <Text style={styles.guestLabel}>Continue as guest</Text>
-            </Pressable>
+            </PressScale>
 
             <Text style={styles.legalLinks}>
               By continuing you agree to our{' '}
@@ -521,7 +520,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <View style={[styles.inputWrap, focused && styles.inputWrapFocused]}>
+      <Animated.View style={[styles.inputWrap, fieldMotion.wrap, focused && styles.inputWrapFocused]}>
         <Ionicons name={icon} size={18} color={focused ? colors.gold : colors.textFaint} />
         <TextInput
           accessibilityLabel={label}
@@ -540,7 +539,7 @@ function Field({
           style={styles.input}
         />
         {right}
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -740,8 +739,8 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 19,
   },
+  forgotButtonWrap: { alignSelf: 'flex-end' },
   forgotButton: {
-    alignSelf: 'flex-end',
     minHeight: 32,
     justifyContent: 'center',
   },

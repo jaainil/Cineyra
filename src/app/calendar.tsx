@@ -4,16 +4,23 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeInUp,
+  useReducedMotion,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/ui/chip';
+import { PressScale } from '@/components/ui/press-scale';
+import { DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { countdownTone, getReleaseStatus } from '@/lib/release';
@@ -114,8 +121,15 @@ export default function CalendarScreen() {
   }
   const selectedItems = byDate.get(selected) ?? [];
   const monthLabel = `${MONTHS[cursor.getMonth()]} ${cursor.getFullYear()}`;
+  const [monthDirection, setMonthDirection] = useState(1);
+  const reducedMotion = useReducedMotion();
+  const monthKey = `${cursor.getFullYear()}-${cursor.getMonth()}`;
+  const monthEntering = reducedMotion
+    ? FadeIn.duration(DURATION.state)
+    : (monthDirection < 0 ? FadeInUp : FadeInDown).duration(DURATION.move).easing(EASE_OUT);
 
   function moveMonth(delta: number) {
+    setMonthDirection(delta);
     const next = new Date(cursor.getFullYear(), cursor.getMonth() + delta, 1);
     setCursor(next);
     const isCurrentMonth =
@@ -124,6 +138,7 @@ export default function CalendarScreen() {
   }
 
   function goToday() {
+    setMonthDirection(1);
     setCursor(new Date(today.getFullYear(), today.getMonth(), 1));
     setSelected(toKey(today));
   }
@@ -138,17 +153,18 @@ export default function CalendarScreen() {
     <View style={styles.root}>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.header}>
-          <Pressable
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            haptic="selection"
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+            style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
-          </Pressable>
+          </PressScale>
           <Text style={styles.headerTitle}>Release calendar</Text>
-          <Pressable
-            onPress={goToday}
-            style={({ pressed }) => [styles.todayButton, pressed && styles.pressed]}>
+          <PressScale haptic="selection" onPress={goToday} style={styles.todayButton}>
             <Text style={styles.todayText}>Today</Text>
-          </Pressable>
+          </PressScale>
         </View>
 
         <ScrollView
@@ -164,11 +180,14 @@ export default function CalendarScreen() {
             />
           }>
           <View style={styles.monthRow}>
-            <Pressable
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Previous month"
+              haptic="selection"
               onPress={() => moveMonth(-1)}
-              style={({ pressed }) => [styles.chevron, pressed && styles.pressed]}>
+              style={styles.chevron}>
               <Ionicons name="chevron-back" size={18} color={colors.text} />
-            </Pressable>
+            </PressScale>
             <View style={styles.monthTextWrap}>
               <Text style={styles.monthLabel}>{monthLabel}</Text>
               <Text style={styles.monthSub}>
@@ -176,28 +195,31 @@ export default function CalendarScreen() {
                 {(timing === 'announced' ? announced.length : items.length) === 1 ? 'release' : 'releases'}
               </Text>
             </View>
-            <Pressable
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Next month"
+              haptic="selection"
               onPress={() => moveMonth(1)}
-              style={({ pressed }) => [styles.chevron, pressed && styles.pressed]}>
+              style={styles.chevron}>
               <Ionicons name="chevron-forward" size={18} color={colors.text} />
-            </Pressable>
+            </PressScale>
           </View>
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 10 }}>
-            <Chip label="All releases" active={filter === 'all'} onPress={() => setFilter('all')} />
-            <Chip label="Movies" active={filter === 'movie'} onPress={() => setFilter('movie')} />
-            <Chip label="TV seasons" active={filter === 'tv'} onPress={() => setFilter('tv')} />
+            <Chip label="All releases" active={filter === 'all'} haptic onPress={() => setFilter('all')} />
+            <Chip label="Movies" active={filter === 'movie'} haptic onPress={() => setFilter('movie')} />
+            <Chip label="TV seasons" active={filter === 'tv'} haptic onPress={() => setFilter('tv')} />
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 12 }}>
-            <Chip label="Any date" active={timing === 'all'} onPress={() => setTiming('all')} />
-            <Chip label="Released" active={timing === 'released'} onPress={() => setTiming('released')} />
-            <Chip label="Coming soon" active={timing === 'scheduled'} onPress={() => setTiming('scheduled')} />
-            <Chip label="Announced" active={timing === 'announced'} onPress={() => setTiming('announced')} />
+            <Chip label="Any date" active={timing === 'all'} haptic onPress={() => setTiming('all')} />
+            <Chip label="Released" active={timing === 'released'} haptic onPress={() => setTiming('released')} />
+            <Chip label="Coming soon" active={timing === 'scheduled'} haptic onPress={() => setTiming('scheduled')} />
+            <Chip label="Announced" active={timing === 'announced'} haptic onPress={() => setTiming('announced')} />
           </View>
           {filter !== 'movie' && query.data?.seasons === null &&
             <Text style={styles.emptyText} onPress={query.refresh}>Season dates are unavailable. Tap to retry.</Text>}
 
-          {timing !== 'announced' && <>
+          {timing !== 'announced' && <Animated.View key={monthKey} entering={monthEntering}>
           <View style={styles.weekdayRow}>
             {WEEKDAYS.map((day, index) => (
               <Text key={`${day}-${index}`} style={styles.weekday}>
@@ -220,13 +242,14 @@ export default function CalendarScreen() {
                   const cover = dayItems[0]?.posterPath;
 
                   return (
-                    <Pressable
+                    <PressScale
                       key={key}
                       accessibilityRole="button"
                       accessibilityLabel={`${key}, ${dayItems.length} releases`}
                       accessibilityState={{ selected: isSelected }}
+                      haptic="selection"
                       onPress={() => setSelected(key)}
-                      style={({ pressed }) => [styles.cellWrap, pressed && styles.pressed]}>
+                      containerStyle={styles.cellWrap}>
                       <View
                         style={[
                           styles.cell,
@@ -259,7 +282,7 @@ export default function CalendarScreen() {
                           </View>
                         ) : null}
                       </View>
-                    </Pressable>
+                    </PressScale>
                   );
                 })}
               </View>
@@ -289,7 +312,7 @@ export default function CalendarScreen() {
               {selectedItems.length} {selectedItems.length === 1 ? 'release' : 'releases'}
             </Text>
           </View>
-          </>}
+          </Animated.View>}
 
           {query.isLoading ? (
             <View style={styles.loading}>
@@ -307,12 +330,14 @@ export default function CalendarScreen() {
                 const isUpcoming = release.kind === 'upcoming';
                 const pending = isUpcoming || !movie.releaseDate;
                 return (
-                  <Pressable
+                  <PressScale
                     key={`${movie.id}-${movie.season ?? 'movie'}`}
+                    accessibilityRole="button"
+                    haptic="selection"
                     onPress={() => movie.season
                       ? router.push({ pathname: '/tv/[id]', params: { id: movie.id, season: movie.season } })
                       : router.push(`/movie/${movie.id}`)}
-                    style={({ pressed }) => [styles.releaseRow, pressed && styles.pressed]}>
+                    style={styles.releaseRow}>
                     <Image
                       source={{ uri: posterUrl(movie.posterPath, 'w185') ?? '' }}
                       style={styles.releasePoster}
@@ -350,7 +375,7 @@ export default function CalendarScreen() {
                         </Text>
                       </View>
                     ) : null}
-                  </Pressable>
+                  </PressScale>
                 );
               })}
             </View>
@@ -620,5 +645,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 11.5,
   },
-  pressed: { opacity: 0.7 },
 });

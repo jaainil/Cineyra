@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { memo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { releaseYear } from '@/lib/format';
 import type { LibraryEntry } from '@/types/movie';
@@ -21,7 +22,7 @@ function LibraryCardComponent({
   const uri = posterUrl(entry.posterPath, posterSize);
 
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={[
         entry.title,
@@ -31,8 +32,9 @@ function LibraryCardComponent({
         entry.favorite ? 'favourite' : null,
         entry.rating ? `rated ${entry.rating} out of 10` : null,
       ].filter(Boolean).join(', ')}
+      haptic="selection"
       onPress={onPress}
-      style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
+      style={{ width }}>
       <View style={[styles.posterWrap, { height: width * 1.5 }]}>
         {uri && failedUri !== uri ? (
           <Image
@@ -73,14 +75,13 @@ function LibraryCardComponent({
         {entry.mediaType === 'tv' ? 'Series' : 'Film'}
         {releaseYear(entry.releaseDate) ? ` · ${releaseYear(entry.releaseDate)}` : ''}
       </Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
 export const LibraryCard = memo(LibraryCardComponent);
 
 const styles = StyleSheet.create({
-  pressed: { opacity: 0.75 },
   posterWrap: {
     borderRadius: radius.md,
     overflow: 'hidden',

@@ -5,7 +5,6 @@ import * as WebBrowser from 'expo-web-browser';
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -15,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { PosterCard } from '@/components/ui/poster-card';
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { useLibrary } from '@/lib/library-context';
@@ -87,12 +87,14 @@ export default function CompanyScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.topBar}>
-              <Pressable
+              <PressScale
+                accessibilityRole="button"
                 accessibilityLabel="Go back"
+                haptic="selection"
                 onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-                style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+                style={styles.iconButton}>
                 <Ionicons name="arrow-back" size={19} color={colors.text} />
-              </Pressable>
+              </PressScale>
               <Text style={styles.topTitle}>Production house</Text>
               <View style={styles.iconPlaceholder} />
             </View>
@@ -116,7 +118,10 @@ export default function CompanyScreen() {
                 <Text style={styles.name}>{company.name}</Text>
                 {meta ? <Text style={styles.meta}>{meta}</Text> : null}
                 {company.homepage ? (
-                  <Pressable
+                  <PressScale
+                    accessibilityRole="link"
+                    haptic="selection"
+                    containerStyle={styles.websiteWrap}
                     onPress={() => {
                       // Defense in depth: the API already filters to HTTPS,
                       // but never hand a non-HTTPS scheme to the browser.
@@ -128,10 +133,10 @@ export default function CompanyScreen() {
                         // Ignore malformed homepage URLs.
                       }
                     }}
-                    style={({ pressed }) => [styles.website, pressed && styles.pressed]}>
+                    style={styles.website}>
                     <Ionicons name="open-outline" size={13} color={colors.gold} />
                     <Text style={styles.websiteText}>Official website</Text>
-                  </Pressable>
+                  </PressScale>
                 ) : null}
               </View>
             </View>
@@ -233,11 +238,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 10.5,
   },
+  websiteWrap: { alignSelf: 'flex-start' },
   website: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    alignSelf: 'flex-start',
   },
   websiteText: {
     color: colors.gold,

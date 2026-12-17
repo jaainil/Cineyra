@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -14,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PosterCard } from '@/components/ui/poster-card';
+import { PressScale } from '@/components/ui/press-scale';
 import { RecommendationFeedbackSheet } from '@/components/ui/recommendation-feedback-sheet';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useAccountData } from '@/lib/account-data';
@@ -160,13 +160,14 @@ export default function ForYouScreen() {
         ListHeaderComponent={
           <View style={styles.headerWrap}>
             <View style={styles.topBar}>
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
+                haptic="selection"
                 onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
-                style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+                style={styles.back}>
                 <Ionicons name="arrow-back" size={19} color={colors.text} />
-              </Pressable>
+              </PressScale>
               <Text style={styles.topTitle}>Mood Match</Text>
               <View style={styles.backPlaceholder} />
             </View>
@@ -204,18 +205,14 @@ export default function ForYouScreen() {
               {VIBES.map((mood) => {
                 const active = moods.includes(mood);
                 return (
-                  <Pressable
+                  <PressScale
                     key={mood}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     onPress={() => toggleMood(mood)}
-                    style={({ pressed }) => [
-                      styles.chip,
-                      active && styles.chipActive,
-                      pressed && styles.pressed,
-                    ]}>
+                    style={[styles.chip, active && styles.chipActive]}>
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>{mood}</Text>
-                  </Pressable>
+                  </PressScale>
                 );
               })}
             </View>
@@ -225,7 +222,7 @@ export default function ForYouScreen() {
               {DURATIONS.map((item) => {
                 const active = duration === item.key;
                 return (
-                  <Pressable
+                  <PressScale
                     key={item.key}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
@@ -233,13 +230,9 @@ export default function ForYouScreen() {
                       void Haptics.selectionAsync();
                       setDuration(item.key);
                     }}
-                    style={({ pressed }) => [
-                      styles.chip,
-                      active && styles.chipActive,
-                      pressed && styles.pressed,
-                    ]}>
+                    style={[styles.chip, active && styles.chipActive]}>
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
-                  </Pressable>
+                  </PressScale>
                 );
               })}
             </View>
@@ -249,7 +242,7 @@ export default function ForYouScreen() {
               {COMPANIES.map((item) => {
                 const active = company === item.key;
                 return (
-                  <Pressable
+                  <PressScale
                     key={item.key ?? 'any'}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
@@ -257,13 +250,9 @@ export default function ForYouScreen() {
                       void Haptics.selectionAsync();
                       setCompany(item.key);
                     }}
-                    style={({ pressed }) => [
-                      styles.chip,
-                      active && styles.chipActive,
-                      pressed && styles.pressed,
-                    ]}>
+                    style={[styles.chip, active && styles.chipActive]}>
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
-                  </Pressable>
+                  </PressScale>
                 );
               })}
             </View>
@@ -276,7 +265,7 @@ export default function ForYouScreen() {
               {[0, 25, 50, 75, 100].map((value) => {
                 const active = exploration === value;
                 return (
-                  <Pressable
+                  <PressScale
                     key={value}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
@@ -285,27 +274,23 @@ export default function ForYouScreen() {
                       explorationTouched.current = true;
                       setExploration(value);
                     }}
-                    style={({ pressed }) => [
-                      styles.exploreChip,
-                      active && styles.exploreChipActive,
-                      pressed && styles.pressed,
-                    ]}>
+                    containerStyle={styles.exploreChipWrap}
+                    style={[styles.exploreChip, active && styles.exploreChipActive]}>
                     <Text style={[styles.exploreChipText, active && styles.chipTextActive]}>
                       {value === 0 ? 'Comfort' : value === 100 ? 'Surprise' : `${value}%`}
                     </Text>
-                  </Pressable>
+                  </PressScale>
                 );
               })}
             </View>
 
-            <Pressable
+            <PressScale
               accessibilityRole="button"
               disabled={loading}
               onPress={() => void search()}
-              style={({ pressed }) => [
+              style={[
                 styles.searchButton,
                 loading && styles.searchButtonBusy,
-                pressed && styles.ctaPressed,
               ]}>
               {loading ? (
                 <ActivityIndicator color={colors.ink} />
@@ -315,7 +300,7 @@ export default function ForYouScreen() {
                   <Text style={styles.searchButtonText}>Show my matches</Text>
                 </>
               )}
-            </Pressable>
+            </PressScale>
 
             {error ? (
               <View style={styles.errorBox}>
@@ -361,12 +346,13 @@ export default function ForYouScreen() {
         }
         ListFooterComponent={
           result?.items?.length ? (
-            <Pressable
+            <PressScale
+              haptic="selection"
               onPress={() => router.push('/onboarding?edit=1')}
-              style={({ pressed }) => [styles.tuneLink, pressed && styles.pressed]}>
+              style={styles.tuneLink}>
               <Ionicons name="options-outline" size={14} color={colors.gold} />
               <Text style={styles.tuneText}>Tune your taste profile</Text>
-            </Pressable>
+            </PressScale>
           ) : undefined
         }
       />
@@ -496,8 +482,8 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   exploreRow: { flexDirection: 'row', gap: 7 },
+  exploreChipWrap: { flex: 1 },
   exploreChip: {
-    flex: 1,
     height: 32,
     borderRadius: radius.sm,
     alignItems: 'center',

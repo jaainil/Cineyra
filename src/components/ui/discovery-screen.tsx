@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { PropsWithChildren } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius } from '@/constants/tokens';
 
 export function DiscoveryScreen({ title, children }: PropsWithChildren<{ title: string }>) {
@@ -11,10 +12,10 @@ export function DiscoveryScreen({ title, children }: PropsWithChildren<{ title: 
     <SafeAreaView style={styles.root}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Go back" style={styles.back}
+          <PressScale accessibilityRole="button" accessibilityLabel="Go back" style={styles.back}
             onPress={() => router.canGoBack() ? router.back() : router.replace('/discover')}>
             <Ionicons name="arrow-back" color={colors.text} size={22} />
-          </Pressable>
+          </PressScale>
           <Text accessibilityRole="header" style={styles.title}>{title}</Text>
         </View>
         {children}

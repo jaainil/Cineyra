@@ -1,8 +1,9 @@
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { EmptyState } from '@/components/ui/empty-state';
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius } from '@/constants/tokens';
 
 /**
@@ -23,13 +24,14 @@ export default function NotFoundScreen() {
           body="The page you followed isn't in the vault — it may have moved, or the link is broken."
         />
         <View style={styles.actions}>
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="Back to Home"
+            haptic="selection"
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
+            style={styles.primary}>
             <Text style={styles.primaryText}>Back to Home</Text>
-          </Pressable>
+          </PressScale>
         </View>
       </View>
     </View>

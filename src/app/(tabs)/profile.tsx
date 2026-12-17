@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   RefreshControl,
   Platform,
   ScrollView,
@@ -12,16 +11,27 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { AuthWall } from '@/components/ui/auth-wall';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { MovieRail } from '@/components/ui/movie-rail';
+import { PressScale } from '@/components/ui/press-scale';
 import { ReviewCard } from '@/components/ui/review-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { countryLabel } from '@/constants/countries';
+import { DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useAccountData } from '@/lib/account-data';
 import { api } from '@/lib/api';
@@ -37,6 +47,15 @@ export default function ProfileScreen() {
   const { user, signOut } = useAuth();
   const { refresh: refreshLibrary } = useLibrary();
   const { profile, profileLoading, profileError, recommendations, refreshProfile } = useAccountData();
+  const reducedMotion = useReducedMotion();
+  const editEntering = useMemo(
+    () => reducedMotion ? FadeIn.duration(DURATION.state) : FadeInDown.duration(DURATION.enter).easing(EASE_OUT),
+    [reducedMotion]
+  );
+  const editExiting = useMemo(
+    () => reducedMotion ? FadeOut.duration(140) : FadeOut.duration(DURATION.exit),
+    [reducedMotion]
+  );
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useTabScrollToTop('profile', scrollRef);
   const [refreshing, setRefreshing] = useState(false);
@@ -200,13 +219,13 @@ export default function ProfileScreen() {
       }>
       <View style={styles.headerRow}>
         <Text style={styles.eyebrow}>{user.name?.split(' ')[0] ?? 'Profile'}</Text>
-        <Pressable
+        <PressScale
           accessibilityRole="button"
           accessibilityLabel="Sign out"
           onPress={() => void confirmSignOut()}
-          style={({ pressed }) => [styles.signOutTop, pressed && styles.pressed]}>
+          style={styles.signOutTop}>
           <Ionicons name="log-out-outline" size={16} color={colors.textFaint} />
-        </Pressable>
+        </PressScale>
       </View>
 
       <View style={styles.identity}>
@@ -230,26 +249,28 @@ export default function ProfileScreen() {
         {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
 
         <View style={styles.identityActions}>
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="View your public profile"
             disabled={!profile}
+            haptic="selection"
             onPress={() => profile && router.push(`/user/${profile.username}`)}
-            style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed, !profile && styles.disabledHint]}>
+            style={[styles.ghostButton, !profile && styles.disabledHint]}>
             <Ionicons name="person-outline" size={14} color={colors.text} />
             <Text style={styles.ghostText}>Your profile</Text>
-          </Pressable>
-          <Pressable
+          </PressScale>
+          <PressScale
+            haptic="selection"
             onPress={startEditing}
-            style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}>
+            style={styles.ghostButton}>
             <Ionicons name="pencil-outline" size={13} color={colors.text} />
             <Text style={styles.ghostText}>Edit</Text>
-          </Pressable>
+          </PressScale>
         </View>
       </View>
 
       {editing ? (
-        <View style={styles.editCard}>
+        <Animated.View style={styles.editCard} entering={editEntering} exiting={editExiting}>
           <Text style={styles.editTitle}>Edit profile</Text>
           <Text style={styles.fieldLabel}>Display name</Text>
           <TextInput
@@ -287,23 +308,25 @@ export default function ProfileScreen() {
             <Text accessibilityLiveRegion="polite" style={styles.saveErrorText}>{saveError}</Text>
           ) : null}
           <View style={styles.editActions}>
-            <Pressable
+            <PressScale
               onPress={() => setEditing(false)}
-              style={({ pressed }) => [styles.cancelButton, pressed && styles.pressed]}>
+              containerStyle={styles.cancelButtonWrap}
+              style={styles.cancelButton}>
               <Text style={styles.cancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
+            </PressScale>
+            <PressScale
               onPress={() => void saveProfile()}
               disabled={saving}
-              style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]}>
+              containerStyle={styles.saveButtonWrap}
+              style={styles.saveButton}>
               {saving ? (
                 <ActivityIndicator size="small" color={colors.ink} />
               ) : (
                 <Text style={styles.saveText}>Save changes</Text>
               )}
-            </Pressable>
+            </PressScale>
           </View>
-        </View>
+        </Animated.View>
       ) : null}
 
       <View style={styles.stats}>
@@ -365,13 +388,14 @@ export default function ProfileScreen() {
               {tasteDna.sampleSize} signal{tasteDna.sampleSize === 1 ? '' : 's'} ·{' '}
               {tasteDna.industries.slice(0, 2).map((bar) => bar.label).join(' · ') || 'still learning'}
             </Text>
-            <Pressable
+            <PressScale
               accessibilityRole="button"
+              haptic="selection"
               onPress={() => router.push('/for-you')}
-              style={({ pressed }) => [styles.dnaMoodButton, pressed && styles.pressed]}>
+              style={styles.dnaMoodButton}>
               <Ionicons name="color-wand-outline" size={13} color={colors.gold} />
               <Text style={styles.dnaMoodText}>Mood Match</Text>
-            </Pressable>
+            </PressScale>
           </View>
         </View>
       ) : null}
@@ -383,14 +407,15 @@ export default function ProfileScreen() {
               <Text style={styles.tasteEyebrow}>Taste</Text>
               <Text style={styles.tasteSummary}>{tasteSummary || 'Genres and industries you rate highly'}</Text>
             </View>
-            <Pressable
+            <PressScale
               accessibilityRole="button"
               accessibilityLabel="Edit taste profile"
+              haptic="selection"
               onPress={() => router.push('/onboarding?edit=1')}
-              style={({ pressed }) => [styles.tasteEditButton, pressed && styles.pressed]}>
+              style={styles.tasteEditButton}>
               <Ionicons name="options-outline" size={14} color={colors.gold} />
               <Text style={styles.tasteEdit}>Edit taste</Text>
-            </Pressable>
+            </PressScale>
           </View>
           <View style={styles.tasteChips}>
             <View style={styles.tasteChip}>
@@ -418,9 +443,10 @@ export default function ProfileScreen() {
           ) : null}
         </View>
       ) : (
-        <Pressable
+        <PressScale
+          haptic="selection"
           onPress={() => router.push('/onboarding')}
-          style={({ pressed }) => [styles.tastePrompt, pressed && styles.pressed]}>
+          style={styles.tastePrompt}>
           <View style={styles.tastePromptIcon}>
             <Ionicons name="sparkles" size={17} color={colors.gold} />
           </View>
@@ -431,7 +457,7 @@ export default function ProfileScreen() {
             </Text>
           </View>
           <Ionicons name="arrow-forward" size={16} color={colors.gold} />
-        </Pressable>
+        </PressScale>
       )}
 
       {hasFavorites ? (
@@ -547,14 +573,16 @@ function Stat({
   onPress?: () => void;
 }) {
   return (
-    <Pressable
+    <PressScale
       onPress={onPress}
       disabled={!onPress}
+      haptic={onPress ? 'selection' : 'none'}
       accessibilityRole={onPress ? 'button' : undefined}
-      style={({ pressed }) => [styles.stat, pressed && onPress && styles.pressed]}>
+      containerStyle={styles.statWrap}
+      style={styles.stat}>
       <Text style={[styles.statValue, accent && styles.statValueAccent]}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -569,12 +597,38 @@ function DnaColumn({ title, bars }: { title: string; bars: TasteDnaBar[] }) {
             <Text style={styles.dnaBarValue}>{Math.round(bar.affinity * 100)}</Text>
           </View>
           <View style={styles.dnaBarTrack}>
-            <View style={[styles.dnaBarFill, { flex: Math.max(0.04, bar.affinity) }]} />
-            <View style={{ flex: Math.max(0.01, 1 - bar.affinity) }} />
+            <DnaBarFill affinity={bar.affinity} />
           </View>
         </View>
       ))}
     </View>
+  );
+}
+
+function DnaBarFill({ affinity }: { affinity: number }) {
+  const reducedMotion = useReducedMotion();
+  const progress = useSharedValue(reducedMotion ? 1 : 0);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      progress.set(1);
+      return;
+    }
+    progress.set(withTiming(1, { duration: 420, easing: EASE_OUT }));
+  }, [progress, reducedMotion]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: progress.get() }],
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        styles.dnaBarFill,
+        { width: `${Math.round(Math.max(0.04, affinity) * 100)}%` },
+        fillStyle,
+      ]}
+    />
   );
 }
 
@@ -592,10 +646,11 @@ function SettingsRow({
   onPress?: () => void;
 }) {
   return (
-    <Pressable
+    <PressScale
       onPress={onPress}
       disabled={!onPress}
-      style={({ pressed }) => [styles.settingsRow, pressed && styles.pressed]}>
+      haptic={onPress ? 'selection' : 'none'}
+      style={styles.settingsRow}>
       <Ionicons name={icon} size={17} color={danger ? colors.danger : colors.textSecondary} />
       <Text style={[styles.settingsLabel, danger && styles.settingsLabelDanger]}>{label}</Text>
       <Text style={styles.settingsValue} numberOfLines={1}>
@@ -604,7 +659,7 @@ function SettingsRow({
       {onPress ? (
         <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
       ) : null}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -750,8 +805,8 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 6,
   },
+  cancelButtonWrap: { flex: 1 },
   cancelButton: {
-    flex: 1,
     height: 38,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -765,8 +820,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 12,
   },
+  saveButtonWrap: { flex: 1.4 },
   saveButton: {
-    flex: 1.4,
     height: 38,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -787,7 +842,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingVertical: 12,
   },
-  stat: { flex: 1, alignItems: 'center', gap: 1 },
+  statWrap: { flex: 1 },
+  stat: { alignItems: 'center', gap: 1 },
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -910,15 +966,19 @@ const styles = StyleSheet.create({
     fontSize: 9,
   },
   dnaBarTrack: {
-    flexDirection: 'row',
     height: 4,
     borderRadius: 2,
     overflow: 'hidden',
     backgroundColor: colors.panelRaised,
   },
   dnaBarFill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: colors.gold,
     borderRadius: 2,
+    transformOrigin: 'left',
   },
   dnaFooter: {
     flexDirection: 'row',

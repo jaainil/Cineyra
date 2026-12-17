@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import * as Haptics from 'expo-haptics';
 import { memo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, backdropUrl, posterUrl, radius } from '@/constants/tokens';
 import { compactNumber, releaseYear } from '@/lib/format';
 import { COUNTDOWN_COLORS, countdownTone, getReleaseStatus } from '@/lib/release';
@@ -60,7 +60,6 @@ function PosterCardComponent({
   );
 
   function open() {
-    void Haptics.selectionAsync();
     // Warm the detail screen's artwork while the route pushes, so the cover is
     // already in the cache instead of reloading on the next screen.
     const urls = [uri, backdrop].filter((url): url is string => !!url);
@@ -69,7 +68,7 @@ function PosterCardComponent({
   }
 
   const card = (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={[
         movie.title,
@@ -84,8 +83,9 @@ function PosterCardComponent({
         reason,
         subtitle,
       ].filter(Boolean).join(', ')}
+      haptic="selection"
       onPress={open}
-      style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
+      style={{ width }}>
       <View style={[styles.posterWrap, { height: width * 1.5 }]}>
         {uri && failedUri !== uri ? (
           <Image
@@ -149,7 +149,7 @@ function PosterCardComponent({
           )}
         </View>
       ) : null}
-    </Pressable>
+    </PressScale>
   );
 
   if (!onFeedback) return card;
@@ -157,18 +157,16 @@ function PosterCardComponent({
   return (
     <View style={{ width }}>
       {card}
-      <Pressable
+      <PressScale
         accessibilityRole="button"
         accessibilityLabel={`Tune recommendations for ${movie.title}`}
-        onPress={() => {
-          void Haptics.selectionAsync();
-          onFeedback();
-        }}
-        style={styles.feedbackButton}>
+        haptic="selection"
+        onPress={onFeedback}
+        containerStyle={styles.feedbackButton}>
         <View style={styles.feedbackIcon}>
           <Ionicons name="ellipsis-horizontal" size={13} color={colors.text} />
         </View>
-      </Pressable>
+      </PressScale>
     </View>
   );
 }
@@ -177,10 +175,6 @@ function PosterCardComponent({
 export const PosterCard = memo(PosterCardComponent);
 
 const styles = StyleSheet.create({
-  pressed: {
-    opacity: 0.82,
-    transform: [{ scale: 0.985 }],
-  },
   posterWrap: {
     width: '100%',
     borderRadius: radius.md,

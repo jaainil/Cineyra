@@ -1,6 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useMemo } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  SlideInDown,
+  useReducedMotion,
+} from 'react-native-reanimated';
 
+import { PressScale } from '@/components/ui/press-scale';
+import { EASE_SHEET } from '@/constants/motion';
 import { colors, fonts, radius } from '@/constants/tokens';
 import { FEEDBACK_LABELS, type FeedbackAction } from '@/lib/recommendation-feedback';
 import type { RecommendationMovie } from '@/types/movie';
@@ -18,6 +26,13 @@ export function RecommendationFeedbackSheet({
   onClose: () => void;
   onSelect: (action: FeedbackAction) => void;
 }) {
+  const reducedMotion = useReducedMotion();
+  const entering = useMemo(
+    () => reducedMotion
+      ? FadeIn.duration(180)
+      : SlideInDown.duration(280).easing(EASE_SHEET),
+    [reducedMotion]
+  );
   return (
     <Modal
       visible={!!movie}
@@ -25,7 +40,8 @@ export function RecommendationFeedbackSheet({
       animationType="fade"
       onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
+        <Pressable onPress={(event) => event.stopPropagation()}>
+          <Animated.View style={styles.sheet} entering={entering}>
           <Text style={styles.eyebrow}>TUNE YOUR RECOMMENDATIONS</Text>
           <Text style={styles.title} numberOfLines={2}>{movie?.title}</Text>
           <Text style={styles.hint}>
@@ -41,16 +57,12 @@ export function RecommendationFeedbackSheet({
                   : option.action === 'already_watched' ? 'checkmark-done-outline'
                     : 'close-circle-outline';
             return (
-              <Pressable
+              <PressScale
                 key={option.action}
                 accessibilityRole="button"
                 disabled={busy}
                 onPress={() => onSelect(option.action)}
-                style={({ pressed }) => [
-                  styles.option,
-                  pressed && styles.pressed,
-                  busy && styles.disabled,
-                ]}>
+                style={[styles.option, busy && styles.disabled]}>
                 <View style={styles.optionIcon}>
                   <Ionicons name={icon} size={17} color={colors.gold} />
                 </View>
@@ -59,12 +71,13 @@ export function RecommendationFeedbackSheet({
                   <Text style={styles.optionHint}>{option.hint}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
-              </Pressable>
+              </PressScale>
             );
           })}
-          <Pressable accessibilityRole="button" onPress={onClose} style={styles.cancel}>
+          <PressScale accessibilityRole="button" onPress={onClose} style={styles.cancel}>
             <Text style={styles.cancelText}>Cancel</Text>
-          </Pressable>
+          </PressScale>
+          </Animated.View>
         </Pressable>
       </Pressable>
     </Modal>
@@ -153,5 +166,4 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
   },
-  pressed: { opacity: 0.8 },
 });

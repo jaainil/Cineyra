@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, spacing } from '@/constants/tokens';
 
 type SectionHeaderProps = {
@@ -18,13 +19,14 @@ export function SectionHeader({ title, eyebrow, actionLabel, onAction }: Section
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       </View>
       {actionLabel && onAction ? (
-        <Pressable
+        <PressScale
           accessibilityRole="button"
           onPress={onAction}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+          containerStyle={styles.actionWrap}
+          style={styles.action}>
           <Text style={styles.actionText}>{actionLabel}</Text>
           <Ionicons name="chevron-forward" size={13} color={colors.gold} />
-        </Pressable>
+        </PressScale>
       ) : null}
     </View>
   );
@@ -55,12 +57,14 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     letterSpacing: -0.1,
   },
+  actionWrap: {
+    maxWidth: '42%',
+  },
   action: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
     minHeight: 36,
-    maxWidth: '42%',
     paddingVertical: spacing.xs,
   },
   actionText: {
@@ -69,8 +73,5 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     flexShrink: 1,
     textAlign: 'right',
-  },
-  pressed: {
-    opacity: 0.65,
   },
 });

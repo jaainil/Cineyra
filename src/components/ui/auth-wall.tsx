@@ -2,8 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 
 const POSTERS = [
@@ -72,43 +73,46 @@ export function AuthWall({ eyebrow, title, subtitle, bullets }: AuthWallProps) {
               </View>
             ) : null}
 
-            <Pressable
+            <PressScale
+              haptic="selection"
               onPress={() => router.push('/sign-in')}
-              style={({ pressed }) => [styles.cta, pressed && styles.pressed]}>
+              style={styles.cta}>
               <Text style={styles.ctaText}>Create your account</Text>
               <Ionicons name="arrow-forward" size={16} color={colors.ink} />
-            </Pressable>
+            </PressScale>
 
-            <Pressable
+            <PressScale
+              haptic="selection"
               onPress={() => router.push('/sign-in?mode=signin')}
+              containerStyle={styles.secondaryWrap}
               style={styles.secondary}>
               <Text style={styles.secondaryText}>I already have an account · Sign in</Text>
-            </Pressable>
+            </PressScale>
 
             <View style={styles.legalRow}>
-              <Pressable
+              <PressScale
                 accessibilityRole="link"
                 hitSlop={8}
                 onPress={() => router.push('/legal/privacy')}
-                style={({ pressed }) => [styles.legalLink, pressed && styles.pressed]}>
+                style={styles.legalLink}>
                 <Text style={styles.legalText}>Privacy</Text>
-              </Pressable>
+              </PressScale>
               <Text style={styles.legalDot}>·</Text>
-              <Pressable
+              <PressScale
                 accessibilityRole="link"
                 hitSlop={8}
                 onPress={() => router.push('/legal/terms')}
-                style={({ pressed }) => [styles.legalLink, pressed && styles.pressed]}>
+                style={styles.legalLink}>
                 <Text style={styles.legalText}>Terms</Text>
-              </Pressable>
+              </PressScale>
               <Text style={styles.legalDot}>·</Text>
-              <Pressable
+              <PressScale
                 accessibilityRole="link"
                 hitSlop={8}
                 onPress={() => router.push('/legal/about')}
-                style={({ pressed }) => [styles.legalLink, pressed && styles.pressed]}>
+                style={styles.legalLink}>
                 <Text style={styles.legalText}>About & support</Text>
-              </Pressable>
+              </PressScale>
             </View>
           </View>
         </ScrollView>
@@ -220,8 +224,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 14,
   },
+  secondaryWrap: { alignSelf: 'center' },
   secondary: {
-    alignSelf: 'center',
     paddingVertical: 8,
   },
   secondaryText: {

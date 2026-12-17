@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 
 export function AuthPage({
@@ -36,13 +36,13 @@ export function AuthPage({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.topBar}>
-            <Pressable
+            <PressScale
               accessibilityRole="button"
               accessibilityLabel="Go back"
               onPress={() => (router.canGoBack() ? router.back() : router.replace('/sign-in'))}
-              style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+              style={styles.back}>
               <Ionicons name="arrow-back" size={19} color={colors.text} />
-            </Pressable>
+            </PressScale>
             <Text style={styles.brand}>CINEYRA</Text>
             <View style={styles.placeholder} />
           </View>
@@ -83,31 +83,27 @@ export function AuthButton({
   disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ busy, disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        pressed && styles.pressed,
-        (busy || disabled) && styles.disabled,
-      ]}>
+      style={[styles.button, (busy || disabled) && styles.disabled]}>
       {busy ? (
         <ActivityIndicator color={colors.ink} />
       ) : (
         <Text style={styles.buttonText}>{label}</Text>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
 export function AuthLink({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="link" onPress={onPress} style={styles.link}>
+    <PressScale accessibilityRole="link" onPress={onPress} containerStyle={styles.linkWrap} style={styles.link}>
       <Text style={styles.linkText}>{label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -184,12 +180,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
   },
-  link: { alignSelf: 'center', minHeight: 40, justifyContent: 'center', paddingVertical: spacing.sm },
+  linkWrap: { alignSelf: 'center' },
+  link: { minHeight: 40, justifyContent: 'center', paddingVertical: spacing.sm },
   linkText: {
     color: colors.gold,
     fontFamily: fonts.medium,
     fontSize: 12.5,
   },
   disabled: { opacity: 0.6 },
-  pressed: { opacity: 0.75 },
 });
