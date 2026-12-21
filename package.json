@@ -9,7 +9,7 @@
     "@expo/vector-icons": "^15.0.2",
     "@neon/auth": "^0.8.2",
     "@neon/config": "^1.14.17",
-    "@neon/env": "^2.1.20",
+    "@neon/env": "^2.1.27",
     "@neondatabase/serverless": "^1.2.2",
     "@sentry/react-native": "~8.28.1",
     "@upstash/ratelimit": "^2.2.4",
