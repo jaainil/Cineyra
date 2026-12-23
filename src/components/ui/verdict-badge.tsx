@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { VERDICT_COLORS, colorWithAlpha } from '@/components/ui/community-palette';
-import { fonts } from '@/constants/tokens';
+import { fonts, radius } from '@/constants/tokens';
 import { verdictMeta, type Verdict } from '@/lib/verdict';
 
 export function VerdictBadge({ verdict }: { verdict: Verdict }) {
@@ -18,7 +18,7 @@ export function VerdictBadge({ verdict }: { verdict: Verdict }) {
           borderColor: colorWithAlpha(tone, 0.3),
         },
       ]}>
-      <Ionicons name={meta.icon} size={11} color={tone} />
+      <Ionicons name={meta.icon} size={12} color={tone} />
       <Text style={[styles.label, { color: tone }]}>{meta.label}</Text>
     </View>
   );
@@ -31,12 +31,12 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
   label: {
     fontFamily: fonts.bold,
-    fontSize: 9.5,
-    letterSpacing: 0.35,
+    fontSize: 11,
+    letterSpacing: 0.15,
   },
 });

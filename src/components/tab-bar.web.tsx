@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname } from 'expo-router';
-import { BlurView } from 'expo-blur';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -41,13 +40,11 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
   // the active icon glyph (Ionicons) and caused hydration mismatches
   // (#418) on every tab screen. The pathname agrees on both sides.
   const pathname = usePathname();
-  // expo-blur's web markup differs between SSR and the client, which caused
-  // a React hydration mismatch (#418) on every tab screen. Mount it after
-  // hydration on web; the tint layer underneath covers the first frame.
-  const [blurReady, setBlurReady] = useState(false);
-  /* eslint-disable react-hooks/set-state-in-effect -- one-time mount gate for SSR-safe BlurView */
+  // Reserve the glyph's slot until the client can load the icon font.
+  const [iconsReady, setIconsReady] = useState(false);
+  /* eslint-disable react-hooks/set-state-in-effect -- keep icon-font glyphs out of server markup */
   useEffect(() => {
-    setBlurReady(true);
+    setIconsReady(true);
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -62,7 +59,7 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
       <Pressable
         key={route.key}
         accessibilityRole="tab"
-        accessibilityState={focused ? { selected: true } : {}}
+        aria-selected={focused}
         accessibilityLabel={meta.label}
         onPress={() => {
           const event = emitter?.emit({
@@ -82,19 +79,18 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
           emitter?.emit({ type: 'tabLongPress', target: route.key })
         }
         style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
-        {blurReady ? (
-          <Ionicons
-            name={focused ? meta.activeIcon : meta.icon}
-            size={21}
-            color={focused ? colors.gold : colors.textFaint}
-          />
-        ) : (
-          <View style={styles.iconPlaceholder} />
-        )}
+        <View style={[styles.iconFrame, focused && styles.iconActive]}>
+          {iconsReady ? (
+            <Ionicons
+              name={focused ? meta.activeIcon : meta.icon}
+              size={19}
+              color={focused ? colors.gold : colors.textSecondary}
+            />
+          ) : null}
+        </View>
         <Text maxFontSizeMultiplier={1.5} style={[styles.label, focused && styles.labelActive]}>
           {meta.label}
         </Text>
-        <View style={[styles.dot, focused && styles.dotActive]} />
       </Pressable>
     );
   });
@@ -102,10 +98,12 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) + 6 }]}>
-      <View accessibilityRole="tablist" style={styles.bar}>
-        {blurReady ? <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} /> : null}
-        <View style={styles.tint} />
+      style={[styles.wrap, {
+        bottom: Math.max(insets.bottom, 12),
+        left: Math.max(insets.left, 12),
+        right: Math.max(insets.right, 12),
+      }]}>
+      <View accessibilityRole="tablist" accessibilityLabel="Main navigation" style={styles.bar}>
         {items}
       </View>
     </View>
@@ -115,71 +113,54 @@ export function TabBar({ state, navigateToTab, emitter }: TabBarProps) {
 const styles = StyleSheet.create({
   wrap: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: 16,
-    paddingTop: 8,
   },
   bar: {
     flexDirection: 'row',
     alignSelf: 'center',
     width: '100%',
-    maxWidth: 560,
-    minHeight: 58,
+    maxWidth: 520,
+    paddingHorizontal: spacing.xs,
     borderRadius: radius.xl,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(15,15,20,0.9)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 18,
-  },
-  tint: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(8,8,11,0.35)',
+    backgroundColor: '#19181A',
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    boxShadow: '0 10px 32px rgba(0,0,0,0.55)',
   },
   tab: {
     flex: 1,
     minWidth: 0,
+    minHeight: 60,
+    borderRadius: radius.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-    paddingVertical: spacing.sm,
+    gap: 2,
+    paddingVertical: 6,
     paddingHorizontal: 2,
   },
-  iconPlaceholder: {
-    width: 21,
-    height: 21,
+  iconFrame: {
+    width: 42,
+    height: 28,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconActive: {
+    backgroundColor: colors.goldTint,
+    borderColor: colors.goldBorder,
   },
   label: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 10.5,
     textAlign: 'center',
   },
   labelActive: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-  },
-  dot: {
-    width: 3,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: 'transparent',
-    marginTop: 1,
-  },
-  dotActive: {
-    backgroundColor: colors.gold,
+    color: colors.gold,
+    fontFamily: fonts.bold,
   },
   pressed: {
-    opacity: 0.65,
+    opacity: 0.72,
   },
 });

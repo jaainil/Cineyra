@@ -1,10 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Text, StyleSheet } from 'react-native';
 
-import { AuthButton, AuthField, AuthLink, AuthPage } from '@/components/ui/auth-page';
+import { AuthButton, AuthFeedback, AuthField, AuthLink, AuthPage } from '@/components/ui/auth-page';
 import { triggerHaptic } from '@/components/ui/press-scale';
-import { colors, fonts, radius } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
 
 export default function ForgotPasswordScreen() {
@@ -51,22 +49,10 @@ export default function ForgotPasswordScreen() {
         returnKeyType="go"
         onSubmitEditing={() => void submit()}
       />
-      {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
+      {error ? <AuthFeedback message={error} /> : null}
       <AuthButton label="Send reset code" busy={busy} onPress={() => void submit()} />
       <AuthLink label="Back to sign in" onPress={() => (router.canGoBack() ? router.back() : router.replace('/sign-in?mode=signin'))} />
     </AuthPage>
   );
 }
 
-const styles = StyleSheet.create({
-  error: {
-    color: colors.danger,
-    backgroundColor: colors.dangerTint,
-    borderRadius: radius.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-});

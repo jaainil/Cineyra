@@ -12,11 +12,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AuthFeedback } from '@/components/ui/auth-page';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressScale } from '@/components/ui/press-scale';
 import { Skeleton } from '@/components/ui/skeleton';
-import { colors, fonts, radius } from '@/constants/tokens';
+import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { confirmAction } from '@/lib/confirm';
@@ -51,7 +52,7 @@ export default function NotificationsScreen() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ id: number; action: 'accept' | 'decline' } | null>(null);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState('');
   const [tagError, setTagError] = useState<{ id: number; message: string } | null>(null);
@@ -102,7 +103,7 @@ export default function NotificationsScreen() {
   }
 
   async function clearAll() {
-    if (!notifications.length || clearing || busyId !== null) return;
+    if (!notifications.length || clearing || pendingAction) return;
     const confirmed = await confirmAction({
       title: 'Clear all notifications?',
       message: 'This removes every notification and dismisses pending tag requests.',
@@ -130,8 +131,8 @@ export default function NotificationsScreen() {
   }
 
   async function respond(item: AppNotification, action: 'accept' | 'decline') {
-    if (!item.reviewId || busyId !== null) return;
-    setBusyId(item.id);
+    if (!item.reviewId || pendingAction || clearing) return;
+    setPendingAction({ id: item.id, action });
     setTagError(null);
     try {
       await api('/api/tags', {
@@ -162,7 +163,7 @@ export default function NotificationsScreen() {
         });
       }
     } finally {
-      setBusyId(null);
+      setPendingAction(null);
     }
   }
 
@@ -173,7 +174,12 @@ export default function NotificationsScreen() {
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 },
+          {
+            paddingTop: insets.top + spacing.lg,
+            paddingBottom: insets.bottom + spacing.xxxl,
+            paddingLeft: Math.max(spacing.xl, insets.left),
+            paddingRight: Math.max(spacing.xl, insets.right),
+          },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -197,19 +203,16 @@ export default function NotificationsScreen() {
                 style={styles.back}>
                 <Ionicons name="arrow-back" size={18} color={colors.text} />
               </PressScale>
-              <Text accessibilityRole="header" style={styles.title}>Notifications</Text>
-            </View>
-            {user && notifications.length > 0 ? (
-              <View style={styles.clearRow}>
+              {user && notifications.length > 0 ? (
                 <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Clear all notifications"
-                  accessibilityState={{ disabled: clearing, busy: clearing }}
+                  accessibilityState={{ disabled: clearing || !!pendingAction, busy: clearing }}
                   haptic="selection"
                   hitSlop={4}
-                  disabled={clearing}
+                  disabled={clearing || !!pendingAction}
                   onPress={() => void clearAll()}
-                  style={[styles.clear, clearing && styles.disabled]}>
+                  style={[styles.clear, (clearing || !!pendingAction) && styles.disabled]}>
                   {clearing ? (
                     <ActivityIndicator size="small" color={colors.textSecondary} />
                   ) : (
@@ -217,11 +220,18 @@ export default function NotificationsScreen() {
                   )}
                   <Text style={styles.clearText}>{clearing ? 'Clearing…' : 'Clear all'}</Text>
                 </PressScale>
+              ) : null}
+            </View>
+            <View style={styles.heading}>
+              <Text style={styles.eyebrow}>Inbox</Text>
+              <Text accessibilityRole="header" style={styles.title}>Notifications</Text>
+              <Text style={styles.subtitle}>Review tags and release reminders.</Text>
+            </View>
+            {clearError || (loadError && notifications.length > 0) ? (
+              <View style={styles.listFeedback}>
+                <AuthFeedback message={clearError || loadError} />
               </View>
             ) : null}
-            {!!clearError && (
-              <Text accessibilityLiveRegion="polite" style={styles.clearError}>{clearError}</Text>
-            )}
           </View>
         }
         renderItem={({ item }) => {
@@ -229,17 +239,18 @@ export default function NotificationsScreen() {
           const release = item.type === 'release_reminder';
           const copy = release
             ? { title: item.title ?? 'Release reminder', body: item.body ?? '' }
-            : { title: `${actor} tagged you in a review`, body: item.body ?? 'Share your take on it too.' };          return (
-            <PressScale
-              accessibilityRole={item.movieId ? 'button' : undefined}
-              accessibilityLabel={copy.title}
-              haptic={item.movieId ? 'selection' : 'none'}
-              disabled={!item.movieId && item.type !== 'review_tag'}
-              onPress={() => open(item)}
-              style={styles.row}>
+            : { title: `${actor} tagged you in a review`, body: item.body ?? 'Share your take on it too.' };
+          const metadata = release && item.releaseDate
+            ? `${copy.body} Release date: ${new Date(`${item.releaseDate}T12:00:00`).toLocaleDateString()}.`
+            : copy.body;
+          const time = timeAgo(item.createdAt);
+          const actionPending = pendingAction?.id === item.id ? pendingAction.action : null;
+          const actionsDisabled = !!pendingAction || clearing;
+          const summary = (
+            <>
               {release ? (
                 <View style={styles.releaseIcon}>
-                  <Ionicons name="notifications" size={16} color={colors.ink} />
+                  <Ionicons name="notifications-outline" size={18} color={colors.gold} />
                 </View>
               ) : (
                 <Avatar
@@ -250,45 +261,50 @@ export default function NotificationsScreen() {
                 />
               )}
               <View style={styles.rowText}>
-                <Text style={styles.rowTitle}>
-                  {release ? (
-                    <Text style={styles.strong}>{copy.title}</Text>
-                  ) : (
-                    <Text style={styles.strong}>{actor}</Text>
-                  )}
-                  {release ? '' : ' tagged you in a review'}
-                </Text>
+                <Text style={styles.rowTitle}>{copy.title}</Text>
                 {item.title && !release ? (
                   <Text style={styles.movie} numberOfLines={1}>
                     {item.title}
                   </Text>
                 ) : null}
-                <Text style={styles.meta} numberOfLines={2}>
-                  {release && item.releaseDate
-                    ? `${copy.body} Release date: ${new Date(`${item.releaseDate}T12:00:00`).toLocaleDateString()}.`
-                    : copy.body}
-                </Text>
-                <Text style={styles.time}>{timeAgo(item.createdAt)}</Text>
-                {tagError?.id === item.id ? (
-                  <Text accessibilityLiveRegion="polite" style={styles.tagError}>{tagError.message}</Text>
-                ) : null}
+                {metadata ? <Text style={styles.meta}>{metadata}</Text> : null}
+                <Text style={styles.time}>{time}</Text>
               </View>
               {!item.read ? <View style={styles.unread} /> : null}
+              {item.movieId ? <Ionicons name="chevron-forward" size={16} color={colors.textFaint} /> : null}
+            </>
+          );
+
+          return (
+            <View style={styles.card}>
+              {item.movieId ? (
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel={copy.title}
+                  accessibilityHint={[!release && item.title, metadata, time, !item.read && 'Unread']
+                    .filter(Boolean).join('. ')}
+                  haptic="selection"
+                  onPress={() => open(item)}
+                  style={styles.row}>
+                  {summary}
+                </PressScale>
+              ) : (
+                <View style={styles.row}>{summary}</View>
+              )}
+              {tagError?.id === item.id ? (
+                <View style={styles.tagError}><AuthFeedback message={tagError.message} /></View>
+              ) : null}
               {item.type === 'review_tag' && item.tagStatus === 'pending' ? (
                 <View style={styles.tagActions}>
                   <PressScale
                     accessibilityRole="button"
                     accessibilityLabel="Save to watchlist"
-                    accessibilityState={{ busy: busyId === item.id, disabled: busyId === item.id }}
+                    accessibilityState={{ busy: actionPending === 'accept', disabled: actionsDisabled }}
                     haptic="selection"
-                    hitSlop={6}
-                    disabled={busyId === item.id}
-                    onPress={(event) => {
-                      event.stopPropagation?.();
-                      void respond(item, 'accept');
-                    }}
-                    style={styles.tagAccept}>
-                    {busyId === item.id ? (
+                    disabled={actionsDisabled}
+                    onPress={() => void respond(item, 'accept')}
+                    style={[styles.tagAccept, actionsDisabled && styles.disabled]}>
+                    {actionPending === 'accept' ? (
                       <ActivityIndicator size="small" color={colors.ink} />
                     ) : (
                       <Text style={styles.tagAcceptText}>Save</Text>
@@ -297,22 +313,20 @@ export default function NotificationsScreen() {
                   <PressScale
                     accessibilityRole="button"
                     accessibilityLabel="Dismiss request"
-                    accessibilityState={{ disabled: busyId === item.id }}
+                    accessibilityState={{ busy: actionPending === 'decline', disabled: actionsDisabled }}
                     haptic="selection"
-                    hitSlop={6}
-                    disabled={busyId === item.id}
-                    onPress={(event) => {
-                      event.stopPropagation?.();
-                      void respond(item, 'decline');
-                    }}
-                    style={[styles.tagDecline, busyId === item.id && styles.disabled]}>
-                    <Text style={styles.tagDeclineText}>Dismiss</Text>
+                    disabled={actionsDisabled}
+                    onPress={() => void respond(item, 'decline')}
+                    style={[styles.tagDecline, actionsDisabled && styles.disabled]}>
+                    {actionPending === 'decline' ? (
+                      <ActivityIndicator size="small" color={colors.textSecondary} />
+                    ) : (
+                      <Text style={styles.tagDeclineText}>Dismiss</Text>
+                    )}
                   </PressScale>
                 </View>
-              ) : item.movieId ? (
-                <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
               ) : null}
-            </PressScale>
+            </View>
           );
         }}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
@@ -333,7 +347,7 @@ export default function NotificationsScreen() {
               title={user ? 'Nothing yet' : 'Sign in to see notifications'}
               body={
                 user
-                  ? 'When someone tags you in a review, it will show up here.'
+                  ? 'When someone tags you in a review or a release reminder arrives, it will show up here.'
                   : 'Notifications are tied to your Cineyra profile.'
               }
               actionLabel={user ? undefined : 'Sign in'}
@@ -347,43 +361,38 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  tagError: {
-    color: colors.danger,
-    fontFamily: fonts.body,
-    fontSize: 13,
-  },
+  listFeedback: { paddingBottom: spacing.md },
+  tagError: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
   root: { flex: 1, backgroundColor: colors.ink },
-  content: { paddingHorizontal: 20 },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingBottom: 12,
+    justifyContent: 'space-between',
+    gap: spacing.md,
   },
   back: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  title: {
-    flex: 1,
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 24,
-    lineHeight: 28,
+  heading: { gap: spacing.sm, paddingVertical: spacing.xl },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
   },
-  clearRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    paddingBottom: 4,
-  },
+  title: { color: colors.text, fontFamily: fonts.display, fontSize: 42, lineHeight: 44 },
+  subtitle: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
   clear: {
-    minHeight: 36,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -398,18 +407,19 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 11.5,
   },
-  clearError: {
-    color: colors.danger,
-    fontFamily: fonts.body,
-    fontSize: 13,
-    paddingBottom: 8,
+  disabled: { opacity: 0.55 },
+  card: {
+    backgroundColor: colors.panel,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
-  disabled: { opacity: 0.5 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 11,
+    gap: spacing.md,
+    padding: spacing.lg,
+    minHeight: 64,
   },
   releaseIcon: {
     width: 36,
@@ -417,29 +427,20 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.gold,
+    backgroundColor: colors.goldTint,
   },
-  rowText: { flex: 1, gap: 3 },
-  rowTitle: {
-    color: colors.textSecondary,
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  strong: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-  },
+  rowText: { flex: 1, gap: spacing.xs },
+  rowTitle: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21 },
   movie: {
     color: colors.gold,
     fontFamily: fonts.medium,
     fontSize: 11.5,
   },
   meta: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 19,
   },
   time: {
     color: colors.textFaint,
@@ -455,12 +456,17 @@ const styles = StyleSheet.create({
   },
   tagActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   tagAccept: {
-    paddingHorizontal: 10,
-    minHeight: 32,
+    paddingHorizontal: spacing.lg,
+    minHeight: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -472,8 +478,8 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
   },
   tagDecline: {
-    paddingHorizontal: 9,
-    minHeight: 32,
+    paddingHorizontal: spacing.lg,
+    minHeight: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -485,11 +491,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 10.5,
   },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-  },
-  loading: { paddingVertical: 60, alignItems: 'center' },
+  separator: { height: spacing.sm },
   skeletonList: { paddingVertical: 8 },
   skeletonRow: {
     flexDirection: 'row',

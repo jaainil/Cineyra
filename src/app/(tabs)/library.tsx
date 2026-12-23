@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +19,7 @@ import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
+import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useTabVisited } from '@/hooks/use-tab-visited';
 import type { LibraryEntry } from '@/types/movie';
@@ -56,7 +56,7 @@ export default function LibraryScreen() {
 function LibraryContent() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth } = useLayoutDimensions();
   const [containerWidth, setContainerWidth] = useState<number>();
   const width = containerWidth ?? windowWidth;
   const { entries, refresh, refreshIfStale, isLoading, loadError } = useLibrary();
@@ -92,6 +92,8 @@ function LibraryContent() {
 
   const list =
     segment === 'watchlist' ? watchlist : segment === 'watched' ? watched : favorites;
+  const otherKindOnShelf = !list.length && kind !== 'all' && all.some((entry) =>
+    segment === 'favorites' ? entry.favorite : entry.status === segment);
 
   const columns = width > 1000 ? 5 : width > 700 ? 4 : width < 360 ? 2 : 3;
   const horizontalPadding = 20;
@@ -160,13 +162,14 @@ function LibraryContent() {
           <View style={styles.header}>
             <View style={styles.titleRow}>
               <View style={styles.titleBlock}>
+                <Text style={styles.eyebrow}>Your cinema diary</Text>
                 <Text accessibilityRole="header" style={styles.title}>Library</Text>
               </View>
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Open your profile"
                 haptic="selection"
-                hitSlop={5}
+                style={styles.profileButton}
                 onPress={() => router.push('/profile')}>
                 <Avatar name={user.name || user.email} seed={user.id} size={34} />
               </PressScale>
@@ -236,21 +239,25 @@ function LibraryContent() {
                       : 'bookmark-outline'
                 }
                 title={
-                  segment === 'favorites'
-                    ? 'No favourites yet'
-                    : segment === 'watched'
-                      ? 'Nothing watched yet'
-                      : 'Your watchlist is empty'
+                  otherKindOnShelf
+                    ? `No ${kind === 'tv' ? 'series' : 'films'} in this shelf`
+                    : segment === 'favorites'
+                      ? 'No favourites yet'
+                      : segment === 'watched'
+                        ? 'Nothing watched yet'
+                        : 'Your watchlist is empty'
                 }
                 body={
-                  segment === 'favorites'
-                    ? 'Tap the heart on a film or series to keep it close.'
-                    : segment === 'watched'
-                      ? 'Mark a film or series as watched and it will live here.'
-                      : 'Find something that looks like your kind of night.'
+                  otherKindOnShelf
+                    ? 'Switch to All to see everything on this shelf.'
+                    : segment === 'favorites'
+                      ? 'Tap the heart on a film or series to keep it close.'
+                      : segment === 'watched'
+                        ? 'Mark a film or series as watched and it will live here.'
+                        : 'Save a film or series to come back to it later.'
                 }
-                actionLabel="Discover titles"
-                onAction={() => router.push('/discover')}
+                actionLabel={otherKindOnShelf ? 'Show all titles' : 'Discover titles'}
+                onAction={otherKindOnShelf ? () => setKind('all') : () => router.push('/discover')}
               />
             )}
           </View>
@@ -284,7 +291,7 @@ function Stat({
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={onPress ? { selected: active } : undefined}
       containerStyle={styles.statWrap}
-      style={styles.stat}>
+      style={[styles.stat, active && styles.statActive]}>
       <Text
         style={[
           styles.statValue,
@@ -314,12 +321,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  titleBlock: { gap: 2 },
+  titleBlock: { flex: 1, gap: 3 },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+  },
+  profileButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 31,
+    fontSize: 42,
+    lineHeight: 45,
     letterSpacing: -0.2,
   },
   stats: {
@@ -332,12 +347,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   statWrap: { flex: 1 },
-  stat: { alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 44 },
+  stat: { alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 48 },
+  statActive: { backgroundColor: colors.goldWash },
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 20,
-    lineHeight: 22,
+    fontSize: 25,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
   },
   statValueAccent: { color: colors.gold },
   statValueActive: { color: colors.gold },

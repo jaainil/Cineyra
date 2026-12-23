@@ -12,19 +12,8 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
-import Animated, {
-  Extrapolation,
-  FadeIn,
-  Keyframe,
-  interpolate,
-  useAnimatedScrollHandler,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  type SharedValue,
-} from 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
@@ -35,10 +24,10 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { Chip } from '@/components/ui/chip';
 import { PressScale } from '@/components/ui/press-scale';
 import { DEFAULT_COUNTRY_CODE, countryLabel } from '@/constants/countries';
-import { DURATION, EASE_OUT } from '@/constants/motion';
 import { OTT_PROVIDERS, type OttProvider } from '@/constants/providers';
 import { colors, fonts, backdropUrl, posterUrl, radius, spacing, typeSize } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
+import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useAccountData } from '@/lib/account-data';
 import { useAuth } from '@/lib/auth-context';
@@ -48,7 +37,7 @@ import { useTabScrollToTop } from '@/lib/tab-scroll';
 import { offlineHome, resolveHomeFeed } from '@/lib/offline';
 import type { FeedbackAction } from '@/lib/recommendation-feedback';
 import { logRecommendationImpressions, submitRecommendationFeedback } from '@/lib/recommendations';
-import { COUNTDOWN_COLORS, countdownTone, getReleaseStatus } from '@/lib/release';
+import { COUNTDOWN_COLORS, countdownLabel, countdownTone, getReleaseStatus } from '@/lib/release';
 import { tvReleaseBadge, tvReleaseNote } from '@/lib/tv-release';
 import type {
   HomeFeed,
@@ -76,14 +65,6 @@ const INTEREST_WINDOWS: { key: InterestWindow; label: string }[] = [
   { key: 'all', label: 'All time' },
 ];
 
-/** Height of the pinned header row, below the status bar inset. */
-const HEADER_ROW_HEIGHT = 52;
-
-const HERO_ENTER = new Keyframe({
-  0: { opacity: 0, transform: [{ translateY: 14 }] },
-  100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
-}).duration(DURATION.enter);
-
 const openDiscover = () => router.navigate('/discover');
 const openFeed = () => router.navigate('/feed');
 
@@ -102,7 +83,7 @@ function regionalSectionVisible(
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { height, width } = useWindowDimensions();
+  const { height, width } = useLayoutDimensions();
   const { user, isLoading: authLoading } = useAuth();
   const { entries, getEntry, toggleWatchlist, refresh: refreshLibrary } = useLibrary();
 
@@ -149,20 +130,7 @@ export default function HomeScreen() {
   const [feedbackError, setFeedbackError] = useState('');
   const [actionError, setActionError] = useState('');
   const listRef = useRef<React.ComponentRef<typeof FlatList<HomeSection>>>(null);
-  const scrollY = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scrollY.set(event.contentOffset.y);
-  });
-  const headerBackgroundStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(scrollY.get(), [8, 72], [0, 1], Extrapolation.CLAMP),
-  }));
   const reducedMotion = useReducedMotion();
-  const heroEntering = useMemo(
-    () => reducedMotion
-      ? FadeIn.duration(DURATION.state).easing(EASE_OUT)
-      : HERO_ENTER,
-    [reducedMotion]
-  );
   useTabScrollToTop('index', listRef);
 
   const data = useMemo(() => resolveHomeFeed(feed.data), [feed.data]);
@@ -320,24 +288,18 @@ export default function HomeScreen() {
     router.push(`/movie/${hero.id}`);
   }
 
-  const headerOverlay = (
-    <View pointerEvents="box-none" style={[styles.headerOverlay, { paddingTop: insets.top }]}>
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.headerBackground, headerBackgroundStyle]}
-      />
-      <View pointerEvents="box-none" style={styles.headerRow}>
+  const masthead = (
+    <View style={[styles.masthead, { paddingTop: insets.top }]}>
+      <View style={styles.headerRow}>
         <PressScale
           accessibilityRole="button"
           accessibilityLabel="Cineyra, scroll to top"
-          hitSlop={8}
-          scaleTo={0.96}
           onPress={scrollHomeToTop}
           style={styles.brand}>
           <View style={styles.brandMark}>
-            <Ionicons name="film" size={15} color={colors.ink} />
+            <Ionicons name="film-outline" size={19} color={colors.gold} />
           </View>
-          <Text style={styles.brandName}>CINEYRA</Text>
+          <Text style={styles.brandName}>Cineyra</Text>
         </PressScale>
 
         <View style={styles.headerActions}>
@@ -387,12 +349,16 @@ export default function HomeScreen() {
     </View>
   );
 
+  const sideInsets = { paddingLeft: insets.left, paddingRight: insets.right };
+
   if (!hero) {
-    return <View style={styles.root}>{headerOverlay}</View>;
+    return <View style={[styles.root, sideInsets]}>{masthead}</View>;
   }
 
-  const heroTitleSize = width >= 700 ? 44 : width >= 420 ? 38 : width >= 360 ? 34 : 30;
-  const heroTitleLineHeight = Math.round(heroTitleSize * 1.09);
+  const safeWidth = width - insets.left - insets.right;
+  const wide = safeWidth >= 720;
+  const heroTitleSize = wide ? Math.min(78, Math.max(60, Math.round(safeWidth / 15))) : safeWidth >= 360 ? 56 : 48;
+  const heroTitleLineHeight = Math.round(heroTitleSize * 1.02);
   const backdrop = hero.backdropPath
     ? backdropUrl(hero.backdropPath, 'w1280')
     : posterUrl(hero.posterPath, 'w780');
@@ -403,8 +369,13 @@ export default function HomeScreen() {
     .join(' · ');
   const heroRelease = getReleaseStatus(hero.releaseDate);
   const heroTone = countdownTone(heroRelease);
+  const heroReleaseLabel = heroRelease.kind === 'new'
+    ? 'New release'
+    : heroRelease.kind === 'upcoming' && heroRelease.days !== null ? countdownLabel(heroRelease.days) : null;
   const saved = inWatchlist || isWatched;
-  const watchlistLabel = isWatched ? 'Watched' : inWatchlist ? 'In watchlist' : 'Save';
+  const watchlistLabel = actionBusy ? 'Updating…' : isWatched ? 'Watched' : inWatchlist ? 'Saved' : 'Save';
+  const heroYear = hero.releaseDate ? releaseYear(hero.releaseDate) : null;
+  const heroScore = hero.voteAverage > 0;
   const trendingMovies = heroIsTrendingLead ? data.trending.slice(1) : data.trending;
   const feedLoading = authLoading || feed.isLoading;
   const nowPlayingVisible = regionalSectionVisible(
@@ -430,14 +401,10 @@ export default function HomeScreen() {
       accessibilityRole="button"
       accessibilityLabel="View details"
       haptic="selection"
-      hitSlop={4}
       onPress={openHero}
-      style={[
-        styles.heroButton,
-        user ? styles.heroButtonSecondary : styles.heroButtonPrimary,
-      ]}>
-      <Text style={user ? styles.heroButtonText : styles.heroButtonTextOnGold}>View details</Text>
-      <Ionicons name="arrow-forward" size={14} color={user ? colors.text : colors.ink} />
+      style={[styles.heroButton, styles.heroButtonPrimary]}>
+      <Text style={styles.heroButtonTextOnGold}>View details</Text>
+      <Ionicons name="arrow-forward" size={16} color={colors.ink} />
     </PressScale>
   );
   const watchlistButton = (
@@ -447,24 +414,17 @@ export default function HomeScreen() {
         isWatched ? 'Watched, view details' : inWatchlist ? 'Remove from watchlist' : 'Save to watchlist'
       }
       accessibilityHint={user ? undefined : 'Opens sign-up to start a watchlist'}
-      accessibilityState={{ disabled: actionBusy }}
+      accessibilityState={{ disabled: actionBusy, busy: actionBusy }}
       haptic="light"
-      hitSlop={4}
       onPress={() => void onWatchlist()}
       disabled={actionBusy}
       style={[
         styles.heroButton,
-        user && !saved ? styles.heroButtonPrimary : styles.heroButtonSecondary,
+        styles.heroButtonSecondary,
         actionBusy && styles.pressed,
       ]}>
-      <Ionicons
-        name={saved ? 'checkmark' : 'bookmark-outline'}
-        size={14}
-        color={user && !saved ? colors.ink : colors.gold}
-      />
-      <Text style={user && !saved ? styles.heroButtonTextOnGold : styles.heroButtonText}>
-        {watchlistLabel}
-      </Text>
+      <Ionicons name={saved ? 'checkmark' : 'bookmark-outline'} size={16} color={colors.gold} />
+      <Text style={styles.heroButtonText}>{watchlistLabel}</Text>
     </PressScale>
   );
 
@@ -509,11 +469,12 @@ export default function HomeScreen() {
           ) : null},
     { key: 'trending', node: trendingMovies.length > 0 || feedLoading ? (
           <MovieRail
-            title={data.sections?.trending?.status === 'offline' ? 'Trending in the saved catalog' : 'Trending now'}
+            title={data.sections?.trending?.status === 'offline' ? 'From the catalog' : 'Trending now'}
+            caption={data.sections?.trending?.status === 'offline' ? 'Browse the saved film catalog' : undefined}
             movies={trendingMovies}
             ranked
             rankOffset={heroIsTrendingLead ? 1 : 0}
-            cardWidth={138}
+            cardWidth={wide ? 158 : 134}
             actionLabel="Discover more"
             onAction={openDiscover}
             loading={feedLoading}
@@ -521,9 +482,13 @@ export default function HomeScreen() {
     ) : null },
     { key: 'guest', node: !user && !authLoading ? (
             <View style={styles.guestInvite}>
-              <Text accessibilityRole="header" style={styles.guestTitle}>Keep a watchlist</Text>
+              <View style={styles.guestKicker}>
+                <Ionicons name="bookmark-outline" size={15} color={colors.gold} />
+                <Text style={styles.heroLabel}>YOUR WATCHLIST</Text>
+              </View>
+              <Text accessibilityRole="header" style={styles.guestTitle}>Make a list for later</Text>
               <Text style={styles.guestBody}>
-                Save films and series for later, and get picks based on what you like.
+                Save films and series you want to watch. The more you rate, the better your recommendations.
               </Text>
               <PressScale
                 accessibilityRole="button"
@@ -732,19 +697,18 @@ export default function HomeScreen() {
   ].filter((section) => section.node != null);
 
   return (
-    <View style={styles.root}>
-      {headerOverlay}
-      <Animated.FlatList
+    <View style={[styles.root, sideInsets]}>
+      {masthead}
+      <FlatList
         ref={listRef}
         data={homeSections}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
+        style={styles.pageWidth}
         keyExtractor={(item) => item.key}
         renderItem={({ item }) => item.node}
         ItemSeparatorComponent={SectionSeparator}
         contentContainerStyle={{
           paddingBottom: Platform.select({
-            web: 132,
+            web: insets.bottom + 104,
             ios: insets.bottom + spacing.xxl,
             default: spacing.xxl,
           }),
@@ -755,38 +719,67 @@ export default function HomeScreen() {
         windowSize={5}
         maxToRenderPerBatch={4}
         ListHeaderComponent={
-          <>
-            <View style={[styles.hero, { minHeight: Math.min(460, height * (user ? 0.46 : 0.52)) }]}>
-              {backdrop ? (
-                <HeroBackdrop uri={backdrop} recyclingKey={`hero:${hero.id}`} scrollY={scrollY} />
-              ) : null}
-              <LinearGradient
-                colors={['rgba(8,8,11,0)', 'rgba(8,8,11,0.24)', 'rgba(8,8,11,0.88)', colors.ink]}
-                locations={[0, 0.3, 0.68, 1]}
-                style={StyleSheet.absoluteFill}
-              />
-              <LinearGradient
-                colors={['rgba(8,8,11,0.9)', 'rgba(8,8,11,0.45)', 'transparent']}
-                locations={[0, 0.5, 1]}
-                style={styles.topFade}
-              />
-
-              <Animated.View
-                key={hero.id}
-                entering={heroEntering}
-                style={[styles.heroContent, { paddingTop: insets.top + HEADER_ROW_HEIGHT + 16 }]}>
+          <View style={styles.spotlight}>
+            <View style={[styles.hero, {
+              minHeight: wide ? 454 : Math.min(470, Math.max(410, height * 0.53)),
+            }]}>
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                <LinearGradient
+                  colors={[colors.panelInset, colors.panelRaised]}
+                  start={{ x: 0, y: 1 }}
+                  end={{ x: 1, y: 0 }}
+                  style={StyleSheet.absoluteFill}
+                />
+                <View style={[styles.reel, wide && styles.reelWide]}>
+                  <View style={styles.reelMiddle}>
+                    <View style={styles.reelInner}>
+                      <Ionicons name="film-outline" size={56} color={colors.goldBorderStrong} />
+                    </View>
+                  </View>
+                </View>
+                {backdrop ? (
+                  <Image
+                    source={backdrop}
+                    style={wide && !hero.backdropPath ? styles.posterArtwork : StyleSheet.absoluteFill}
+                    contentFit="cover"
+                    contentPosition={hero.backdropPath ? 'center' : 'top center'}
+                    cachePolicy="memory-disk"
+                    recyclingKey={`hero:${hero.id}`}
+                    transition={reducedMotion ? 0 : 180}
+                    priority="high"
+                    accessible={false}
+                  />
+                ) : null}
+                <LinearGradient
+                  colors={wide
+                    ? [colors.ink, 'rgba(12,12,13,0.88)', 'rgba(12,12,13,0.24)', 'rgba(12,12,13,0.06)']
+                    : ['rgba(12,12,13,0.02)', 'rgba(12,12,13,0.68)', 'rgba(12,12,13,0.91)', colors.ink]}
+                  locations={wide ? [0, 0.29, 0.73, 1] : [0, 0.28, 0.60, 1]}
+                  start={wide ? { x: 0, y: 0.5 } : { x: 0.5, y: 0 }}
+                  end={wide ? { x: 1, y: 0.5 } : { x: 0.5, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+                {wide ? (
+                  <LinearGradient
+                    colors={['transparent', 'rgba(12,12,13,0.50)']}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : null}
+              </View>
+              <View style={[styles.heroContent, wide && styles.heroContentWide]}>
                 <View style={styles.liveRow}>
+                  <View style={styles.spotlightRule} />
                   <Text style={styles.heroLabel}>
-                    {personalized?.hero ? 'From your recommendations' : heroIsTrendingLead && data.sections?.trending?.status !== 'offline' ? '#1 trending' : 'Featured'}
+                    {personalized?.hero ? 'Picked for you' : heroIsTrendingLead && data.sections?.trending?.status !== 'offline' ? '#1 trending' : 'The spotlight'}
                   </Text>
-                  {heroRelease.kind === 'upcoming' || heroRelease.kind === 'new' ? (
+                  {heroReleaseLabel ? (
                     <View style={[styles.heroStatus, { backgroundColor: COUNTDOWN_COLORS[heroTone] }]}>
                       <Text
                         style={[
                           styles.heroStatusText,
                           heroTone === 'brand' && styles.heroStatusTextOnGold,
                         ]}>
-                        {heroRelease.kind === 'new' ? 'New release' : `In ${heroRelease.days} days`}
+                          {heroReleaseLabel}
                       </Text>
                     </View>
                   ) : null}
@@ -797,24 +790,26 @@ export default function HomeScreen() {
                   numberOfLines={3}>
                   {hero.title}
                 </Text>
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaText}>{releaseYear(hero.releaseDate)}</Text>
-                  <View style={styles.dotSeparator} />
-                  <View style={styles.ratingRow}>
-                    <Ionicons name="star" size={12} color={colors.gold} />
-                    <Text style={[styles.metaText, styles.metaScore]}>
-                      {formatScore(hero.voteAverage)}
-                    </Text>
+                {heroYear || heroScore || heroGenres ? (
+                  <View style={styles.metaRow}>
+                    {heroYear ? <Text style={styles.metaText}>{heroYear}</Text> : null}
+                    {heroYear && heroScore ? <View style={styles.dotSeparator} /> : null}
+                    {heroScore ? (
+                      <View style={styles.ratingRow}>
+                        <Ionicons name="star" size={12} color={colors.gold} />
+                        <Text style={[styles.metaText, styles.metaScore]}>
+                          {formatScore(hero.voteAverage)}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {heroGenres ? (
+                      <>
+                        {heroYear || heroScore ? <View style={styles.dotSeparator} /> : null}
+                        <Text style={styles.metaText}>{heroGenres}</Text>
+                      </>
+                    ) : null}
                   </View>
-                  {heroGenres ? (
-                    <>
-                      <View style={styles.dotSeparator} />
-                      <Text style={styles.metaText} numberOfLines={1}>
-                        {heroGenres}
-                      </Text>
-                    </>
-                  ) : null}
-                </View>
+                ) : null}
                 {hero.overview ? (
                   <Text style={styles.overview} numberOfLines={2}>{hero.overview}</Text>
                 ) : null}
@@ -828,18 +823,17 @@ export default function HomeScreen() {
                 ) : null}
 
                 <View style={styles.actions}>
-                  {user ? watchlistButton : detailsButton}
-                  {user ? detailsButton : !authLoading ? watchlistButton : null}
+                  {detailsButton}
+                  {user || !authLoading ? watchlistButton : null}
                 </View>
                 {actionError ? (
                   <Text accessibilityLiveRegion="polite" style={styles.actionErrorText}>
                     {actionError}
                   </Text>
                 ) : null}
-              </Animated.View>
+              </View>
             </View>
-            <View style={styles.sectionTopGap} />
-          </>
+          </View>
         }
         refreshControl={
           <RefreshControl
@@ -921,138 +915,134 @@ function HomeShortcut({
   );
 }
 
-function HeroBackdrop({
-  uri,
-  recyclingKey,
-  scrollY,
-}: {
-  uri: string;
-  recyclingKey: string;
-  scrollY: SharedValue<number>;
-}) {
-  const reducedMotion = useReducedMotion();
-  const parallaxStyle = useAnimatedStyle(() => {
-    if (reducedMotion) {
-      return { transform: [{ translateY: 0 }, { scale: 1 }] };
-    }
-    const offset = scrollY.get();
-    return {
-      transform: [
-        { translateY: interpolate(offset, [-160, 0, 480], [-48, 0, 132], Extrapolation.CLAMP) },
-        { scale: interpolate(offset, [-160, 0, 480], [1.22, 1.04, 1.04], Extrapolation.CLAMP) },
-      ],
-    };
-  });
-
-  return (
-    <Animated.View style={[StyleSheet.absoluteFill, parallaxStyle]}>
-      <Image
-        source={{ uri }}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        cachePolicy="memory-disk"
-        recyclingKey={recyclingKey}
-        transition={300}
-        priority="high"
-        accessible={false}
-      />
-    </Animated.View>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
+  pageWidth: { width: '100%', maxWidth: 1280, alignSelf: 'center' },
+  spotlight: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 30 },
   hero: {
     justifyContent: 'flex-end',
     backgroundColor: colors.panel,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
     overflow: 'hidden',
   },
-  topFade: {
+  posterArtwork: {
     position: 'absolute',
     top: 0,
-    left: 0,
-    right: 0,
-    height: 170,
-  },
-  headerOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-  },
-  headerBackground: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(11,10,8,0.94)',
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    right: 0,
+    width: '63%',
+  },
+  reel: {
+    position: 'absolute',
+    top: -28,
+    right: -66,
+    width: 290,
+    height: 290,
+    borderRadius: 145,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reelWide: { top: 27, right: 42, width: 360, height: 360, borderRadius: 180 },
+  reelMiddle: {
+    width: '80%',
+    height: '80%',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reelInner: {
+    width: '57%',
+    height: '57%',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  masthead: {
+    backgroundColor: colors.ink,
+    borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   headerRow: {
-    height: HEADER_ROW_HEIGHT,
+    width: '100%',
+    maxWidth: 1280,
+    alignSelf: 'center',
+    minHeight: 62,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
   },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  brand: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9 },
   brandMark: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
-    backgroundColor: colors.gold,
+    width: 32,
+    height: 32,
+    borderRadius: radius.md,
+    backgroundColor: colors.goldTint,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandName: {
     color: colors.text,
-    fontFamily: fonts.bold,
-    fontSize: 13,
+    fontFamily: fonts.display,
+    fontSize: 29,
+    lineHeight: 32,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   headerIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(8,8,11,0.45)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.18)',
-  },
-  account: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(8,8,11,0.45)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.18)',
-  },
-  signInButton: {
-    height: 38,
-    paddingHorizontal: 13,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(8,8,11,0.45)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  account: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  signInButton: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
   },
   signInText: { color: colors.text, fontFamily: fonts.bold, fontSize: 12.5 },
   heroContent: {
     paddingHorizontal: 20,
-    paddingBottom: 20,
-    maxWidth: 560,
-    gap: 7,
+    paddingTop: 116,
+    paddingBottom: 24,
+    maxWidth: 590,
+    gap: 8,
+  },
+  heroContentWide: {
+    paddingHorizontal: 38,
+    paddingTop: 48,
+    paddingBottom: 36,
   },
   liveRow: {
     flexDirection: 'row',
@@ -1074,17 +1064,18 @@ const styles = StyleSheet.create({
   heroStatusTextOnGold: {
     color: colors.ink,
   },
+  spotlightRule: { width: 17, height: 1, backgroundColor: colors.gold },
   heroLabel: {
     color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 11.5,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.65,
+    textTransform: 'uppercase',
   },
   heroTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 34,
-    lineHeight: 37,
-    letterSpacing: -0.4,
+    letterSpacing: -0.7,
   },
   metaRow: {
     flexDirection: 'row',
@@ -1112,9 +1103,9 @@ const styles = StyleSheet.create({
   overview: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13.5,
-    lineHeight: 21,
-    maxWidth: 420,
+    fontSize: 14,
+    lineHeight: 22,
+    maxWidth: 460,
   },
   actionErrorText: {
     color: colors.danger,
@@ -1132,16 +1123,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(233,182,76,0.12)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.28)',
+    backgroundColor: colors.goldTint,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
   },
   heroReasonIcon: {
     marginTop: 2,
   },
   heroReasonText: {
     flexShrink: 1,
-    color: '#F0DDB0',
+    color: colors.goldBright,
     fontFamily: fonts.medium,
     fontSize: 11.5,
     lineHeight: 16,
@@ -1150,17 +1141,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    marginTop: spacing.xs,
+    marginTop: spacing.sm,
   },
   heroButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: radius.md,
   },
   heroButtonPrimary: {
     backgroundColor: colors.gold,
@@ -1171,8 +1162,8 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
   },
   heroButtonSecondary: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
     borderColor: colors.borderStrong,
   },
   heroButtonText: {
@@ -1182,13 +1173,10 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   sectionGap: {
-    height: 24,
-  },
-  sectionTopGap: {
-    height: 6,
+    height: 32,
   },
   moreRecommendations: {
-    gap: 24,
+    gap: 32,
   },
   shortcuts: {
     gap: spacing.sm,
@@ -1197,10 +1185,9 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radius.md,
+    gap: 12,
+    padding: 10,
+    borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
@@ -1211,7 +1198,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(233,182,76,0.1)',
+    backgroundColor: colors.goldTint,
     overflow: 'hidden',
   },
   shortcutText: { flex: 1, gap: 2 },
@@ -1228,31 +1215,33 @@ const styles = StyleSheet.create({
   },
   guestInvite: {
     marginHorizontal: 20,
-    padding: spacing.lg,
-    gap: 6,
-    borderRadius: radius.md,
+    padding: 20,
+    gap: 7,
+    borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.26)',
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
   },
-  guestTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 20, lineHeight: 24 },
+  guestKicker: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  guestTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 32, lineHeight: 36 },
   guestBody: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 22,
+    maxWidth: 430,
   },
-  guestActionWrap: { alignSelf: 'flex-start', marginTop: 6 },
+  guestActionWrap: { alignSelf: 'flex-start', marginTop: 4 },
   guestAction: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: 14,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(233,182,76,0.12)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.34)',
+    borderRadius: radius.md,
+    backgroundColor: colors.goldTint,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
   },
   guestActionText: {
     color: colors.gold,
@@ -1281,16 +1270,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 38,
-    paddingHorizontal: 10,
+    minHeight: 44,
+    paddingHorizontal: 12,
     borderRadius: radius.pill,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   providerChipActive: {
-    borderColor: 'rgba(233,182,76,0.6)',
-    backgroundColor: 'rgba(233,182,76,0.08)',
+    borderColor: colors.goldBorderStrong,
+    backgroundColor: colors.goldTint,
   },
   providerLogo: {
     width: 20,
@@ -1328,7 +1317,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingTop: spacing.lg,
-    opacity: 0.55,
+    paddingHorizontal: 20,
   },
   footerMark: {
     width: 20,

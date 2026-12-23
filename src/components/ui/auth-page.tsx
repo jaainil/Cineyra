@@ -33,7 +33,12 @@ export function AuthPage({
         <ScrollView
           contentContainerStyle={[
             styles.content,
-            { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 },
+            {
+              paddingTop: insets.top + spacing.lg,
+              paddingBottom: insets.bottom + spacing.xxxl,
+              paddingLeft: Math.max(spacing.xl, insets.left),
+              paddingRight: Math.max(spacing.xl, insets.right),
+            },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
@@ -51,8 +56,11 @@ export function AuthPage({
             <View style={styles.placeholder} />
           </View>
 
-          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-          <Text style={styles.subtitle}>{subtitle}</Text>
+          <View style={styles.heading}>
+            <Text style={styles.eyebrow}>Account access</Text>
+            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+            <Text style={styles.subtitle}>{subtitle}</Text>
+          </View>
           <View style={styles.body}>{children}</View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -92,6 +100,7 @@ export function AuthField({
           accessibilityLabel={inputProps.accessibilityLabel ?? label}
           placeholderTextColor={inputProps.placeholderTextColor ?? colors.textFaint}
           selectionColor={colors.gold}
+          underlineColorAndroid="transparent"
           editable={editable}
           style={[styles.input, style]}
           onFocus={(event) => {
@@ -161,59 +170,91 @@ export function AuthLink({
   );
 }
 
+export function AuthFeedback({
+  message,
+  tone = 'error',
+}: { message: string; tone?: 'error' | 'success' }) {
+  const isError = tone === 'error';
+  const color = isError ? colors.danger : colors.success;
+
+  return (
+    <View
+      accessibilityRole={isError ? 'alert' : undefined}
+      accessibilityLiveRegion="polite"
+      style={[styles.feedback, isError && styles.feedbackError]}>
+      <Ionicons name={isError ? 'alert-circle-outline' : 'checkmark-circle-outline'} size={19} color={color} />
+      <Text selectable style={styles.feedbackText}>{message}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   flex: { flex: 1 },
-  content: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 20, gap: spacing.md },
+  content: { width: '100%', maxWidth: 500, alignSelf: 'center', gap: spacing.xl },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  placeholder: { width: 40 },
+  placeholder: { width: 44 },
   brand: {
     color: colors.text,
     fontFamily: fonts.bold,
     fontSize: 12,
     letterSpacing: 1,
   },
+  heading: { gap: spacing.sm, paddingTop: spacing.sm },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 32,
-    lineHeight: 35,
-    marginTop: spacing.md,
+    fontSize: 42,
+    lineHeight: 44,
   },
   subtitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13.5,
-    lineHeight: 21,
+    fontSize: 15,
+    lineHeight: 23,
   },
-  body: { gap: spacing.md, marginTop: spacing.sm },
-  field: { gap: 6 },
+  body: {
+    gap: spacing.lg,
+    padding: spacing.lg,
+    backgroundColor: colors.panel,
+    borderColor: colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
+  },
+  field: { gap: spacing.sm },
   label: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
   },
   inputWrap: {
     backgroundColor: colors.panelInset,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    minHeight: 46,
-    paddingHorizontal: 12,
+    minHeight: 50,
+    paddingHorizontal: spacing.md,
     justifyContent: 'center',
   },
   inputWrapFocused: {
@@ -224,11 +265,11 @@ const styles = StyleSheet.create({
   input: {
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 14,
+    fontSize: 16,
     paddingVertical: 10,
   },
   button: {
-    minHeight: 46,
+    minHeight: 48,
     padding: spacing.md,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -243,11 +284,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   linkWrap: { alignSelf: 'center' },
-  link: { minHeight: 44, justifyContent: 'center', paddingVertical: spacing.sm },
+  link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   linkText: {
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 12.5,
+    fontSize: 13,
+    textAlign: 'center',
+    textDecorationLine: 'underline',
   },
+  feedback: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.panelRaised,
+  },
+  feedbackError: { backgroundColor: colors.dangerTint },
+  feedbackText: { flex: 1, color: colors.text, fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
   disabled: { opacity: 0.6 },
 });

@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
 import {
+  Platform,
   Pressable,
   type GestureResponderEvent,
   type PressableProps,
@@ -42,9 +43,7 @@ type PressScaleProps = Omit<PressableProps, 'style' | 'children'> & {
 
 const styles = css.create({
   press: {
-    // Color transitions let active chips and stateful buttons settle smoothly
-    // as their style array changes, without extra animated wrappers.
-    transitionProperty: ['transform', 'opacity', 'backgroundColor', 'borderColor'],
+    transitionProperty: ['transform', 'opacity'],
     transitionDuration: DURATION.press,
     transitionTimingFunction: CSS_EASE_OUT,
   },
@@ -63,9 +62,15 @@ export function PressScale({
   haptic = 'none',
   onPress,
   disabled,
+  accessibilityRole,
+  accessibilityState,
   ...rest
 }: PressScaleProps) {
   const reduced = useReducedMotion();
+  const role = accessibilityRole ?? (onPress ? 'button' : undefined);
+  const selected = rest['aria-selected'] ?? accessibilityState?.selected;
+  // React Native Web doesn't translate accessibilityState into ARIA.
+  const webToggle = Platform.OS === 'web' && role === 'button' && selected !== undefined;
 
   function handlePress(event: GestureResponderEvent) {
     if (disabled) return;
@@ -76,6 +81,13 @@ export function PressScale({
   return (
     <Pressable
       {...rest}
+      {...(webToggle ? { 'aria-pressed': selected } : undefined)}
+      accessibilityRole={role}
+      accessibilityState={accessibilityState}
+      aria-busy={rest['aria-busy'] ?? accessibilityState?.busy}
+      aria-checked={rest['aria-checked'] ?? accessibilityState?.checked}
+      aria-expanded={rest['aria-expanded'] ?? accessibilityState?.expanded}
+      aria-selected={webToggle ? undefined : selected}
       disabled={disabled}
       onPress={onPress ? handlePress : undefined}
       style={containerStyle}>

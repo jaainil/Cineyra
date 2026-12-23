@@ -15,7 +15,7 @@ export function StarRating({
 }) {
   const stars = value / 2;
   return (
-    <View style={styles.row}>
+    <View style={styles.row} accessible accessibilityLabel={`Rated ${value.toFixed(1)} out of 10`}>
       {[1, 2, 3, 4, 5].map((index) => {
         const filled = stars >= index;
         const half = !filled && stars >= index - 0.5;
@@ -37,7 +37,10 @@ export function StarRating({
 
 export function RatingBadge({ value, size = 11 }: { value: number; size?: number }) {
   return (
-    <View style={styles.badge}>
+    <View
+      style={styles.badge}
+      accessible
+      accessibilityLabel={value > 0 ? `Rated ${value.toFixed(1)} out of 10` : 'Not rated'}>
       <Ionicons name="star" size={size} color={colors.gold} />
       <Text style={[styles.badgeText, { fontSize: size }]}>
         {value > 0 ? value.toFixed(1) : '—'}
@@ -67,6 +70,7 @@ export function RatingBar({
             key={index + 1}
             score={index + 1}
             active={(value ?? 0) >= index + 1}
+            selected={value === index + 1}
             disabled={disabled}
             onPress={() => onChange(index + 1)}
           />
@@ -79,11 +83,13 @@ export function RatingBar({
 function RatingSegment({
   score,
   active,
+  selected,
   disabled,
   onPress,
 }: {
   score: number;
   active: boolean;
+  selected: boolean;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -91,18 +97,22 @@ function RatingSegment({
     <PressScale
       accessibilityRole="button"
       accessibilityLabel={`Rate ${score} out of 10`}
-      accessibilityState={{ selected: active, disabled }}
+      accessibilityState={{ selected, disabled }}
       haptic="selection"
-      hitSlop={3}
       disabled={disabled}
       onPress={onPress}
       containerStyle={styles.segmentWrap}
       style={[
         styles.segment,
         active && styles.segmentActive,
+        selected && styles.segmentSelected,
         disabled && styles.segmentDisabled,
       ]}>
-      <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+      <Text style={[
+        styles.segmentText,
+        active && styles.segmentTextActive,
+        selected && styles.segmentTextSelected,
+      ]}>
         {score}
       </Text>
     </PressScale>
@@ -124,12 +134,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(8,8,11,0.72)',
+    backgroundColor: colors.inkGlass,
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: colors.borderStrong,
   },
   badgeText: {
     color: colors.text,
@@ -156,13 +166,16 @@ const styles = StyleSheet.create({
   },
   bar: {
     flexDirection: 'row',
-    gap: 4,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   segmentWrap: {
-    flex: 1,
+    flexBasis: '18%',
+    flexGrow: 1,
+    minWidth: 44,
   },
   segment: {
-    height: 40,
+    minHeight: 44,
     borderRadius: 8,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -171,6 +184,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   segmentActive: {
+    backgroundColor: colors.goldTint,
+    borderColor: colors.goldBorder,
+  },
+  segmentSelected: {
     backgroundColor: colors.gold,
     borderColor: colors.gold,
   },
@@ -183,6 +200,9 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   segmentTextActive: {
+    color: colors.gold,
+  },
+  segmentTextSelected: {
     color: colors.ink,
   },
 });

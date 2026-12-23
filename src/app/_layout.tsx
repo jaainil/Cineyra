@@ -58,8 +58,8 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
       <View style={styles.errorBody}>
         <EmptyState
           icon="alert-circle-outline"
-          title="The projector jammed"
-          body="Something went wrong on this screen. Your lists and reviews are safe — give it another go."
+          title="This screen couldn’t load"
+          body="Try opening it again."
         />
         <View style={styles.errorActions}>
           <PressScale
@@ -115,7 +115,7 @@ export default function RootLayout() {
         <AccountDataProvider>
         <LibraryProvider>
         <ThemeProvider value={theme}>
-          <NavigationBar style="dark" hidden={false} />
+          <NavigationBar style="light" hidden={false} />
           <StatusBar style="light" />
           <View style={styles.root}>
             <View
@@ -172,6 +172,9 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 20,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 500,
   },
   errorActions: {
     flexDirection: 'row',

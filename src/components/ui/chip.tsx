@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { PressScale } from '@/components/ui/press-scale';
 import { colors, fonts, radius } from '@/constants/tokens';
@@ -16,25 +16,31 @@ type ChipProps = {
 };
 
 export function Chip({ label, icon, active, disabled, onPress, style, haptic }: ChipProps) {
-  return (
-    <PressScale
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityState={{ selected: active, disabled }}
-      disabled={disabled || !onPress}
-      hitSlop={6}
-      haptic={haptic === false ? 'none' : 'selection'}
-      onPress={onPress}
-      style={[styles.chip, active && styles.chipActive, disabled && styles.disabled, style]}>
+  const content = (
+    <>
       {icon ? (
         <Ionicons
           name={icon}
           size={13}
-          color={active ? colors.ink : colors.textSecondary}
+          color={active ? colors.gold : colors.textSecondary}
         />
       ) : null}
       <Text style={[styles.label, active && styles.labelActive]}>{label}</Text>
-    </PressScale>
+    </>
   );
+  const surface = [styles.chip, active && styles.chipActive, disabled && styles.disabled, style];
+
+  return onPress ? (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!active, disabled }}
+      disabled={disabled}
+      haptic={haptic === false ? 'none' : 'selection'}
+      onPress={onPress}
+      style={[surface, styles.control]}>
+      {content}
+    </PressScale>
+  ) : <View style={surface}>{content}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -48,12 +54,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: colors.border,
   },
+  control: { minHeight: 44 },
   chipActive: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
+    backgroundColor: colors.goldTint,
+    borderColor: colors.goldBorderStrong,
   },
   label: {
     color: colors.textSecondary,
@@ -61,8 +68,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   labelActive: {
-    color: colors.ink,
-    fontFamily: fonts.semibold,
+    color: colors.gold,
+    fontFamily: fonts.bold,
   },
   disabled: {
     opacity: 0.45,

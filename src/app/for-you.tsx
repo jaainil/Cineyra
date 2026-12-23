@@ -8,14 +8,17 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Chip } from '@/components/ui/chip';
+import { DiscoveryBackButton, DiscoveryHeading, discoveryStyles } from '@/components/ui/discovery-screen';
+import { EmptyState } from '@/components/ui/empty-state';
 import { PosterCard } from '@/components/ui/poster-card';
 import { PressScale } from '@/components/ui/press-scale';
 import { RecommendationFeedbackSheet } from '@/components/ui/recommendation-feedback-sheet';
-import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { colors, fonts, radius, spacing, touchTarget } from '@/constants/tokens';
+import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useAccountData } from '@/lib/account-data';
 import type { FeedbackAction } from '@/lib/recommendation-feedback';
 import {
@@ -48,7 +51,7 @@ const COMPANIES: { key: RecommendationCompany | null; label: string }[] = [
 
 export default function ForYouScreen() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width } = useLayoutDimensions();
   const { recommendations } = useAccountData();
   const [moods, setMoods] = useState<string[]>([]);
   const [duration, setDuration] = useState('any');
@@ -67,8 +70,9 @@ export default function ForYouScreen() {
 
   const columns = width > 1000 ? 5 : width > 700 ? 4 : width < 360 ? 2 : 3;
   const gap = 12;
-  const available = Math.min(width, 1100) - 40 - gap * (columns - 1);
-  const cardWidth = Math.max(72, available / columns);
+  const horizontalPadding = width < 360 ? 16 : 20;
+  const available = Math.min(width, 1100) - horizontalPadding * 2 - gap * (columns - 1);
+  const cardWidth = available / columns;
   const selectedDuration = DURATIONS.find((item) => item.key === duration) ?? DURATIONS[0];
 
   async function search(next?: Partial<RecommendationContext>) {
@@ -136,7 +140,6 @@ export default function ForYouScreen() {
   }
 
   function toggleMood(mood: string) {
-    void Haptics.selectionAsync();
     setMoods((current) => current.includes(mood)
       ? current.filter((item) => item !== mood)
       : current.length < 3 ? [...current, mood] : current);
@@ -150,37 +153,29 @@ export default function ForYouScreen() {
     <View style={styles.root}>
       <FlatList
         key={`for-you-${columns}`}
-        data={result?.items ?? []}
+        style={styles.list}
+        data={result?.items}
         numColumns={columns}
         keyExtractor={(item) => `movie:${item.id}`}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 48 },
-        ]}
-        columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        contentContainerStyle={{
+          paddingHorizontal: horizontalPadding,
+          paddingTop: insets.top + spacing.sm,
+          paddingBottom: insets.bottom + spacing.xxxl,
+        }}
+        columnWrapperStyle={columns > 1 ? { gap, alignItems: 'flex-start' } : undefined}
+        ItemSeparatorComponent={GridRowSeparator}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={styles.headerWrap}>
             <View style={styles.topBar}>
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel="Go back"
-                haptic="selection"
-                hitSlop={4}
-                onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
-                style={styles.back}>
-                <Ionicons name="arrow-back" size={19} color={colors.text} />
-              </PressScale>
-              <Text style={styles.topTitle}>Mood Match</Text>
-              <View style={styles.backPlaceholder} />
+              <DiscoveryBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
             </View>
 
-            <View style={styles.heading}>
-              <Text accessibilityRole="header" style={styles.title}>What are you{'\n'}in the mood for?</Text>
-              <Text style={styles.subtitle}>
-                Pick a feeling, how much time you have, and who is watching.
-              </Text>
-            </View>
+            <DiscoveryHeading
+              eyebrow="Mood Match"
+              title="What are you in the mood for?"
+              body="Pick a feeling, how much time you have, and who is watching."
+            />
 
             {dna ? (
               <View style={styles.dnaCard}>
@@ -191,7 +186,7 @@ export default function ForYouScreen() {
                     {Math.round(dna.confidence * 100)}% learned
                   </Text>
                 </View>
-                <Text style={styles.dnaSummary} numberOfLines={2}>
+                <Text style={styles.dnaSummary}>
                   {[
                     ...dna.genres.slice(0, 3).map((bar) => bar.label),
                     ...dna.emotions.slice(0, 2).map((bar) => bar.label),
@@ -200,129 +195,108 @@ export default function ForYouScreen() {
               </View>
             ) : null}
 
-            <Text style={styles.groupLabel}>How do you want to feel?</Text>
-              <Text style={styles.moodHint}>
-                Pick up to 3 moods{moods.length ? ` · ${moods.length}/3 selected` : ''} — tap a selected mood to remove it.
-              </Text>
-            <View style={styles.chipWrap}>
-              {VIBES.map((mood) => {
-                const active = moods.includes(mood);
-                const capped = moodCapReached && !active;
-                return (
-                  <PressScale
-                    key={mood}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active, disabled: capped }}
-                    hitSlop={6}
-                    disabled={capped}
-                    onPress={() => toggleMood(mood)}
-                    style={[styles.chip, active && styles.chipActive, capped && styles.chipDisabled]}>
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{mood}</Text>
-                  </PressScale>
-                );
-              })}
-            </View>
+            <View style={styles.preferences}>
+              <View style={styles.group}>
+                <Text accessibilityRole="header" style={styles.groupLabel}>How do you want to feel?</Text>
+                <Text accessibilityLiveRegion="polite" style={styles.moodHint}>
+                  Pick up to 3 moods{moods.length ? ` · ${moods.length}/3 selected` : ''} — tap a selected mood to remove it.
+                </Text>
+                <View style={styles.chipWrap}>
+                  {VIBES.map((mood) => {
+                    const active = moods.includes(mood);
+                    return (
+                      <Chip
+                        key={mood}
+                        label={mood}
+                        active={active}
+                        disabled={moodCapReached && !active}
+                        onPress={() => toggleMood(mood)}
+                        style={styles.chip}
+                      />
+                    );
+                  })}
+                </View>
+              </View>
 
-            <Text style={styles.groupLabel}>How much time do you have?</Text>
-            <View style={styles.chipWrap}>
-              {DURATIONS.map((item) => {
-                const active = duration === item.key;
-                return (
-                  <PressScale
-                    key={item.key}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    hitSlop={6}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setDuration(item.key);
-                    }}
-                    style={[styles.chip, active && styles.chipActive]}>
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
-                  </PressScale>
-                );
-              })}
-            </View>
+              <View style={styles.group}>
+                <Text accessibilityRole="header" style={styles.groupLabel}>How much time do you have?</Text>
+                <View style={styles.chipWrap}>
+                  {DURATIONS.map((item) => (
+                    <Chip
+                      key={item.key}
+                      label={item.label}
+                      active={duration === item.key}
+                      onPress={() => setDuration(item.key)}
+                      style={styles.chip}
+                    />
+                  ))}
+                </View>
+              </View>
 
-            <Text style={styles.groupLabel}>Who are you watching with?</Text>
-            <View style={styles.chipWrap}>
-              {COMPANIES.map((item) => {
-                const active = company === item.key;
-                return (
-                  <PressScale
-                    key={item.key ?? 'any'}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    hitSlop={6}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setCompany(item.key);
-                    }}
-                    style={[styles.chip, active && styles.chipActive]}>
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{item.label}</Text>
-                  </PressScale>
-                );
-              })}
-            </View>
+              <View style={styles.group}>
+                <Text accessibilityRole="header" style={styles.groupLabel}>Who are you watching with?</Text>
+                <View style={styles.chipWrap}>
+                  {COMPANIES.map((item) => (
+                    <Chip
+                      key={item.key ?? 'any'}
+                      label={item.label}
+                      active={company === item.key}
+                      onPress={() => setCompany(item.key)}
+                      style={styles.chip}
+                    />
+                  ))}
+                </View>
+              </View>
 
-            <View style={styles.exploreHeader}>
-              <Text style={styles.groupLabel}>Discovery level</Text>
-              <Text style={styles.exploreValue}>{exploration}% new</Text>
-            </View>
-            <View style={styles.exploreRow}>
-              {[0, 25, 50, 75, 100].map((value) => {
-                const active = exploration === value;
-                return (
-                  <PressScale
-                    key={value}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    hitSlop={6}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      explorationTouched.current = true;
-                      setExploration(value);
-                    }}
-                    containerStyle={styles.exploreChipWrap}
-                    style={[styles.exploreChip, active && styles.exploreChipActive]}>
-                    <Text style={[styles.exploreChipText, active && styles.chipTextActive]}>
-                      {value === 0 ? 'Comfort' : value === 100 ? 'Surprise' : `${value}%`}
-                    </Text>
-                  </PressScale>
-                );
-              })}
-            </View>
+              <View style={styles.group}>
+                <View style={styles.exploreHeader}>
+                  <Text accessibilityRole="header" style={styles.groupLabel}>Discovery level</Text>
+                  <Text accessibilityLiveRegion="polite" style={styles.exploreValue}>{exploration}% new</Text>
+                </View>
+                <View style={styles.chipWrap}>
+                  {[0, 25, 50, 75, 100].map((value) => (
+                    <Chip
+                      key={value}
+                      label={value === 0 ? 'Comfort' : value === 100 ? 'Surprise' : `${value}%`}
+                      active={exploration === value}
+                      onPress={() => {
+                        explorationTouched.current = true;
+                        setExploration(value);
+                      }}
+                      style={styles.chip}
+                    />
+                  ))}
+                </View>
+              </View>
 
-            <PressScale
-              accessibilityRole="button"
-              accessibilityState={{ busy: loading, disabled: loading }}
-              haptic="light"
-              disabled={loading}
-              onPress={() => void search()}
-              style={[
-                styles.searchButton,
-                loading && styles.searchButtonBusy,
-              ]}>
-              {loading ? (
-                <ActivityIndicator color={colors.ink} />
-              ) : (
-                <>
-                  <Ionicons name="sparkles" size={17} color={colors.ink} />
-                  <Text style={styles.searchButtonText}>Show my matches</Text>
-                </>
-              )}
-            </PressScale>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Show my matches"
+                accessibilityState={{ busy: loading, disabled: loading }}
+                haptic="light"
+                disabled={loading}
+                onPress={() => void search()}
+                style={[discoveryStyles.action, styles.searchButton, loading && styles.searchButtonBusy]}>
+                {loading ? <ActivityIndicator color={colors.ink} /> : <Ionicons name="sparkles" size={17} color={colors.ink} />}
+                <Text style={discoveryStyles.actionText}>Show my matches</Text>
+              </PressScale>
+            </View>
 
             {error ? (
               <View style={styles.errorBox}>
-                <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
-                <Text accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text>
+                <View style={styles.errorBody}>
+                  <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
+                  <View style={styles.errorContent}>
+                    <Text accessibilityRole="header" style={styles.errorTitle}>Couldn’t load matches</Text>
+                    <Text accessibilityLiveRegion="polite" style={discoveryStyles.body}>{error}</Text>
+                  </View>
+                </View>
                 <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Try again"
                   haptic="selection"
-                  hitSlop={6}
                   onPress={() => void search()}
+                  containerStyle={styles.errorRetryWrap}
                   style={styles.errorRetry}>
                   <Text style={styles.errorRetryText}>Try again</Text>
                 </PressScale>
@@ -331,10 +305,13 @@ export default function ForYouScreen() {
 
             {result?.items?.length ? (
               <View style={styles.resultsHeader}>
-                <Text style={styles.resultsTitle}>
+                <Text style={discoveryStyles.eyebrow}>{loading || error ? 'Previous lineup' : 'The lineup'}</Text>
+                <Text accessibilityRole="header" style={discoveryStyles.heading}>
                   {result.items.length} {result.items.length === 1 ? 'film' : 'films'} for this mood
                 </Text>
-                <Text style={styles.resultsHint}>Tap ··· on a film to see more or less like it</Text>
+                <Text accessibilityLiveRegion="polite" style={styles.resultsHint}>
+                  {loading ? 'Finding films for this mood…' : 'Tap ··· on a film to see more or less like it'}
+                </Text>
               </View>
             ) : null}
           </View>
@@ -350,17 +327,18 @@ export default function ForYouScreen() {
         )}
         ListEmptyComponent={
           loading ? (
-            <View style={styles.stateBox}>
+            <View style={[styles.stateBox, styles.loadingBox]}>
               <ActivityIndicator color={colors.gold} />
-              <Text style={styles.stateText}>Finding films for this mood…</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.stateText}>Finding films for this mood…</Text>
             </View>
           ) : error ? undefined : (
             <View style={styles.stateBox}>
-              <Ionicons name="film-outline" size={22} color={colors.gold} />
-              <Text style={styles.stateTitle}>No matches yet</Text>
-              <Text style={styles.stateText}>
-                Try a different mood, a longer runtime or more discovery.
-              </Text>
+              <EmptyState
+                icon="film-outline"
+                title="No matches yet"
+                body="Try a different mood, a longer runtime or more discovery."
+                compact
+              />
             </View>
           )
         }
@@ -391,227 +369,86 @@ export default function ForYouScreen() {
   );
 }
 
+function GridRowSeparator() {
+  return <View style={styles.gridRowGap} />;
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
-  content: { paddingHorizontal: 20 },
-  headerWrap: { gap: 10, paddingBottom: 16 },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  back: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  backPlaceholder: { width: 38 },
-  topTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-  },
-  heading: { gap: 6, marginTop: spacing.xs },
-  moodHint: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 12,
-  },
-  title: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 31,
-    letterSpacing: -0.2,
-  },
-  subtitle: {
-    color: colors.textSecondary,
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 19,
-    maxWidth: 420,
-  },
+  list: { width: '100%', maxWidth: 1100, alignSelf: 'center' },
+  headerWrap: { gap: spacing.lg, paddingBottom: spacing.lg },
+  topBar: { alignItems: 'flex-start' },
+  gridRowGap: { height: spacing.lg },
   dnaCard: {
-    padding: 11,
+    padding: spacing.md,
     borderRadius: radius.lg,
-    backgroundColor: colors.panel,
+    backgroundColor: colors.goldWash,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    gap: 5,
+    borderColor: colors.goldBorder,
+    gap: spacing.xs,
   },
-  dnaTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dnaTitle: {
-    flex: 1,
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13,
-  },
-  dnaConfidence: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 10,
-  },
-  dnaSummary: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  groupLabel: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13.5,
-    marginTop: 2,
-  },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: {
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: radius.pill,
-    justifyContent: 'center',
-    backgroundColor: colors.panel,
+  dnaTop: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  dnaTitle: { flexGrow: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 14 },
+  dnaConfidence: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12 },
+  dnaSummary: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
+  preferences: {
+    gap: spacing.lg,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  chipActive: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
-  },
-  chipDisabled: { opacity: 0.4 },
-  chipText: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11,
-  },
-  chipTextActive: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
-  },
-  exploreHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  exploreValue: {
-    color: colors.gold,
-    fontFamily: fonts.medium,
-    fontSize: 10,
-  },
-  exploreRow: { flexDirection: 'row', gap: 7 },
-  exploreChipWrap: { flex: 1 },
-  exploreChip: {
-    height: 32,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  exploreChipActive: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
-  },
-  exploreChipText: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 10,
-  },
-  searchButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    height: 44,
-    borderRadius: radius.pill,
-    backgroundColor: colors.gold,
-    marginTop: 4,
-  },
-  searchButtonBusy: { opacity: 0.75 },
-  searchButtonText: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
-    fontSize: 13.5,
-  },
+  group: { gap: spacing.sm },
+  groupLabel: { color: colors.text, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
+  moodHint: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 18 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  chip: { minHeight: touchTarget },
+  exploreHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm },
+  exploreValue: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12 },
+  searchButton: { minHeight: 48, borderRadius: radius.md, paddingVertical: spacing.sm },
+  searchButtonBusy: { opacity: 0.72 },
   errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    padding: 10,
-    borderRadius: radius.sm,
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.lg,
     backgroundColor: colors.dangerTint,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.danger,
   },
+  errorBody: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  errorContent: { flex: 1, minWidth: 0, gap: spacing.xs },
+  errorTitle: { color: colors.text, fontFamily: fonts.semibold, fontSize: 14 },
+  errorRetryWrap: { alignSelf: 'flex-start' },
   errorRetry: {
-    minHeight: 32,
-    paddingHorizontal: 10,
-    borderRadius: radius.pill,
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  errorRetryText: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-  },
-  errorText: {
-    flex: 1,
-    color: colors.danger,
-    fontFamily: fonts.body,
-    fontSize: 11,
-  },
-  resultsHeader: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginTop: 8,
-  },
-  resultsTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13,
-  },
-  resultsHint: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 10,
-  },
+  errorRetryText: { color: colors.text, fontFamily: fonts.semibold, fontSize: 12 },
+  resultsHeader: { gap: spacing.xs, paddingTop: spacing.xs },
+  resultsHint: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
   stateBox: {
-    paddingVertical: 54,
-    alignItems: 'center',
-    gap: 8,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
-  stateTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13,
-  },
-  stateText: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11.5,
-    textAlign: 'center',
-    maxWidth: 280,
-  },
+  loadingBox: { alignItems: 'center', gap: spacing.sm, padding: spacing.xl },
+  stateText: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   tuneLink: {
+    minHeight: touchTarget,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 14,
+    gap: spacing.sm,
+    marginTop: spacing.lg,
+    paddingVertical: spacing.sm,
   },
-  tuneText: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-  },
-  ctaPressed: { opacity: 0.86, transform: [{ scale: 0.995 }] },
-  pressed: { opacity: 0.75 },
+  tuneText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 13 },
 });

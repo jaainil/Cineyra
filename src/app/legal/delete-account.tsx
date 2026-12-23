@@ -1,11 +1,8 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking } from 'react-native';
 
-import { LegalPage, LegalSection, LegalText } from '@/components/ui/legal-page';
-import { PressScale } from '@/components/ui/press-scale';
+import { LegalLink, LegalPage, LegalSection, LegalText } from '@/components/ui/legal-page';
 import { LEGAL } from '@/constants/legal';
-import { colors, fonts, radius } from '@/constants/tokens';
 
 /**
  * Public account-deletion instructions. This page is reachable signed out
@@ -59,53 +56,18 @@ export default function DeleteAccountScreen() {
         </LegalText>
       </LegalSection>
 
-      <View style={styles.links}>
-        <Link label="Privacy Policy" onPress={() => router.push('/legal/privacy')} />
-        <Link
+      <LegalSection title="Privacy & support">
+        <LegalLink label="Privacy Policy" onPress={() => router.push('/legal/privacy')} />
+        <LegalLink
           label={`Email ${LEGAL.privacyEmail}`}
           onPress={() => void Linking.openURL(`mailto:${LEGAL.privacyEmail}`).catch(() => undefined)}
         />
-        <Link
+        <LegalLink
           label={`Email ${LEGAL.supportEmail}`}
           onPress={() => void Linking.openURL(`mailto:${LEGAL.supportEmail}`).catch(() => undefined)}
         />
-      </View>
+      </LegalSection>
     </LegalPage>
   );
 }
 
-function Link({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <PressScale
-      accessibilityRole="link"
-      accessibilityLabel={label}
-      haptic="selection"
-      onPress={onPress}
-      style={styles.link}>
-      <Text style={styles.linkText}>{label}</Text>
-      <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
-    </PressScale>
-  );
-}
-
-const styles = StyleSheet.create({
-  links: { gap: 8 },
-  link: {
-    minHeight: 44,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  linkText: {
-    flex: 1,
-    color: colors.text,
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-  },
-});

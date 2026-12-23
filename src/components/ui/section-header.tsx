@@ -45,20 +45,20 @@ const styles = StyleSheet.create({
   textWrap: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: 3,
   },
   caption: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 12,
+    lineHeight: 18,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 20,
-    lineHeight: 24,
-    letterSpacing: -0.1,
+    fontSize: 29,
+    lineHeight: 32,
+    letterSpacing: -0.2,
   },
   actionWrap: {
     maxWidth: '42%',
@@ -66,8 +66,8 @@ const styles = StyleSheet.create({
   action: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
-    minHeight: 36,
+    gap: 4,
+    minHeight: 44,
     paddingVertical: spacing.xs,
   },
   actionText: {

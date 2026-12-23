@@ -75,7 +75,7 @@ export default function UserProfileScreen() {
     return query.isLoading ? (
       <View style={[styles.skeletonPage, { paddingTop: insets.top + 8 }]}>
         <View style={styles.topBar}>
-          <Skeleton width={38} height={38} radius={19} />
+          <Skeleton width={44} height={44} radius={22} />
           <Skeleton width={72} height={11} />
           <View style={styles.iconPlaceholder} />
         </View>
@@ -116,6 +116,8 @@ export default function UserProfileScreen() {
     ? joinedDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
     : '';
 
+  const visibleReviews = profile.reviews.filter((review) => !hidden.has(review.id));
+
   return (
     <View style={styles.root}>
       <ScrollView
@@ -143,7 +145,7 @@ export default function UserProfileScreen() {
             style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
           </PressScale>
-          <Text style={styles.topTitle}>Profile</Text>
+          <Text style={styles.topTitle}>Community profile</Text>
           {isMe ? (
             <PressScale
               accessibilityRole="button"
@@ -266,31 +268,31 @@ export default function UserProfileScreen() {
 
         <View style={styles.reviews}>
           <SectionHeader title="Reviews" />
-          {profile.reviews.length ? (
+          {visibleReviews.length ? (
             <View style={styles.reviewList}>
-              {profile.stats.reviews > profile.reviews.length ? (
+              {profile.stats.reviews > visibleReviews.length ? (
                 <Text style={styles.showingNote}>
-                  Showing {profile.reviews.length} of {profile.stats.reviews} reviews
+                  Showing {visibleReviews.length} of {profile.stats.reviews} reviews
                 </Text>
               ) : null}
-              {profile.reviews
-                .filter((review) => !hidden.has(review.id))
-                .map((review) => (
-                  <ReviewCard
-                    key={review.id}
-                    review={review}
-                    onHidden={(id) => setHidden((previous) => new Set(previous).add(id))}
-                  />
-                ))}
+              {visibleReviews.map((review) => (
+                <ReviewCard
+                  key={review.id}
+                  review={review}
+                  onHidden={(id) => setHidden((previous) => new Set(previous).add(id))}
+                />
+              ))}
             </View>
           ) : (
             <EmptyState
               icon="chatbubble-ellipses-outline"
-              title="No reviews yet"
+              title={profile.reviews.length ? 'No visible reviews' : 'No reviews yet'}
               body={
-                isMe
-                  ? 'You have a voice worth hearing. Review a film you love.'
-                  : 'This profile has not published any reviews yet.'
+                profile.reviews.length
+                  ? 'Reviews you hide will no longer appear here.'
+                  : isMe
+                    ? 'Open a film or series to write your first review.'
+                    : 'This profile has not published any reviews yet.'
               }
               actionLabel={isMe ? 'Find a film' : undefined}
               onAction={() => router.push('/discover')}
@@ -341,20 +343,22 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  iconPlaceholder: { width: 38 },
+  iconPlaceholder: { width: 44 },
   topTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
   },
   identity: {
     alignItems: 'center',
@@ -363,9 +367,10 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 26,
-    lineHeight: 30,
-    marginTop: 2,
+    fontSize: 36,
+    lineHeight: 40,
+    textAlign: 'center',
+    marginTop: 4,
   },
   handle: {
     color: colors.gold,
@@ -399,8 +404,9 @@ const styles = StyleSheet.create({
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 20,
-    lineHeight: 22,
+    fontSize: 25,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
   },
   statValueAccent: { color: colors.gold },
   statLabel: {

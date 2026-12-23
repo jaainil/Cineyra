@@ -62,6 +62,7 @@ export default function ProfileScreen() {
   useTabScrollToTop('profile', scrollRef);
   const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [focusedField, setFocusedField] = useState<'name' | 'username' | 'bio' | null>(null);
   const [displayName, setDisplayName] = useState('');
   const [handle, setHandle] = useState('');
   const [bio, setBio] = useState('');
@@ -122,6 +123,7 @@ export default function ProfileScreen() {
     setDisplayName(profile?.displayName ?? user?.name ?? '');
     setHandle(profile?.username ?? '');
     setBio(profile?.bio ?? '');
+    setFocusedField(null);
     setEditing(true);
   }
 
@@ -224,6 +226,7 @@ export default function ProfileScreen() {
         />
       }>
       <View style={styles.headerRow}>
+        <Text style={styles.eyebrow}>Your cinema diary</Text>
         <PressScale
           accessibilityRole="button"
           accessibilityLabel="Sign out"
@@ -248,7 +251,9 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <Text accessibilityRole="header" style={styles.name}>{profile?.displayName ?? user.name}</Text>
+        <Text accessibilityRole="header" style={styles.name}>
+          {profile?.displayName || user.name || 'Your profile'}
+        </Text>
         <Text style={styles.handle}>
           @{profile?.username ?? 'setting up…'}
           {memberSince ? ` · joined ${memberSince}` : ''}
@@ -288,35 +293,41 @@ export default function ProfileScreen() {
             accessibilityLabel="Display name"
             value={displayName}
             onChangeText={setDisplayName}
+            onFocus={() => setFocusedField('name')}
+            onBlur={() => setFocusedField(null)}
             placeholder="Your name"
             placeholderTextColor={colors.textFaint}
             selectionColor={colors.gold}
-            style={styles.input}
+            style={[styles.input, focusedField === 'name' && styles.inputFocused]}
           />
           <Text style={styles.fieldLabel}>Username</Text>
           <TextInput
             accessibilityLabel="Username"
             value={handle}
             onChangeText={(value) => setHandle(value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+            onFocus={() => setFocusedField('username')}
+            onBlur={() => setFocusedField(null)}
             placeholder="yourhandle"
             placeholderTextColor={colors.textFaint}
             selectionColor={colors.gold}
             autoCapitalize="none"
             autoCorrect={false}
             maxLength={24}
-            style={styles.input}
+            style={[styles.input, focusedField === 'username' && styles.inputFocused]}
           />
           <Text style={styles.fieldLabel}>Bio</Text>
           <TextInput
             accessibilityLabel="Bio"
             value={bio}
             onChangeText={setBio}
+            onFocus={() => setFocusedField('bio')}
+            onBlur={() => setFocusedField(null)}
             placeholder="A line about the films you love…"
             placeholderTextColor={colors.textFaint}
             selectionColor={colors.gold}
             multiline
             maxLength={280}
-            style={[styles.input, styles.bioInput]}
+            style={[styles.input, styles.bioInput, focusedField === 'bio' && styles.inputFocused]}
           />
           {saveError ? (
             <Text accessibilityLiveRegion="polite" style={styles.saveErrorText}>{saveError}</Text>
@@ -485,6 +496,7 @@ export default function ProfileScreen() {
         </PressScale>
       )}
 
+      <SectionHeader title="Your favourites" />
       {hasFavorites ? (
         <>
           {movieFavorites.length > 0 ? (
@@ -515,7 +527,7 @@ export default function ProfileScreen() {
           <View style={styles.promptText}>
             <Text style={styles.promptTitle}>No favourites yet</Text>
             <Text style={styles.promptBody}>
-              Tap the heart on any film to build your personal canon.
+              Tap the heart on a film or series to save it here.
             </Text>
           </View>
         </View>
@@ -537,7 +549,7 @@ export default function ProfileScreen() {
           <EmptyState
             icon="create-outline"
             title="No reviews yet"
-            body="Your take is worth recording. Pick a film and write the first one."
+            body="Open a film or series to write your first review."
             actionLabel="Find a film"
             onAction={() => router.push('/discover')}
           />
@@ -712,12 +724,19 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
   },
   signOutTop: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -748,8 +767,9 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 26,
-    lineHeight: 30,
+    fontSize: 36,
+    lineHeight: 40,
+    textAlign: 'center',
   },
   handle: {
     color: colors.textFaint,
@@ -774,8 +794,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    minHeight: 36,
-    paddingHorizontal: 12,
+    minHeight: 44,
+    paddingHorizontal: 14,
     borderRadius: radius.pill,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -817,6 +837,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  inputFocused: { borderColor: colors.goldBorderStrong },
   bioInput: {
     minHeight: 70,
     textAlignVertical: 'top',
@@ -864,12 +885,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   statWrap: { flex: 1 },
-  stat: { alignItems: 'center', gap: 1 },
+  stat: { alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 44 },
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 20,
-    lineHeight: 22,
+    fontSize: 25,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
   },
   statValueAccent: { color: colors.gold },
   statLabel: {
@@ -1012,11 +1034,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 9,
-    height: 28,
+    minHeight: 44,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(233,182,76,0.08)',
+    backgroundColor: colors.goldWash,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.3)',
+    borderColor: colors.goldBorder,
   },
   dnaMoodText: {
     color: colors.gold,
@@ -1049,11 +1071,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 9,
-    height: 28,
+    minHeight: 44,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(233,182,76,0.08)',
+    backgroundColor: colors.goldWash,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.3)',
+    borderColor: colors.goldBorder,
   },
   tasteEdit: {
     color: colors.gold,

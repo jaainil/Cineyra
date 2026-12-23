@@ -43,7 +43,7 @@ export function countdownTone(status: ReleaseStatus): CountdownTone {
  * Flat colour only — the poster art carries the colour on these cards.
  */
 export const COUNTDOWN_COLORS = {
-  brand: '#E3B341',
-  urgent: '#C63A22',
-  new: '#D95336',
+  brand: '#EBC789',
+  urgent: '#9A3E36',
+  new: '#763F28',
 } as const satisfies Record<CountdownTone, string>;

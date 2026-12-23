@@ -1,172 +1,50 @@
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
-  Platform,
-  StyleSheet,
-  Text,
-} from 'react-native';
+import { useEffect, useRef } from 'react';
+import { StyleSheet } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
-import { colors, fonts } from '@/constants/tokens';
-
-/** The native splash renders the same asset in a 128pt box, so the hand-off is exact. */
-const MARK_BOX = 128;
-/** The reel artwork only fills ~40% of that box; scale it up to a real splash size. */
-const MARK_SCALE = 2.4;
+import { DURATION, EASE_OUT } from '@/constants/motion';
 
 const splashMark = require('../../assets/images/splash-icon.png');
-/** React Native Web has no native animated module. */
-const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
-type AnimatedSplashProps = {
-  onFinish: () => void;
-};
-
-/**
- * An in-app continuation of the native splash. It starts with the reel at the
- * exact position and size of the native launch screen, then lets the mark grow
- * while the wordmark settles in, and finally fades into the app.
- */
-export function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
-  const [overlayOpacity] = useState(() => new Animated.Value(1));
-  const [markScale] = useState(() => new Animated.Value(1));
-  const [ringOpacity] = useState(() => new Animated.Value(0));
-  const [wordmarkOpacity] = useState(() => new Animated.Value(0));
-  const [wordmarkY] = useState(() => new Animated.Value(10));
-  const [ruleScale] = useState(() => new Animated.Value(0));
-  const [taglineOpacity] = useState(() => new Animated.Value(0));
-  const [taglineY] = useState(() => new Animated.Value(6));
-
-  const mounted = useRef(true);
+/** Reveal the ready app immediately, without a second animated launch sequence. */
+export function AnimatedSplash({ onFinish }: { onFinish: () => void }) {
+  const reduced = useReducedMotion();
+  const opacity = useSharedValue(1);
   const started = useRef(false);
-  const finished = useRef(false);
-
-  const finish = useCallback(() => {
-    if (finished.current) return;
-    finished.current = true;
-    onFinish();
-  }, [onFinish]);
-
-  const begin = useCallback(async () => {
-    // Resolve reduce-motion alongside hiding the native splash so the overlay
-    // is never left waiting on a bridge round-trip after paint. The overlay is
-    // painted underneath the native splash, so hiding it reveals an identical
-    // frame before anything moves.
-    const [reduceMotion] = await Promise.all([
-      AccessibilityInfo.isReduceMotionEnabled().catch(() => false),
-      SplashScreen.hideAsync().catch(() => undefined),
-    ]);
-    if (!mounted.current) return;
-
-    if (reduceMotion) {
-      finish();
-      return;
-    }
-
-    const ease = Easing.bezier(0.23, 1, 0.32, 1);
-    Animated.parallel([
-      Animated.timing(markScale, {
-        toValue: MARK_SCALE,
-        duration: 480,
-        easing: ease,
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-      Animated.timing(ringOpacity, {
-        toValue: 0.45,
-        duration: 360,
-        delay: 70,
-        easing: ease,
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-      Animated.timing(wordmarkOpacity, {
-        toValue: 1,
-        duration: 240,
-        delay: 130,
-        easing: ease,
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-      Animated.timing(wordmarkY, {
-        toValue: 0,
-        duration: 310,
-        delay: 130,
-        easing: ease,
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-      Animated.timing(ruleScale, {
-        toValue: 1,
-        duration: 260,
-        delay: 190,
-        easing: ease,
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-      Animated.timing(taglineOpacity, {
-        toValue: 1,
-        duration: 220,
-        delay: 220,
-        easing: ease,
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-      Animated.timing(taglineY, {
-        toValue: 0,
-        duration: 280,
-        delay: 220,
-        easing: ease,
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-      Animated.timing(overlayOpacity, {
-        toValue: 0,
-        duration: 220,
-        delay: 360,
-        easing: ease,
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-    ]).start(({ finished: done }) => {
-      if (done && mounted.current) finish();
-    });
-  }, [
-    finish,
-    markScale,
-    overlayOpacity,
-    ringOpacity,
-    ruleScale,
-    taglineOpacity,
-    taglineY,
-    wordmarkOpacity,
-    wordmarkY,
-  ]);
-
-  const handleLayout = useCallback(() => {
-    if (started.current) return;
-    started.current = true;
-    void begin();
-  }, [begin]);
+  const mounted = useRef(true);
+  const fade = useAnimatedStyle(() => ({ opacity: opacity.get() }));
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      overlayOpacity.stopAnimation();
-      markScale.stopAnimation();
-      ringOpacity.stopAnimation();
-      wordmarkOpacity.stopAnimation();
-      wordmarkY.stopAnimation();
-      ruleScale.stopAnimation();
-      taglineOpacity.stopAnimation();
-      taglineY.stopAnimation();
+      cancelAnimation(opacity);
     };
-  }, [
-    markScale,
-    overlayOpacity,
-    ringOpacity,
-    ruleScale,
-    taglineOpacity,
-    taglineY,
-    wordmarkOpacity,
-    wordmarkY,
-  ]);
+  }, [opacity]);
+
+  async function handleLayout() {
+    if (started.current) return;
+    started.current = true;
+    await SplashScreen.hideAsync().catch(() => undefined);
+    if (!mounted.current) return;
+
+    if (reduced) {
+      onFinish();
+    } else {
+      opacity.set(withTiming(0, { duration: DURATION.state, easing: EASE_OUT }, (finished) => {
+        if (finished) scheduleOnRN(onFinish);
+      }));
+    }
+  }
 
   return (
     <Animated.View
@@ -174,30 +52,8 @@ export function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
       accessibilityLabel="Cineyra is loading"
       accessibilityViewIsModal
       onLayout={handleLayout}
-      style={[styles.overlay, { opacity: overlayOpacity }]}>
-      <Animated.View style={[styles.mark, { transform: [{ scale: markScale }] }]}>
-        <Animated.View style={[styles.ring, { opacity: ringOpacity }]} />
-        <Image source={splashMark} style={styles.image} contentFit="contain" cachePolicy="memory-disk" />
-      </Animated.View>
-
-      <Animated.View
-        style={[
-          styles.copy,
-          { opacity: wordmarkOpacity, transform: [{ translateY: wordmarkY }] },
-        ]}>
-        <Text allowFontScaling={false} style={styles.wordmark}>
-          Cineyra
-        </Text>
-        <Animated.View style={[styles.rule, { transform: [{ scaleX: ruleScale }] }]} />
-        <Animated.Text
-          allowFontScaling={false}
-          style={[
-            styles.tagline,
-            { opacity: taglineOpacity, transform: [{ translateY: taglineY }] },
-          ]}>
-          Cinema that understands you
-        </Animated.Text>
-      </Animated.View>
+      style={[styles.overlay, fade]}>
+      <Image source={splashMark} style={styles.image} contentFit="contain" />
     </Animated.View>
   );
 }
@@ -207,52 +63,9 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
+    // Match the native launch screen configured by expo-splash-screen.
+    backgroundColor: '#08080B',
     zIndex: 1000,
   },
-  mark: {
-    width: MARK_BOX,
-    height: MARK_BOX,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ring: {
-    position: 'absolute',
-    width: 86,
-    height: 86,
-    borderRadius: 43,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.5)',
-  },
-  image: {
-    width: MARK_BOX,
-    height: MARK_BOX,
-  },
-  copy: {
-    position: 'absolute',
-    top: '50%',
-    left: 0,
-    right: 0,
-    marginTop: 77,
-    alignItems: 'center',
-  },
-  wordmark: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 34,
-    lineHeight: 38,
-  },
-  rule: {
-    width: 24,
-    height: 1,
-    marginTop: 8,
-    backgroundColor: colors.gold,
-  },
-  tagline: {
-    marginTop: 10,
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-    textAlign: 'center',
-  },
+  image: { width: 220, height: 220 },
 });

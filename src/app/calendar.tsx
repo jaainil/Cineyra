@@ -9,19 +9,14 @@ import {
   Text,
   View,
 } from 'react-native';
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-  useReducedMotion,
-} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/ui/chip';
+import { DiscoveryBackButton, DiscoveryHeading, discoveryStyles } from '@/components/ui/discovery-screen';
+import { EmptyState } from '@/components/ui/empty-state';
 import { PressScale } from '@/components/ui/press-scale';
 import { Skeleton } from '@/components/ui/skeleton';
-import { DURATION, EASE_OUT } from '@/constants/motion';
-import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
+import { colors, fonts, posterUrl, radius, spacing, touchTarget } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { countdownTone, getReleaseStatus } from '@/lib/release';
 import type { MovieSummary } from '@/types/movie';
@@ -119,20 +114,12 @@ export default function CalendarScreen() {
   for (let index = 0; index < cells.length; index += 7) {
     weeks.push(cells.slice(index, index + 7));
   }
-  const selectedItems = byDate.get(selected) ?? [];
+  const dayReleases = timing === 'announced' ? announced : byDate.get(selected) ?? [];
   const monthLabel = `${MONTHS[cursor.getMonth()]} ${cursor.getFullYear()}`;
-  const [monthDirection, setMonthDirection] = useState(1);
-  const reducedMotion = useReducedMotion();
-  const monthKey = `${cursor.getFullYear()}-${cursor.getMonth()}`;
-  const monthEntering = reducedMotion
-    ? FadeIn.duration(DURATION.state)
-    : (monthDirection < 0 ? FadeInUp : FadeInDown).duration(DURATION.move).easing(EASE_OUT);
-  const dayEntering = reducedMotion
-    ? FadeIn.duration(DURATION.state)
-    : FadeInDown.duration(DURATION.move).easing(EASE_OUT);
+  const releaseCount = timing === 'announced' ? announced.length : items.length;
+  const seasonsUnavailable = filter !== 'movie' && query.data?.seasons === null;
 
   function moveMonth(delta: number) {
-    setMonthDirection(delta);
     const next = new Date(cursor.getFullYear(), cursor.getMonth() + delta, 1);
     setCursor(next);
     const isCurrentMonth =
@@ -141,7 +128,6 @@ export default function CalendarScreen() {
   }
 
   function goToday() {
-    setMonthDirection(1);
     setCursor(new Date(today.getFullYear(), today.getMonth(), 1));
     setSelected(toKey(today));
   }
@@ -157,25 +143,16 @@ export default function CalendarScreen() {
 
   return (
     <View style={styles.root}>
-      <SafeAreaView style={styles.safe} edges={['top']}>
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.header}>
-          <PressScale
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            haptic="selection"
-            hitSlop={4}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            style={styles.iconButton}>
-            <Ionicons name="arrow-back" size={19} color={colors.text} />
-          </PressScale>
-          <Text accessibilityRole="header" style={styles.headerTitle}>Release calendar</Text>
+          <DiscoveryBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
           <PressScale
             accessibilityRole="button"
             accessibilityLabel="Jump to today"
             haptic="selection"
-            hitSlop={4}
             onPress={goToday}
             style={styles.todayButton}>
+            <Ionicons name="today-outline" size={16} color={colors.gold} />
             <Text style={styles.todayText}>Today</Text>
           </PressScale>
         </View>
@@ -192,106 +169,104 @@ export default function CalendarScreen() {
               progressBackgroundColor={colors.panel}
             />
           }>
+          <DiscoveryHeading
+            eyebrow="On the calendar"
+            title="Release calendar"
+            body="See when films and TV seasons are due, and which dates have yet to be announced."
+          />
           <View style={styles.monthRow}>
             <PressScale
               accessibilityRole="button"
               accessibilityLabel="Previous month"
               haptic="selection"
-              hitSlop={5}
               onPress={() => moveMonth(-1)}
               style={styles.chevron}>
               <Ionicons name="chevron-back" size={18} color={colors.text} />
             </PressScale>
             <View style={styles.monthTextWrap}>
-              <Text accessibilityRole="header" style={styles.monthLabel}>{monthLabel}</Text>
+              <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.monthLabel}>{monthLabel}</Text>
               <Text style={styles.monthSub}>
-                {query.isLoading
-                  ? 'Loading releases…'
-                  : `${(timing === 'announced' ? announced.length : items.length)} notable ${
-                    (timing === 'announced' ? announced.length : items.length) === 1 ? 'release' : 'releases'
-                  }`}
+                {query.isLoading ? 'Loading releases…'
+                  : query.error ? 'Releases unavailable'
+                  : filter === 'tv' && seasonsUnavailable ? 'Season dates unavailable'
+                  : `${releaseCount} notable ${releaseCount === 1 ? 'release' : 'releases'}`}
               </Text>
             </View>
             <PressScale
               accessibilityRole="button"
               accessibilityLabel="Next month"
               haptic="selection"
-              hitSlop={5}
               onPress={() => moveMonth(1)}
               style={styles.chevron}>
               <Ionicons name="chevron-forward" size={18} color={colors.text} />
             </PressScale>
           </View>
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 10 }}>
-            <Chip label="All releases" active={filter === 'all'} haptic onPress={() => setFilter('all')} />
-            <Chip label="Movies" active={filter === 'movie'} haptic onPress={() => setFilter('movie')} />
-            <Chip label="TV seasons" active={filter === 'tv'} haptic onPress={() => setFilter('tv')} />
+          <View style={styles.filters}>
+            <Text accessibilityRole="header" style={discoveryStyles.eyebrow}>Release type</Text>
+            <View style={styles.filterOptions}>
+              <Chip label="All releases" active={filter === 'all'} style={styles.chip} haptic onPress={() => setFilter('all')} />
+              <Chip label="Movies" active={filter === 'movie'} style={styles.chip} haptic onPress={() => setFilter('movie')} />
+              <Chip label="TV seasons" active={filter === 'tv'} style={styles.chip} haptic onPress={() => setFilter('tv')} />
+            </View>
+            <Text accessibilityRole="header" style={discoveryStyles.eyebrow}>Release status</Text>
+            <View style={styles.filterOptions}>
+              <Chip label="Any date" active={timing === 'all'} style={styles.chip} haptic onPress={() => setTiming('all')} />
+              <Chip label="Released" active={timing === 'released'} style={styles.chip} haptic onPress={() => setTiming('released')} />
+              <Chip label="Coming soon" active={timing === 'scheduled'} style={styles.chip} haptic onPress={() => setTiming('scheduled')} />
+              <Chip label="Announced" active={timing === 'announced'} style={styles.chip} haptic onPress={() => setTiming('announced')} />
+            </View>
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 12 }}>
-            <Chip label="Any date" active={timing === 'all'} haptic onPress={() => setTiming('all')} />
-            <Chip label="Released" active={timing === 'released'} haptic onPress={() => setTiming('released')} />
-            <Chip label="Coming soon" active={timing === 'scheduled'} haptic onPress={() => setTiming('scheduled')} />
-            <Chip label="Announced" active={timing === 'announced'} haptic onPress={() => setTiming('announced')} />
-          </View>
-          {filter !== 'movie' && query.data?.seasons === null ? (
+          {seasonsUnavailable && !query.error ? (
             <PressScale
               accessibilityRole="button"
               accessibilityLabel="Retry loading season dates"
               haptic="selection"
-              hitSlop={6}
               onPress={query.refresh}
               style={styles.inlineRetry}>
-              <Ionicons name="alert-circle-outline" size={14} color={colors.gold} />
+              <Ionicons name="alert-circle-outline" size={17} color={colors.gold} />
               <Text style={styles.inlineRetryText}>Season dates are unavailable. Tap to retry.</Text>
+              <Ionicons name="refresh-outline" size={17} color={colors.gold} />
             </PressScale>
           ) : null}
 
-          {timing !== 'announced' && <Animated.View key={monthKey} entering={monthEntering}>
-          <View style={styles.weekdayRow}>
-            {WEEKDAYS.map((day, index) => (
-              <Text key={`${day}-${index}`} style={styles.weekday}>
-                {day}
-              </Text>
-            ))}
-          </View>
+          {timing !== 'announced' ? (
+            <View style={styles.calendarPanel}>
+              <View style={styles.weekdayRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                {WEEKDAYS.map((day, index) => (
+                  <Text key={`${day}-${index}`} style={styles.weekday}>{day}</Text>
+                ))}
+              </View>
 
-          <View style={styles.grid}>
-            {weeks.map((week, weekIndex) => (
-              <View key={`week-${weekIndex}`} style={styles.gridRow}>
-                {week.map((date, index) => {
-                  if (!date) {
-                    return <View key={`empty-${weekIndex}-${index}`} style={styles.cellWrap} />;
-                  }
-                  const key = toKey(date);
-                  const dayItems = byDate.get(key) ?? [];
-                  const isSelected = key === selected;
-                  const isToday = key === toKey(today);
-                  const cover = dayItems[0]?.posterPath;
+              {weeks.map((week, weekIndex) => (
+                <View key={`week-${weekIndex}`} style={styles.gridRow}>
+                  {week.map((date, index) => {
+                    if (!date) return <View key={`empty-${weekIndex}-${index}`} style={styles.cellWrap} />;
+                    const key = toKey(date);
+                    const dayItems = byDate.get(key);
+                    const count = dayItems?.length ?? 0;
+                    const isSelected = key === selected;
+                    const isToday = key === todayKey;
+                    const cover = posterUrl(dayItems?.[0]?.posterPath, 'w185');
 
-                  return (
-                    <PressScale
-                      key={key}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${date.toLocaleDateString('en-IN', {
-                        weekday: 'long',
-                        day: 'numeric',
-                        month: 'long',
-                      })}, ${dayItems.length} ${dayItems.length === 1 ? 'release' : 'releases'}`}
-                      accessibilityState={{ selected: isSelected }}
-                      haptic="selection"
-                      onPress={() => setSelected(key)}
-                      containerStyle={styles.cellWrap}>
-                      <View
-                        style={[
-                          styles.cell,
-                          isToday && styles.cellToday,
-                          isSelected && styles.cellSelected,
-                        ]}>
+                    return (
+                      <PressScale
+                        key={key}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${isToday ? 'Today, ' : ''}${date.toLocaleDateString('en-IN', {
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'long',
+                        })}${query.isLoading || query.error ? '' : `, ${count} ${count === 1 ? 'release' : 'releases'}`}`}
+                        accessibilityState={{ selected: isSelected }}
+                        haptic="selection"
+                        onPress={() => setSelected(key)}
+                        containerStyle={styles.cellWrap}
+                        style={[styles.cell, isToday && styles.cellToday, isSelected && styles.cellSelected]}>
                         {cover ? (
                           <>
                             <Image
-                              source={{ uri: posterUrl(cover, 'w185') ?? '' }}
+                              source={cover}
                               style={StyleSheet.absoluteFill}
                               contentFit="cover"
                               transition={200}
@@ -300,54 +275,58 @@ export default function CalendarScreen() {
                             <View style={styles.cellOverlay} />
                           </>
                         ) : null}
-                        <Text
-                          style={[
-                            styles.cellDay,
-                            (isSelected || dayItems.length > 0) && styles.cellDayActive,
-                          ]}>
+                        <Text style={[
+                          styles.cellDay,
+                          (isSelected || isToday || count > 0) && styles.cellDayActive,
+                          isToday && styles.cellDayToday,
+                        ]}>
                           {date.getDate()}
                         </Text>
-                        {dayItems.length > 0 ? (
+                        {dayItems?.length ? (
                           <View style={styles.cellDots}>
                             {dayItems.slice(0, 3).map((item) => (
                               <View key={`${item.id}-${item.season ?? 'movie'}`} style={styles.cellDot} />
                             ))}
                           </View>
                         ) : null}
-                      </View>
-                    </PressScale>
-                  );
-                })}
+                      </PressScale>
+                    );
+                  })}
+                </View>
+              ))}
+
+              <View style={styles.legend}>
+                <View style={styles.legendItem}>
+                  <View style={styles.cellDot} />
+                  <Text style={styles.legendText}>Release day</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendMark, styles.legendToday]} />
+                  <Text style={styles.legendText}>Today</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendMark, styles.legendSelected]} />
+                  <Text style={styles.legendText}>Selected</Text>
+                </View>
               </View>
-            ))}
-          </View>
-
-          <View style={styles.legend}>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: colors.gold }]} />
-              <Text style={styles.legendText}>Release day</Text>
             </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: colors.textFaint }]} />
-              <Text style={styles.legendText}>Today</Text>
-            </View>
-          </View>
+          ) : null}
 
-          <Animated.View key={`day-${selected}-${timing}`} entering={dayEntering}>
           <View style={styles.dayHeader}>
-            <Text accessibilityRole="header" style={styles.dayTitle}>
-              {new Date(`${selected}T00:00:00`).toLocaleDateString('en-IN', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-              })}
+            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.dayTitle}>
+              {timing === 'announced' ? 'Dates to be announced'
+                : new Date(`${selected}T00:00:00`).toLocaleDateString('en-IN', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                  })}
             </Text>
-            <Text style={styles.dayCount}>
-              {selectedItems.length} {selectedItems.length === 1 ? 'release' : 'releases'}
-            </Text>
+            {!query.isLoading && !query.error && !(filter === 'tv' && seasonsUnavailable) ? (
+              <Text style={styles.dayCount}>
+                {dayReleases.length} {dayReleases.length === 1 ? 'release' : 'releases'}
+              </Text>
+            ) : null}
           </View>
-          </Animated.View>
-          </Animated.View>}
 
           {query.isLoading ? (
             <View
@@ -369,19 +348,27 @@ export default function CalendarScreen() {
               accessibilityRole="button"
               accessibilityLabel="Retry loading releases"
               haptic="selection"
-              hitSlop={6}
               onPress={query.refresh}
-              style={styles.inlineRetry}>
-              <Ionicons name="alert-circle-outline" size={14} color={colors.danger} />
-              <Text accessibilityLiveRegion="polite" style={styles.inlineRetryError}>
+              style={[styles.inlineRetry, styles.errorRetry]}>
+              <Ionicons name="alert-circle-outline" size={17} color={colors.danger} />
+              <Text accessibilityLiveRegion="polite" style={styles.inlineRetryText}>
                 Couldn’t load releases. Tap to retry.
               </Text>
+              <Ionicons name="refresh-outline" size={17} color={colors.danger} />
             </PressScale>
-          ) : timing === 'announced' && !announced.length ? (
-            <Text style={styles.emptyText}>No undated announcements found for this selection.</Text>
-          ) : (timing === 'announced' ? announced : selectedItems).length ? (
+          ) : filter === 'tv' && seasonsUnavailable ? null
+          : timing === 'announced' && !announced.length ? (
+            <View style={styles.emptyPanel}>
+              <EmptyState
+                icon="calendar-outline"
+                title="No announcements"
+                body="No undated announcements found for this selection."
+                compact
+              />
+            </View>
+          ) : dayReleases.length ? (
             <View style={styles.releaseList}>
-              {(timing === 'announced' ? announced : selectedItems).map((movie) => {
+              {dayReleases.map((movie) => {
                 const release = getReleaseStatus(movie.releaseDate);
                 const urgent = countdownTone(release) === 'urgent';
                 const isUpcoming = release.kind === 'upcoming';
@@ -423,7 +410,7 @@ export default function CalendarScreen() {
                             : movie.releaseDate ? 'Released' : 'Release date to be announced'}
                         </Text>
                       </View>
-                      <Text style={styles.releaseDate}>{movie.releaseDate}</Text>
+                      {movie.releaseDate ? <Text style={styles.releaseDate}>{movie.releaseDate}</Text> : null}
                     </View>
                     {!!movie.voteAverage && movie.voteAverage > 0 ? (
                       <View style={styles.releaseRating}>
@@ -438,9 +425,13 @@ export default function CalendarScreen() {
               })}
             </View>
           ) : (
-            <View style={styles.emptyDay}>
-              <Ionicons name="calendar-outline" size={20} color={colors.textFaint} />
-              <Text style={styles.emptyText}>No notable releases on this day.</Text>
+            <View style={styles.emptyPanel}>
+              <EmptyState
+                icon="calendar-outline"
+                title={releaseCount ? 'A quiet day' : 'No releases in this view'}
+                body="No notable releases on this day."
+                compact
+              />
             </View>
           )}
         </ScrollView>
@@ -453,73 +444,80 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   safe: { flex: 1 },
   header: {
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  headerTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
   },
   todayButton: {
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: radius.pill,
+    minHeight: touchTarget,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(233,182,76,0.1)',
+    backgroundColor: colors.goldWash,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.3)',
+    borderColor: colors.goldBorder,
   },
   todayText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 13,
   },
   content: {
-    paddingHorizontal: 20,
-    paddingBottom: 44,
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xxxl,
   },
   monthRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
-  monthTextWrap: { alignItems: 'center', gap: 1 },
+  monthTextWrap: { flex: 1, minWidth: 0, alignItems: 'center', gap: spacing.xs },
   monthLabel: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 24,
-    lineHeight: 27,
+    fontSize: 29,
+    lineHeight: 32,
+    textAlign: 'center',
   },
-  monthSub: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11,
-  },
+  monthSub: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, textAlign: 'center' },
   chevron: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: touchTarget,
+    height: touchTarget,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+  },
+  filters: { gap: spacing.sm },
+  filterOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  chip: { minHeight: touchTarget },
+  calendarPanel: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.panelInset,
   },
   weekdayRow: {
     flexDirection: 'row',
@@ -528,98 +526,85 @@ const styles = StyleSheet.create({
   weekday: {
     flex: 1,
     textAlign: 'center',
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.semibold,
-    fontSize: 10.5,
-  },
-  grid: {
-    flexDirection: 'column',
+    fontSize: 11,
   },
   gridRow: {
     flexDirection: 'row',
   },
-  cellWrap: {
-    flex: 1,
-    padding: 2,
-  },
+  cellWrap: { flex: 1, minWidth: 0, padding: 2 },
   cell: {
-    height: 54,
-    borderRadius: 8,
+    minHeight: 50,
+    borderRadius: radius.sm,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
-    padding: 4,
+    alignItems: 'center',
+    paddingVertical: spacing.xs,
     justifyContent: 'space-between',
   },
-  cellToday: {
-    borderColor: 'rgba(255,255,255,0.3)',
-  },
-  cellSelected: {
-    borderColor: colors.gold,
-    borderWidth: 1.5,
-  },
+  cellToday: { borderColor: colors.textSecondary },
+  cellSelected: { borderColor: colors.gold, backgroundColor: colors.goldTintStrong },
   cellOverlay: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(8,8,11,0.52)',
+    backgroundColor: colors.overlay,
   },
   cellDay: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 13,
   },
-  cellDayActive: {
-    color: colors.text,
-  },
+  cellDayActive: { color: colors.text },
+  cellDayToday: { textDecorationLine: 'underline' },
   cellDots: {
     flexDirection: 'row',
     gap: 2,
   },
   cellDot: {
-    width: 3.5,
-    height: 3.5,
-    borderRadius: 2,
+    width: 5,
+    height: 5,
+    borderRadius: 3,
     backgroundColor: colors.gold,
   },
   legend: {
     flexDirection: 'row',
-    gap: 18,
-    paddingTop: 12,
-    paddingBottom: 4,
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
   },
   legendItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  legendDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-  },
+  legendMark: { width: 9, height: 9, borderRadius: 2, borderWidth: 1 },
+  legendToday: { borderColor: colors.textSecondary },
+  legendSelected: { borderColor: colors.gold, backgroundColor: colors.goldTintStrong },
   legendText: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   dayHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    paddingTop: 16,
-    paddingBottom: 10,
-    gap: 10,
+    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
   dayTitle: {
     flex: 1,
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 19,
-    lineHeight: 23,
+    fontSize: 26,
+    lineHeight: 30,
   },
   dayCount: {
     color: colors.textFaint,
@@ -643,12 +628,12 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: colors.panelRaised,
   },
-  releaseText: { flex: 1, gap: 3 },
+  releaseText: { flex: 1, minWidth: 0, gap: 3 },
   releaseTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 13,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 19,
   },
   releaseMetaRow: {
     flexDirection: 'row',
@@ -656,6 +641,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   releaseMeta: {
+    flexShrink: 1,
     color: colors.success,
     fontFamily: fonts.medium,
     fontSize: 11,
@@ -677,15 +663,14 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingHorizontal: 7,
     paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(233,182,76,0.08)',
+    borderRadius: radius.pill,
+    backgroundColor: colors.goldTint,
   },
   releaseRatingText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
     fontSize: 10,
   },
-  loading: { paddingVertical: 30, alignItems: 'center' },
   skeletonList: { gap: 10 },
   skeletonRow: {
     flexDirection: 'row',
@@ -701,35 +686,21 @@ const styles = StyleSheet.create({
   inlineRetry: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 2,
+    gap: spacing.sm,
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.goldWash,
   },
-  inlineRetryText: {
-    color: colors.gold,
-    fontFamily: fonts.body,
-    fontSize: 11.5,
-    flexShrink: 1,
-  },
-  inlineRetryError: {
-    color: colors.danger,
-    fontFamily: fonts.body,
-    fontSize: 11.5,
-    flexShrink: 1,
-  },
-  emptyDay: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 16,
+  inlineRetryText: { flex: 1, color: colors.text, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
+  errorRetry: { backgroundColor: colors.dangerTint, borderColor: colors.danger },
+  emptyPanel: {
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-  },
-  emptyText: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11.5,
   },
 });

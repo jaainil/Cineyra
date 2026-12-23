@@ -20,7 +20,7 @@ import Animated, { css, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
-import { GlassSurface } from '@/components/ui/glass-surface';
+import { AuthFeedback } from '@/components/ui/auth-page';
 import { PressScale } from '@/components/ui/press-scale';
 import { SegmentedTabs, type SegmentedTab } from '@/components/ui/segmented-tabs';
 import { CSS_EASE_OUT } from '@/constants/motion';
@@ -230,7 +230,7 @@ export default function SignInScreen() {
           transition={reducedMotion ? 0 : 300}
         />
         <LinearGradient
-          colors={['rgba(8,8,11,0.35)', 'rgba(8,8,11,0.86)', colors.ink]}
+          colors={[colors.overlay, colors.ink, colors.ink]}
           locations={[0, 0.55, 1]}
           style={StyleSheet.absoluteFill}
         />
@@ -262,23 +262,22 @@ export default function SignInScreen() {
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
-            <Text accessibilityRole="header" style={styles.headline}>
-              Sign in to Cineyra
-            </Text>
-            <Text style={styles.subhead}>
-              Your watchlist, ratings and reviews follow your account across devices.
-            </Text>
+            <View style={styles.heading}>
+              <Text style={styles.eyebrow}>Your film diary</Text>
+              <Text accessibilityRole="header" style={styles.headline}>
+                {user ? 'Your Cineyra account' : isSignup ? 'Create your account' : 'Sign in to Cineyra'}
+              </Text>
+              <Text style={styles.subhead}>
+                Your watchlist, ratings and reviews follow your account across devices.
+              </Text>
+            </View>
 
             {isLoading ? (
               <View style={styles.loadingCard}>
                 <ActivityIndicator accessibilityLabel="Checking your session" color={colors.gold} />
               </View>
             ) : user ? (
-              <GlassSurface
-                glassEffectStyle="regular"
-                tintColor="rgba(8,8,11,0.42)"
-                fallbackTint="rgba(18,18,23,0.92)"
-                style={styles.card}>
+              <View style={styles.card}>
                 <View style={styles.avatar}>
                   <Text style={styles.avatarLetter}>
                     {(user.name || user.email).slice(0, 1).toUpperCase()}
@@ -303,13 +302,9 @@ export default function SignInScreen() {
                   style={styles.textButton}>
                   <Text style={styles.textButtonLabel}>Sign out</Text>
                 </PressScale>
-              </GlassSurface>
+              </View>
             ) : (
-              <GlassSurface
-                glassEffectStyle="regular"
-                tintColor="rgba(8,8,11,0.42)"
-                fallbackTint="rgba(18,18,23,0.92)"
-                style={styles.card}>
+              <View style={styles.card}>
                 <SegmentedTabs
                   tabs={AUTH_TABS}
                   active={mode}
@@ -477,19 +472,8 @@ export default function SignInScreen() {
                   </View>
                 ) : null}
 
-                {verified ? (
-                  <View accessibilityLiveRegion="polite" style={styles.successBox}>
-                    <Ionicons name="checkmark-circle" size={16} color={colors.success} />
-                    <Text style={styles.successText}>{verified}</Text>
-                  </View>
-                ) : null}
-
-                {error ? (
-                  <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBox}>
-                    <Ionicons name="alert-circle" size={16} color={colors.danger} />
-                    <Text style={styles.errorText}>{error}</Text>
-                  </View>
-                ) : null}
+                {verified ? <AuthFeedback message={verified} tone="success" /> : null}
+                {error ? <AuthFeedback message={error} /> : null}
 
                 <PressScale
                   accessibilityRole="button"
@@ -512,7 +496,7 @@ export default function SignInScreen() {
                   )}
                 </PressScale>
 
-              </GlassSurface>
+              </View>
             )}
 
             <PressScale
@@ -526,23 +510,21 @@ export default function SignInScreen() {
             </PressScale>
 
             <View style={styles.legalLinks}>
-              <Text style={styles.legalText}>By continuing you agree to our </Text>
+              <Text style={styles.legalText}>By continuing, you agree to our Terms of Use and Privacy Policy.</Text>
               <PressScale
                 accessibilityRole="link"
                 haptic="selection"
-                hitSlop={6}
-                onPress={() => router.push('/legal/terms')}>
+                onPress={() => router.push('/legal/terms')}
+                style={styles.legalButton}>
                 <Text style={styles.legalLink}>Terms of Use</Text>
               </PressScale>
-              <Text style={styles.legalText}> and </Text>
               <PressScale
                 accessibilityRole="link"
                 haptic="selection"
-                hitSlop={6}
-                onPress={() => router.push('/legal/privacy')}>
+                onPress={() => router.push('/legal/privacy')}
+                style={styles.legalButton}>
                 <Text style={styles.legalLink}>Privacy Policy</Text>
               </PressScale>
-              <Text style={styles.legalText}>.</Text>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -574,6 +556,7 @@ function Field({
           accessibilityLabel={label}
           placeholderTextColor={colors.textFaint}
           selectionColor={colors.gold}
+          underlineColorAndroid="transparent"
           {...inputProps}
           ref={inputRef}
           onFocus={(event) => {
@@ -632,8 +615,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: spacing.xl,
     paddingTop: spacing.sm,
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
   },
   brand: {
     flexDirection: 'row',
@@ -651,45 +637,52 @@ const styles = StyleSheet.create({
   brandName: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 12,
+    letterSpacing: 1.2,
   },
   closeButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  pressed: { opacity: 0.7 },
   scroll: {
     width: '100%',
-    maxWidth: 480,
+    maxWidth: 500,
     alignSelf: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 28,
-    gap: 14,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xxl,
+    gap: spacing.lg,
+  },
+  heading: { gap: spacing.sm },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
   },
   headline: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 34,
-    lineHeight: 37,
-    letterSpacing: -0.3,
+    fontSize: 42,
+    lineHeight: 44,
   },
   subhead: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13.5,
-    lineHeight: 21,
+    fontSize: 15,
+    lineHeight: 23,
     marginBottom: spacing.xs,
   },
   card: {
-    backgroundColor: 'transparent',
-    borderRadius: radius.xl,
+    backgroundColor: colors.panel,
+    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     padding: spacing.lg,
@@ -708,37 +701,13 @@ const styles = StyleSheet.create({
     padding: 3,
     marginBottom: spacing.xs,
   },
-  switchItem: {
-    flex: 1,
-    minHeight: 36,
-    paddingVertical: 6,
-    paddingHorizontal: spacing.xs,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  switchItemActive: {
-    backgroundColor: colors.panelRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
-  },
-  switchLabel: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-    textAlign: 'center',
-  },
-  switchLabelActive: {
-    color: colors.text,
-  },
   field: {
     gap: 6,
   },
   fieldLabel: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-    marginLeft: 2,
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
   },
   inputWrap: {
     flexDirection: 'row',
@@ -749,7 +718,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     paddingHorizontal: 12,
-    minHeight: 46,
+    minHeight: 50,
   },
   inputWrapFocused: {
     borderColor: colors.goldBorderStrong,
@@ -760,7 +729,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 14,
+    fontSize: 16,
     paddingVertical: 10,
   },
   passwordToggle: {
@@ -770,25 +739,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(255,114,104,0.09)',
-    borderRadius: radius.sm,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  errorText: {
-    flex: 1,
-    color: colors.danger,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 19,
-  },
   forgotButtonWrap: { alignSelf: 'flex-end' },
   forgotButton: {
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
   },
   forgotText: {
@@ -799,10 +752,10 @@ const styles = StyleSheet.create({
   verifyBox: {
     flexDirection: 'row',
     gap: 10,
-    backgroundColor: 'rgba(233,182,76,0.08)',
-    borderRadius: radius.sm,
+    backgroundColor: colors.goldWash,
+    borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.3)',
+    borderColor: colors.goldBorder,
     padding: 12,
   },
   verifyText: {
@@ -817,14 +770,14 @@ const styles = StyleSheet.create({
   verifyBody: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 19,
   },
   verifyHint: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 18,
   },
   verifyActions: {
     flexDirection: 'row',
@@ -832,7 +785,7 @@ const styles = StyleSheet.create({
     columnGap: spacing.lg,
   },
   verifyAction: {
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
   },
   verifyActionText: {
@@ -853,15 +806,15 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.35)',
-    backgroundColor: 'rgba(8,8,11,0.5)',
+    borderColor: colors.goldBorder,
+    backgroundColor: colors.panelInset,
     justifyContent: 'center',
     overflow: 'hidden',
   },
   codeInput: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 14,
+    fontSize: 16,
     paddingHorizontal: 10,
     paddingVertical: 10,
     minHeight: 44,
@@ -882,22 +835,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 12.5,
   },
-  successBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(76,201,138,0.1)',
-    borderRadius: radius.sm,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  successText: {
-    flex: 1,
-    color: colors.success,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
   cta: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -905,14 +842,10 @@ const styles = StyleSheet.create({
     gap: 7,
     backgroundColor: colors.gold,
     borderRadius: radius.pill,
-    minHeight: 46,
+    minHeight: 48,
     paddingHorizontal: spacing.lg,
     paddingVertical: 10,
     marginTop: spacing.xs,
-  },
-  ctaPressed: {
-    backgroundColor: colors.goldBright,
-    transform: [{ scale: 0.99 }],
   },
   ctaBusy: {
     opacity: 0.85,
@@ -928,18 +861,24 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    paddingTop: spacing.md,
   },
   legalText: {
-    color: colors.textFaint,
+    width: '100%',
+    color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 17,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
   },
+  legalButton: { minHeight: 44, paddingHorizontal: spacing.sm, justifyContent: 'center' },
   legalLink: {
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
+    textDecorationLine: 'underline',
   },
   guestButton: {
     alignSelf: 'center',

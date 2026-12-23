@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState, type PropsWithChildren } from 'react';
+import { useState, type ComponentRef, type PropsWithChildren, type ReactNode, type Ref } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -14,24 +14,47 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/components/ui/press-scale';
 import { CSS_EASE_OUT, DURATION } from '@/constants/motion';
-import { colors, fonts, radius } from '@/constants/tokens';
+import { colors, fonts, radius, spacing, touchTarget } from '@/constants/tokens';
+
+export function DiscoveryHeading({ eyebrow, title, body }: {
+  eyebrow: string;
+  title: string;
+  body?: string;
+}) {
+  return (
+    <View style={styles.heading}>
+      <Text style={discoveryStyles.eyebrow}>{eyebrow}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+      {body ? <Text style={styles.lede}>{body}</Text> : null}
+    </View>
+  );
+}
+
+export function DiscoveryBackButton({ onPress }: { onPress: () => void }) {
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel="Go back"
+      haptic="selection"
+      style={styles.back}
+      onPress={onPress}>
+      <Ionicons name="arrow-back" color={colors.text} size={19} />
+    </PressScale>
+  );
+}
 
 export function DiscoveryScreen({ title, children }: PropsWithChildren<{ title: string }>) {
   return (
     <SafeAreaView style={styles.root}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <PressScale
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            haptic="selection"
-            hitSlop={4}
-            style={styles.back}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}>
-            <Ionicons name="arrow-back" color={colors.text} size={20} />
-          </PressScale>
-          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={styles.content}>
+        <View style={styles.navigation}>
+          <DiscoveryBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))} />
         </View>
+        <DiscoveryHeading eyebrow="The library" title={title} />
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -39,16 +62,26 @@ export function DiscoveryScreen({ title, children }: PropsWithChildren<{ title: 
 }
 
 export const discoveryStyles = StyleSheet.create({
-  body: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 20 },
-  heading: { color: colors.text, fontFamily: fonts.display, fontSize: 20, lineHeight: 24 },
+  body: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 14, lineHeight: 21 },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    lineHeight: 15,
+    letterSpacing: 1.6,
+    textTransform: 'uppercase',
+  },
+  heading: { color: colors.text, fontFamily: fonts.display, fontSize: 24, lineHeight: 28 },
   inputWrap: {
     backgroundColor: colors.panel,
     borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderRadius: radius.md,
-    paddingHorizontal: 12,
-    minHeight: 46,
-    justifyContent: 'center',
+    paddingLeft: spacing.lg,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   inputWrapFocused: {
     borderColor: colors.goldBorderStrong,
@@ -56,10 +89,13 @@ export const discoveryStyles = StyleSheet.create({
   },
   inputDisabled: { opacity: 0.55 },
   input: {
+    flex: 1,
+    minWidth: 0,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 14,
-    paddingVertical: 10,
+    fontSize: 16,
+    paddingRight: spacing.sm,
+    paddingVertical: spacing.md,
   },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   item: {
@@ -91,12 +127,20 @@ const discoveryInputMotion = css.create({
 
 export function DiscoveryInput({
   label,
+  leadingIcon,
+  trailingAction,
+  ref,
   style,
   editable = true,
   onFocus,
   onBlur,
   ...inputProps
-}: TextInputProps & { label: string }) {
+}: TextInputProps & {
+  label: string;
+  leadingIcon?: keyof typeof Ionicons.glyphMap;
+  trailingAction?: ReactNode;
+  ref?: Ref<ComponentRef<typeof TextInput>>;
+}) {
   const [focused, setFocused] = useState(false);
   return (
     <Animated.View
@@ -106,12 +150,22 @@ export function DiscoveryInput({
         focused && discoveryStyles.inputWrapFocused,
         editable === false && discoveryStyles.inputDisabled,
       ]}>
+      {leadingIcon ? (
+        <Ionicons
+          accessible={false}
+          name={leadingIcon}
+          size={18}
+          color={focused ? colors.gold : colors.textSecondary}
+        />
+      ) : null}
       <TextInput
         {...inputProps}
+        ref={ref}
         accessibilityLabel={inputProps.accessibilityLabel ?? label}
         placeholder={inputProps.placeholder ?? label}
         placeholderTextColor={inputProps.placeholderTextColor ?? colors.textFaint}
-        selectionColor={colors.gold}
+        selectionColor={inputProps.selectionColor ?? colors.gold}
+        underlineColorAndroid="transparent"
         editable={editable}
         style={[discoveryStyles.input, style]}
         onFocus={(event) => {
@@ -123,17 +177,26 @@ export function DiscoveryInput({
           onBlur?.(event);
         }}
       />
+      {trailingAction}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
-  content: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, paddingBottom: 40, gap: 14 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  content: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.lg },
+  navigation: { alignItems: 'flex-start' },
   back: {
-    height: 40, width: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.panel, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+    height: touchTarget,
+    width: touchTarget,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.panel,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
   },
-  title: { flex: 1, color: colors.text, fontFamily: fonts.display, fontSize: 26, lineHeight: 30 },
+  heading: { gap: spacing.xs },
+  title: { color: colors.text, fontFamily: fonts.display, fontSize: 42, lineHeight: 45 },
+  lede: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 14, lineHeight: 21, maxWidth: 440 },
 });

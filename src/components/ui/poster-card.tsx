@@ -60,7 +60,12 @@ function PosterCardComponent({
   const statusLabel = badgeLabel || (
     release.kind === 'new' ? 'New' : release.kind === 'upcoming' ? `${release.days}d` : ''
   );
-  const metaBase = [typeLabel, releaseYear(movie.releaseDate)].filter(Boolean).join(' · ');
+  const year = movie.releaseDate ? releaseYear(movie.releaseDate) : null;
+  const metaBase = [
+    typeLabel,
+    year,
+    communityCount ? `${compactNumber(communityCount)} active` : null,
+  ].filter(Boolean).join(' · ');
   const showScore = !communityCount && movie.voteAverage > 0;
 
   function open() {
@@ -83,7 +88,7 @@ function PosterCardComponent({
       accessibilityRole="button"
       accessibilityLabel={[
         movie.title,
-        releaseYear(movie.releaseDate),
+        year,
         typeLabel,
         rank ? `ranked number ${rank}` : null,
         entry?.status === 'watched' ? 'watched' : entry?.status === 'watchlist' ? 'on your watchlist' : null,
@@ -111,7 +116,10 @@ function PosterCardComponent({
           />
         ) : (
           <View style={[StyleSheet.absoluteFill, styles.placeholder]}>
-            <Text style={styles.placeholderLetter}>{movie.title.slice(0, 1)}</Text>
+            <View style={styles.placeholderFrame} />
+            <Text style={styles.placeholderLetter}>
+              {String.fromCodePoint(movie.title.trim().codePointAt(0) ?? 0x2014).toUpperCase()}
+            </Text>
           </View>
         )}
 
@@ -150,21 +158,18 @@ function PosterCardComponent({
             <Text style={styles.reason} numberOfLines={2}>{reason}</Text>
           ) : subtitle ? (
             <Text style={styles.reason} numberOfLines={2}>{subtitle}</Text>
-          ) : (
+          ) : metaBase || showScore ? (
             <View style={styles.subRow}>
-              <Text style={styles.sub} numberOfLines={1}>
-                {metaBase}
-                {communityCount ? ` · ${compactNumber(communityCount)} active` : ''}
-              </Text>
+              {metaBase ? <Text style={styles.sub} numberOfLines={1}>{metaBase}</Text> : null}
               {showScore ? (
                 <>
-                  <View style={styles.subDot} />
-                  <Ionicons name="star" size={9} color={colors.gold} />
+                  {metaBase ? <View style={styles.subDot} /> : null}
+                  <Ionicons name="star" size={10} color={colors.gold} />
                   <Text style={styles.subScore}>{formatScore(movie.voteAverage)}</Text>
                 </>
               ) : null}
             </View>
-          )}
+          ) : null}
         </View>
       ) : null}
     </PressScale>
@@ -195,10 +200,10 @@ export const PosterCard = memo(PosterCardComponent);
 const styles = StyleSheet.create({
   posterWrap: {
     width: '100%',
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     overflow: 'hidden',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: colors.border,
   },
   placeholder: {
@@ -206,10 +211,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.panelRaised,
   },
+  placeholderFrame: {
+    position: 'absolute',
+    top: '14%',
+    bottom: '14%',
+    left: '14%',
+    right: '14%',
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    borderRadius: radius.sm,
+  },
   placeholderLetter: {
-    color: colors.textFaint,
-    fontFamily: fonts.display,
-    fontSize: 44,
+    color: colors.gold,
+    fontFamily: fonts.displayItalic,
+    fontSize: 48,
   },
   rank: {
     position: 'absolute',
@@ -221,9 +236,9 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(8,8,11,0.7)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.55)',
+    backgroundColor: colors.inkGlass,
+    borderWidth: 1,
+    borderColor: colors.goldBorderStrong,
   },
   rankTop: {
     backgroundColor: colors.gold,
@@ -265,14 +280,14 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   meta: {
-    marginTop: 6,
+    marginTop: 8,
     gap: 2,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.semibold,
     fontSize: 13,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   subRow: {
     flexDirection: 'row',
@@ -319,8 +334,8 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(8,8,11,0.66)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: colors.inkGlass,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
   },
 });

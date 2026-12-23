@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AuthFeedback } from '@/components/ui/auth-page';
 import { Avatar } from '@/components/ui/avatar';
 import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -45,7 +47,14 @@ export default function SettingsScreen() {
   const settingsWrite = useRef(false);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [unblockError, setUnblockError] = useState('');
   const [unblockingId, setUnblockingId] = useState<string | null>(null);
+  const contentInsets = {
+    paddingTop: insets.top + spacing.lg,
+    paddingBottom: insets.bottom + spacing.xxxl,
+    paddingLeft: Math.max(spacing.xl, insets.left),
+    paddingRight: Math.max(spacing.xl, insets.right),
+  };
 
   async function update(patch: Partial<UserSettings>) {
     if (settingsWrite.current || !settingsQuery.data) return;
@@ -118,6 +127,7 @@ export default function SettingsScreen() {
   async function unblock(person: BlockedUser) {
     if (unblockingId !== null) return;
     setUnblockingId(person.id);
+    setUnblockError('');
     try {
       await api('/api/blocks', { method: 'POST', body: { userId: person.id, blocked: false } });
       blocksQuery.setData({
@@ -125,7 +135,7 @@ export default function SettingsScreen() {
       });
       triggerHaptic('success');
     } catch (error) {
-      setActionError(
+      setUnblockError(
         error instanceof Error ? `Could not unblock: ${error.message}` : 'Could not unblock. Try again.',
       );
       triggerHaptic('error');
@@ -138,52 +148,56 @@ export default function SettingsScreen() {
     if (authLoading) {
       return (
         <View style={[styles.center, { paddingTop: insets.top }]}>
-          <ActivityIndicator color={colors.gold} />
+          <ActivityIndicator accessibilityLabel="Checking your account" color={colors.gold} />
         </View>
       );
     }
     return (
-      <View style={[styles.center, { paddingTop: insets.top }]}>
-        <Text style={styles.emptyText}>Sign in to manage your account.</Text>
-        <PressScale
-          accessibilityRole="button"
-          accessibilityLabel="Sign in"
-          haptic="selection"
-          hitSlop={4}
-          onPress={() => router.push('/sign-in')}
-          style={styles.primaryButton}>
-          <Text style={styles.primaryButtonText}>Sign in</Text>
-        </PressScale>
-        <View style={styles.signedOutLegal}>
-          <PressScale
-            accessibilityRole="link"
-            haptic="selection"
-            onPress={() => router.push('/legal/privacy')}
-            style={styles.signedOutLegalLink}>
-            <Text style={styles.signedOutLegalText}>Privacy Policy</Text>
-          </PressScale>
-          <PressScale
-            accessibilityRole="link"
-            haptic="selection"
-            onPress={() => router.push('/legal/terms')}
-            style={styles.signedOutLegalLink}>
-            <Text style={styles.signedOutLegalText}>Terms of Use</Text>
-          </PressScale>
-          <PressScale
-            accessibilityRole="link"
-            haptic="selection"
-            onPress={() => router.push('/legal/about')}
-            style={styles.signedOutLegalLink}>
-            <Text style={styles.signedOutLegalText}>About & support</Text>
-          </PressScale>
-          <PressScale
-            accessibilityRole="link"
-            haptic="selection"
-            onPress={() => router.push('/legal/delete-account')}
-            style={styles.signedOutLegalLink}>
-            <Text style={styles.signedOutLegalText}>Delete your account</Text>
-          </PressScale>
-        </View>
+      <View style={styles.root}>
+        <ScrollView contentContainerStyle={[styles.content, contentInsets]}>
+          <SettingsHeader />
+          <View style={styles.signedOutCard}>
+            <Text style={styles.subtitle}>Sign in to manage your account, privacy and notifications.</Text>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Sign in"
+              haptic="selection"
+              onPress={() => router.push('/sign-in')}
+              style={styles.primaryButton}>
+              <Text style={styles.primaryButtonText}>Sign in</Text>
+            </PressScale>
+          </View>
+          <View style={styles.signedOutLegal}>
+            <PressScale
+              accessibilityRole="link"
+              haptic="selection"
+              onPress={() => router.push('/legal/privacy')}
+              style={styles.signedOutLegalLink}>
+              <Text style={styles.signedOutLegalText}>Privacy Policy</Text>
+            </PressScale>
+            <PressScale
+              accessibilityRole="link"
+              haptic="selection"
+              onPress={() => router.push('/legal/terms')}
+              style={styles.signedOutLegalLink}>
+              <Text style={styles.signedOutLegalText}>Terms of Use</Text>
+            </PressScale>
+            <PressScale
+              accessibilityRole="link"
+              haptic="selection"
+              onPress={() => router.push('/legal/about')}
+              style={styles.signedOutLegalLink}>
+              <Text style={styles.signedOutLegalText}>About & support</Text>
+            </PressScale>
+            <PressScale
+              accessibilityRole="link"
+              haptic="selection"
+              onPress={() => router.push('/legal/delete-account')}
+              style={styles.signedOutLegalLink}>
+              <Text style={styles.signedOutLegalText}>Delete your account</Text>
+            </PressScale>
+          </View>
+        </ScrollView>
       </View>
     );
   }
@@ -192,25 +206,9 @@ export default function SettingsScreen() {
     return (
       <View style={styles.root}>
         <ScrollView
-          contentContainerStyle={[
-            styles.content,
-            { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 48 },
-          ]}
+          contentContainerStyle={[styles.content, contentInsets]}
           showsVerticalScrollIndicator={false}>
-          <View style={styles.topBar}>
-            <PressScale
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              haptic="selection"
-              hitSlop={4}
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
-              style={styles.back}>
-              <Ionicons name="arrow-back" size={19} color={colors.text} />
-            </PressScale>
-            <Text style={styles.topTitle}>Settings</Text>
-            <View style={styles.placeholder} />
-          </View>
-          <Skeleton width="72%" height={28} />
+          <SettingsHeader subtitle="Manage what you share, how you’re notified, and your account data." />
           {[0, 1, 2].map((section) => (
             <View key={section} style={styles.section}>
               <Skeleton width={82} height={10} />
@@ -236,46 +234,30 @@ export default function SettingsScreen() {
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 48 },
-        ]}
+        contentContainerStyle={[styles.content, contentInsets]}
         showsVerticalScrollIndicator={false}>
-        <View style={styles.topBar}>
-          <PressScale
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            haptic="selection"
-            hitSlop={4}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
-            style={styles.back}>
-            <Ionicons name="arrow-back" size={19} color={colors.text} />
-          </PressScale>
-          <Text style={styles.topTitle}>Settings</Text>
-          <View style={styles.placeholder}>
-            {savingSettings ? (
-              <ActivityIndicator accessibilityLabel="Saving settings" color={colors.gold} size="small" />
+        <SettingsHeader
+          subtitle="Manage what you share, how you’re notified, and your account data."
+          saving={savingSettings}
+        />
+
+        {settingsQuery.error || settingsError ? (
+          <View style={styles.feedback}>
+            <AuthFeedback message={settingsQuery.error ?? settingsError} />
+            {settingsQuery.error ? (
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading privacy settings"
+                haptic="selection"
+                onPress={settingsQuery.refresh}
+                style={styles.ghostButton}>
+                <Text style={styles.ghostButtonText}>Retry loading privacy settings</Text>
+              </PressScale>
             ) : null}
           </View>
-        </View>
-
-        <Text accessibilityRole="header" style={styles.title}>Your account,{'\n'}your rules.</Text>
+        ) : null}
 
         <Section title="Privacy">
-          {settingsQuery.error || settingsError ? (
-            <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>{settingsQuery.error ?? settingsError}</Text>
-          ) : null}
-          {settingsQuery.error ? (
-            <PressScale
-              accessibilityRole="button"
-              accessibilityLabel="Retry loading privacy settings"
-              haptic="selection"
-              hitSlop={4}
-              onPress={settingsQuery.refresh}
-              style={styles.ghostButton}>
-              <Text style={styles.ghostButtonText}>Retry loading privacy settings</Text>
-            </PressScale>
-          ) : null}
           <ToggleRow
             icon="globe-outline"
             label="Public profile"
@@ -304,7 +286,9 @@ export default function SettingsScreen() {
             disabled={savingSettings || !settingsQuery.data}
             onValueChange={(value) => void update({ showWatchTime: value })}
           />
-          <Divider />
+        </Section>
+
+        <Section title="Notifications">
           <ToggleRow
             icon="chatbubble-ellipses-outline"
             label="Tag notifications"
@@ -334,11 +318,10 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="Blocked people">
+          {unblockError ? <View style={styles.insetFeedback}><AuthFeedback message={unblockError} /></View> : null}
           {blocksQuery.error && !blocksQuery.data ? (
-            <View>
-              <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>
-                Couldn’t load blocked people. {blocksQuery.error}
-              </Text>
+            <View style={styles.insetFeedback}>
+              <AuthFeedback message={`Couldn’t load blocked people. ${blocksQuery.error}`} />
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Retry loading blocked people"
@@ -414,7 +397,7 @@ export default function SettingsScreen() {
             onPress={() => void exportData()}
             busy={saving}
           />
-          {exportError ? <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>{exportError}</Text> : null}
+          {exportError ? <View style={styles.insetFeedback}><AuthFeedback message={exportError} /></View> : null}
           <Divider />
           <ActionRow
             icon="trash-outline"
@@ -424,10 +407,10 @@ export default function SettingsScreen() {
             onPress={() => void confirmDelete()}
             busy={deleting}
           />
-          {actionError ? <Text accessibilityLiveRegion="polite" style={styles.emptyRow}>{actionError}</Text> : null}
+          {actionError ? <View style={styles.insetFeedback}><AuthFeedback message={actionError} /></View> : null}
         </Section>
 
-        <Section title="Legal">
+        <Section title="Support & legal">
           <ActionRow
             icon="shield-checkmark-outline"
             label="Privacy Policy"
@@ -473,6 +456,29 @@ export default function SettingsScreen() {
   );
 }
 
+function SettingsHeader({ subtitle, saving }: { subtitle?: string; saving?: boolean }) {
+  return (
+    <View style={styles.heading}>
+      <View style={styles.topBar}>
+        <PressScale
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          haptic="selection"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+          style={styles.back}>
+          <Ionicons name="arrow-back" size={19} color={colors.text} />
+        </PressScale>
+        {saving ? (
+          <ActivityIndicator accessibilityLabel="Saving settings" color={colors.gold} size="small" />
+        ) : null}
+      </View>
+      <Text style={styles.eyebrow}>Your account</Text>
+      <Text accessibilityRole="header" style={styles.title}>Settings</Text>
+      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+    </View>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
@@ -506,13 +512,15 @@ function ToggleRow({
       </View>
       <Switch
         accessibilityLabel={label}
+        accessibilityHint={hint}
         disabled={disabled}
         value={value}
         onValueChange={(next) => {
           if (!disabled) onValueChange(next);
         }}
-        trackColor={{ false: colors.panelRaised, true: 'rgba(233,182,76,0.55)' }}
-        thumbColor={value ? colors.gold : colors.textFaint}
+        trackColor={{ false: colors.panelRaised, true: colors.goldBorderStrong }}
+        thumbColor={Platform.OS !== 'web' && value ? colors.gold : colors.textFaint}
+        {...(Platform.OS === 'web' ? { activeThumbColor: colors.gold } : undefined)}
         ios_backgroundColor={colors.panelRaised}
       />
     </View>
@@ -563,44 +571,40 @@ function Divider() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
-  content: { paddingHorizontal: 20, gap: 18 },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: spacing.xl },
   center: { flex: 1, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  emptyText: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13 },
+  heading: { gap: spacing.sm },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: spacing.lg,
   },
   back: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  placeholder: { width: 38 },
-  topTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
   },
-  title: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 31,
-    letterSpacing: -0.2,
-    marginTop: spacing.xs,
-  },
-  section: { gap: 6 },
+  title: { color: colors.text, fontFamily: fonts.display, fontSize: 42, lineHeight: 44 },
+  subtitle: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
+  section: { gap: spacing.sm },
   sectionTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 17,
-    lineHeight: 21,
+    fontSize: 25,
+    lineHeight: 30,
   },
   sectionBody: {
     borderRadius: radius.lg,
@@ -613,27 +617,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    minHeight: 62,
   },
   rowText: { flex: 1, gap: 2 },
-  rowLabel: { color: colors.text, fontFamily: fonts.medium, fontSize: 13 },
-  rowHint: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11, lineHeight: 15 },
+  rowLabel: { color: colors.text, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19 },
+  rowHint: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
   dangerText: { color: colors.danger },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
-    marginLeft: 40,
+    marginHorizontal: spacing.lg,
   },
   emptyRow: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 17,
-    padding: 12,
+    fontSize: 14,
+    lineHeight: 21,
+    padding: spacing.lg,
   },
-  loading: { paddingVertical: 24 },
+  feedback: { alignItems: 'flex-start', gap: spacing.sm },
+  insetFeedback: { padding: spacing.md, gap: spacing.sm, alignItems: 'flex-start' },
   personRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -644,7 +649,7 @@ const styles = StyleSheet.create({
   personText: { flex: 1, gap: 1 },
   ghostButton: {
     paddingHorizontal: 11,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
@@ -657,15 +662,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 44,
+    minHeight: 48,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,114,104,0.35)',
-    backgroundColor: 'rgba(255,114,104,0.07)',
+    borderColor: colors.border,
+    backgroundColor: colors.dangerTint,
   },
   signOutText: { color: colors.danger, fontFamily: fonts.semibold, fontSize: 12.5 },
   primaryButton: {
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: 18,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -673,16 +678,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
   },
   primaryButtonText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 12.5 },
-  signedOutLegal: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingHorizontal: 20 },
+  signedOutCard: {
+    gap: spacing.lg,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.panel,
+  },
+  signedOutLegal: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   signedOutLegalLink: {
     paddingHorizontal: 11,
-    minHeight: 36,
+    minHeight: 44,
     justifyContent: 'center',
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderStrong,
   },
-  signedOutLegalText: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 10.5 },
+  signedOutLegalText: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 13 },
   footer: {
     color: colors.textFaint,
     fontFamily: fonts.body,

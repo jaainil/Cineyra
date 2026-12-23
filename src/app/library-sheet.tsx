@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +19,7 @@ import { ReviewCard } from '@/components/ui/review-card';
 import { PosterGridSkeleton, Skeleton } from '@/components/ui/skeleton';
 import { colors, fonts, radius } from '@/constants/tokens';
 import { useLibrary } from '@/lib/library-context';
+import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useAccountData } from '@/lib/account-data';
 import { api } from '@/lib/api';
 import type { Review } from '@/types/movie';
@@ -44,13 +44,13 @@ const SEGMENTS: Record<
   watched: {
     title: 'Watched',
     emptyTitle: 'Nothing watched yet',
-    emptyBody: 'Mark a film as watched and it will live here.',
+    emptyBody: 'Mark a film or series as watched and it will live here.',
     icon: 'checkmark-circle-outline',
   },
   favorites: {
     title: 'Favourites',
     emptyTitle: 'No favourites yet',
-    emptyBody: 'Tap the heart on a film to save it here.',
+    emptyBody: 'Tap the heart on a film or series to save it here.',
     icon: 'heart-outline',
   },
 };
@@ -134,9 +134,12 @@ function ReviewsSheet() {
             onAction={refreshProfile}
           />
         ) : (
-          <Text style={discoveryStyles.body}>
-            Your published reviews will appear here.
-          </Text>
+          <EmptyState
+            compact
+            icon="create-outline"
+            title="No reviews yet"
+            body="Your published reviews will appear here."
+          />
         )
       ) : null}
       {!exhausted && reviews.length < (profile?.stats.reviews ?? 0) && (
@@ -171,8 +174,8 @@ function MoviesSheet({ requested }: { requested: string }) {
   const config = SEGMENTS[segment];
 
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const { entries, refresh, isLoading } = useLibrary();
+  const { width } = useLayoutDimensions();
+  const { entries, refresh, isLoading, loadError } = useLibrary();
   const [refreshing, setRefreshing] = useState(false);
 
   const all = useMemo(() => Object.values(entries), [entries]);
@@ -201,6 +204,7 @@ function MoviesSheet({ requested }: { requested: string }) {
         <View style={styles.handle} />
         <View style={styles.topBar}>
           <View style={styles.heading}>
+            <Text style={styles.eyebrow}>Your library</Text>
             <Text accessibilityRole="header" style={styles.title}>{config.title}</Text>
           </View>
           <PressScale
@@ -214,10 +218,12 @@ function MoviesSheet({ requested }: { requested: string }) {
           </PressScale>
         </View>
 
-        <Text style={styles.count}>
-          {list.length} {list.length === 1 ? 'title' : 'titles'}
-          {isLoading ? ' · syncing' : ''}
-        </Text>
+        {list.length ? (
+          <Text style={styles.count}>
+            {list.length} {list.length === 1 ? 'title' : 'titles'}
+            {isLoading ? ' · syncing' : ''}
+          </Text>
+        ) : null}
 
         <FlatList
           key={`sheet-${columns}`}
@@ -247,13 +253,22 @@ function MoviesSheet({ requested }: { requested: string }) {
                 rowGap={GRID_ROW_GAP}
                 count={columns * 2}
               />
+            ) : loadError && !all.length ? (
+              <EmptyState
+                compact
+                icon="cloud-offline-outline"
+                title="Couldn’t sync your library"
+                body={loadError}
+                actionLabel="Retry"
+                onAction={() => void refresh()}
+              />
             ) : (
               <EmptyState
                 compact
                 icon={config.icon}
                 title={config.emptyTitle}
                 body={config.emptyBody}
-                actionLabel="Browse films"
+                actionLabel="Discover titles"
                 onAction={() => {
                   router.back();
                   router.push('/discover');
@@ -290,18 +305,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  heading: { flex: 1, gap: 2 },
+  heading: { flex: 1, gap: 3 },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 31,
+    fontSize: 36,
+    lineHeight: 40,
     letterSpacing: -0.2,
   },
   close: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -342,7 +364,7 @@ const styles = StyleSheet.create({
   reviewsSkeletonLines: { flex: 1, gap: 6, paddingTop: 2 },
   reviewLoadError: { gap: 8, alignItems: 'flex-start' },
   retryInline: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,

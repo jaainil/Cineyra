@@ -173,7 +173,9 @@ export const ReviewCard = memo(function ReviewCard({
 
   const isReel = variant === 'reel';
   const poster = posterUrl(review.posterPath, 'w185');
-  const canExpand = isReel ? review.body.length > 170 : !showTitle && review.body.length > 150;
+  const year = releaseYear(review.releaseDate);
+  const kind = review.mediaType === 'tv' ? 'Series' : 'Film';
+  const canExpand = review.body.length > (isReel ? 170 : compact ? 100 : 150);
   const hasTags =
     !!review.verdict ||
     !!review.vibes?.length ||
@@ -268,16 +270,16 @@ export const ReviewCard = memo(function ReviewCard({
           </PressScale>
           <View style={styles.reelHeaderRight}>
             <View
+              accessible
               accessibilityLabel={`Rated ${review.rating.toFixed(1)} out of 10`}
               style={styles.reelRating}>
               <Ionicons name="star" size={10} color={colors.gold} />
-              <Text style={styles.reelRatingText}>{review.rating.toFixed(1)}</Text>
+              <Text style={styles.reelRatingText}>{review.rating.toFixed(1)}/10</Text>
             </View>
             <PressScale
               accessibilityRole="button"
               accessibilityLabel="Review options"
               haptic="selection"
-              hitSlop={10}
               onPress={openMenu}
               style={styles.menuButton}>
               <Ionicons name="ellipsis-horizontal" size={15} color={colors.textFaint} />
@@ -315,7 +317,7 @@ export const ReviewCard = memo(function ReviewCard({
               scaleTo={0.98}
               onPress={openTitle}>
               <Text style={styles.reelKind}>
-                {review.mediaType === 'tv' ? 'Series' : 'Film'} · {releaseYear(review.releaseDate)}
+                {kind}{year ? ` · ${year}` : ''}
               </Text>
               <Text style={styles.reelMovieTitle} numberOfLines={2}>
                 {review.title}
@@ -466,7 +468,6 @@ export const ReviewCard = memo(function ReviewCard({
             accessibilityRole="button"
             accessibilityLabel="Review options"
             haptic="selection"
-            hitSlop={10}
             onPress={openMenu}
             style={styles.menuButton}>
             <Ionicons name="ellipsis-horizontal" size={15} color={colors.textFaint} />
@@ -504,10 +505,10 @@ export const ReviewCard = memo(function ReviewCard({
               haptic="selection"
               scaleTo={0.98}
               onPress={openTitle}>
-              <Text style={styles.movieTitle} numberOfLines={1}>
+              <Text style={styles.movieTitle} numberOfLines={2}>
                 {review.title}
               </Text>
-              <Text style={styles.movieMeta}>{releaseYear(review.releaseDate)}</Text>
+              <Text style={styles.movieMeta}>{kind}{year ? ` · ${year}` : ''}</Text>
             </PressScale>
             <PressScale
               accessibilityRole="button"
@@ -640,26 +641,21 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   cardCompact: {
-    backgroundColor: 'rgba(18,18,23,0.86)',
+    backgroundColor: colors.panelInset,
   },
   cardInline: {
     backgroundColor: colors.panel,
-    borderRadius: radius.xl,
-    borderColor: 'rgba(246,243,234,0.11)',
+    borderRadius: radius.lg,
+    borderColor: colors.border,
     padding: 14,
     gap: 11,
   },
   reelCard: {
     backgroundColor: colors.panel,
-    borderRadius: radius.xl,
+    borderRadius: radius.lg,
     borderColor: colors.border,
     padding: 16,
     gap: 13,
-    shadowColor: '#000',
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
   },
   reelHeader: {
     flexDirection: 'row',
@@ -721,15 +717,15 @@ const styles = StyleSheet.create({
   reelMovieTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 21,
-    lineHeight: 24,
+    fontSize: 25,
+    lineHeight: 28,
     letterSpacing: -0.1,
   },
   reelReviewBody: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
+    fontSize: 14,
+    lineHeight: 22,
     marginTop: 2,
   },
   reelFooter: {
@@ -741,6 +737,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   reelLikeButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -761,6 +758,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
   },
   reelFilmButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -786,6 +784,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   author: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
@@ -800,9 +799,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   menuButton: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -814,7 +813,7 @@ const styles = StyleSheet.create({
   handle: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   body: {
     flexDirection: 'row',
@@ -836,8 +835,9 @@ const styles = StyleSheet.create({
   },
   movieTitle: {
     color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13.5,
+    fontFamily: fonts.display,
+    fontSize: 21,
+    lineHeight: 24,
   },
   movieMeta: {
     color: colors.textFaint,
@@ -856,6 +856,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   readMore: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
@@ -902,7 +903,7 @@ const styles = StyleSheet.create({
   tagText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 11,
   },
   genreRatingScore: {
     color: colors.gold,
@@ -918,6 +919,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   likeButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -933,6 +935,7 @@ const styles = StyleSheet.create({
     color: colors.crimson,
   },
   filmButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,

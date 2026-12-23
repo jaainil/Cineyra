@@ -21,6 +21,7 @@ function LibraryCardComponent({
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const posterSize = width <= 110 ? 'w185' : width <= 170 ? 'w342' : 'w500';
   const uri = posterUrl(entry.posterPath, posterSize);
+  const year = entry.releaseDate ? releaseYear(entry.releaseDate) : null;
 
   function open() {
     const hero = posterUrl(entry.posterPath, 'w500');
@@ -34,7 +35,7 @@ function LibraryCardComponent({
       accessibilityRole="button"
       accessibilityLabel={[
         entry.title,
-        releaseYear(entry.releaseDate),
+        year,
         entry.mediaType === 'tv' ? 'series' : 'film',
         entry.status === 'watched' ? 'watched' : 'on your watchlist',
         entry.favorite ? 'favourite' : null,
@@ -61,7 +62,7 @@ function LibraryCardComponent({
         )}
         {entry.favorite ? (
           <View style={styles.heart}>
-            <Ionicons name="heart" size={11} color={colors.ink} />
+            <Ionicons name="heart" size={12} color={colors.text} />
           </View>
         ) : null}
         {entry.rating ? (
@@ -81,7 +82,7 @@ function LibraryCardComponent({
       </Text>
       <Text style={styles.cardSub}>
         {entry.mediaType === 'tv' ? 'Series' : 'Film'}
-        {releaseYear(entry.releaseDate) ? ` · ${releaseYear(entry.releaseDate)}` : ''}
+        {year ? ` · ${year}` : ''}
       </Text>
     </PressScale>
   );
@@ -109,7 +110,9 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: colors.crimson,
+    backgroundColor: colors.inkGlass,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -122,21 +125,22 @@ const styles = StyleSheet.create({
     gap: 3,
     paddingHorizontal: 6,
     paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: 'rgba(8,8,11,0.75)',
+    borderRadius: radius.pill,
+    backgroundColor: colors.overlay,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: colors.borderStrong,
   },
   userRatingText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 9,
+    fontSize: 10,
+    fontVariant: ['tabular-nums'],
   },
   cardTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 13,
+    lineHeight: 17,
     marginTop: 8,
   },
   cardSub: {

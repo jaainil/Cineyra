@@ -49,6 +49,8 @@ try {
 
   browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(`${page.url()}: ${error.message}`));
   const user = { id: '00000000-0000-4000-8000-000000000001', name: 'Fixture Viewer', email: 'viewer@example.test', emailVerified: true };
   const other = { id: '00000000-0000-4000-8000-000000000002', username: 'fixtureauthor', displayName: 'Fixture Author' };
   const time = new Date().toISOString();
@@ -177,6 +179,7 @@ try {
   await page.getByText('Sign out', { exact: true }).click();
   await page.getByRole('tab', { name: 'Library' }).click();
   await page.getByText('Your watchlist, watched films and ratings.', { exact: true }).waitFor();
+  await page.getByRole('tab', { name: 'Library', selected: true }).waitFor();
   assert.equal(await page.getByText('Fixture film', { exact: true }).count(), 0);
 
   for (const width of [320, 390, 840, 1280]) {
@@ -195,6 +198,7 @@ try {
       assert.equal(scrollWidth, width, `${path} page width at ${width}px`);
     }
   }
+  assert.deepEqual(pageErrors, [], 'No browser errors during hydration and navigation');
   console.log('Production web smoke passed: catalog, sign-in, tags, reminders, library, reports, export, sign-out, and responsive layouts.');
 } finally {
   if (browser) await browser.close();

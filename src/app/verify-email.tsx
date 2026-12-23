@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { AuthButton, AuthLink, AuthPage } from '@/components/ui/auth-page';
-import { colors, fonts } from '@/constants/tokens';
+import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { authClient } from '@/lib/auth-client';
 import { useAuth } from '@/lib/auth-context';
 
@@ -49,15 +49,19 @@ export default function VerifyEmailScreen() {
 
   return (
     <AuthPage
-      title={state === 'error' ? 'Link expired.' : 'Check your inbox.'}
+      title={state === 'error' ? 'Link unavailable.' : state === 'ok' ? 'Email verified.' : 'Verifying your email.'}
       subtitle={
         state === 'ok'
           ? 'Your email is verified. Sign in to finish setting up your diary.'
           : state === 'checking'
-            ? 'Verifying your email now.'
+            ? 'We’re checking the verification link you opened.'
             : 'This verification link is invalid or has expired. Request a fresh one from the sign-in screen.'
       }>
-      <View style={styles.status}>
+      <View
+        accessibilityRole={state === 'error' ? 'alert' : undefined}
+        accessibilityLiveRegion="polite"
+        accessibilityState={{ busy: state === 'checking' }}
+        style={styles.status}>
         {state === 'checking' ? (
           <ActivityIndicator color={colors.gold} />
         ) : (
@@ -67,10 +71,7 @@ export default function VerifyEmailScreen() {
             color={state === 'ok' ? colors.success : colors.danger}
           />
         )}
-        <Text
-          accessibilityRole={state === 'error' ? 'alert' : undefined}
-          accessibilityLiveRegion="polite"
-          style={styles.statusText}>
+        <Text style={styles.statusText}>
           {state === 'checking'
             ? 'One moment…'
             : state === 'ok'
@@ -87,7 +88,7 @@ export default function VerifyEmailScreen() {
           />
           {state === 'error' ? (
             <AuthLink
-              label="Send me a new link"
+              label="Forgot your password?"
               onPress={() => router.replace('/forgot-password')}
             />
           ) : null}
@@ -99,13 +100,19 @@ export default function VerifyEmailScreen() {
 
 const styles = StyleSheet.create({
   status: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 24,
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.panelInset,
   },
   statusText: {
-    color: colors.textSecondary,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
+    flex: 1,
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 14,
   },
 });

@@ -40,7 +40,7 @@ export function AuthWall({ title, subtitle, bullets }: AuthWallProps) {
           />
         ))}
         <LinearGradient
-          colors={['rgba(11,10,8,0.62)', 'rgba(11,10,8,0.94)', colors.ink]}
+          colors={[colors.overlay, colors.ink, colors.ink]}
           locations={[0, 0.55, 1]}
           style={StyleSheet.absoluteFill}
         />
@@ -65,7 +65,8 @@ export function AuthWall({ title, subtitle, bullets }: AuthWallProps) {
           </View>
 
           <View style={styles.hero}>
-            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.eyebrow}>Your film diary</Text>
+            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
 
             {bullets?.length ? (
@@ -73,7 +74,7 @@ export function AuthWall({ title, subtitle, bullets }: AuthWallProps) {
                 {bullets.map((bullet) => (
                   <View key={bullet} style={styles.bulletRow}>
                     <View style={styles.bulletDot}>
-                      <Ionicons name="checkmark" size={11} color={colors.ink} />
+                      <Ionicons name="checkmark" size={11} color={colors.gold} />
                     </View>
                     <Text style={styles.bulletText}>{bullet}</Text>
                   </View>
@@ -86,7 +87,7 @@ export function AuthWall({ title, subtitle, bullets }: AuthWallProps) {
               accessibilityLabel="Create your account"
               haptic="selection"
               hitSlop={4}
-              onPress={() => router.push('/sign-in')}
+              onPress={() => router.push('/sign-in?mode=signup')}
               style={styles.cta}>
               <Text style={styles.ctaText}>Create your account</Text>
               <Ionicons name="arrow-forward" size={16} color={colors.ink} />
@@ -107,7 +108,6 @@ export function AuthWall({ title, subtitle, bullets }: AuthWallProps) {
               <PressScale
                 accessibilityRole="link"
                 haptic="selection"
-                hitSlop={10}
                 onPress={() => router.push('/legal/privacy')}
                 style={styles.legalLink}>
                 <Text style={styles.legalText}>Privacy</Text>
@@ -116,7 +116,6 @@ export function AuthWall({ title, subtitle, bullets }: AuthWallProps) {
               <PressScale
                 accessibilityRole="link"
                 haptic="selection"
-                hitSlop={10}
                 onPress={() => router.push('/legal/terms')}
                 style={styles.legalLink}>
                 <Text style={styles.legalText}>Terms</Text>
@@ -125,7 +124,6 @@ export function AuthWall({ title, subtitle, bullets }: AuthWallProps) {
               <PressScale
                 accessibilityRole="link"
                 haptic="selection"
-                hitSlop={10}
                 onPress={() => router.push('/legal/about')}
                 style={styles.legalLink}>
                 <Text style={styles.legalText}>About & support</Text>
@@ -142,6 +140,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.ink,
+    overflow: 'hidden',
   },
   safe: { flex: 1 },
   poster: {
@@ -156,6 +155,9 @@ const styles = StyleSheet.create({
   posterC: { top: 150, left: 90, opacity: 0.12 },
   content: {
     flexGrow: 1,
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
     paddingHorizontal: spacing.xl,
   },
   brandRow: {
@@ -176,6 +178,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontFamily: fonts.bold,
     fontSize: 12,
+    letterSpacing: 1.2,
   },
   hero: {
     flex: 1,
@@ -183,18 +186,24 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginTop: spacing.xxxl,
   },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 34,
-    lineHeight: 37,
-    letterSpacing: -0.3,
+    fontSize: 42,
+    lineHeight: 44,
   },
   subtitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13.5,
-    lineHeight: 21,
+    fontSize: 15,
+    lineHeight: 23,
     maxWidth: 340,
   },
   bullets: {
@@ -210,14 +219,16 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: colors.gold,
+    backgroundColor: colors.goldTint,
     alignItems: 'center',
     justifyContent: 'center',
   },
   bulletText: {
+    flex: 1,
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 14,
+    lineHeight: 20,
   },
   cta: {
     flexDirection: 'row',
@@ -225,7 +236,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 7,
     backgroundColor: colors.gold,
-    height: 46,
+    minHeight: 48,
+    padding: spacing.md,
     borderRadius: radius.pill,
     marginTop: spacing.sm,
   },
@@ -236,7 +248,7 @@ const styles = StyleSheet.create({
   },
   secondaryWrap: { alignSelf: 'center' },
   secondary: {
-    minHeight: 40,
+    minHeight: 44,
     paddingVertical: 8,
     paddingHorizontal: 8,
     justifyContent: 'center',
@@ -248,12 +260,14 @@ const styles = StyleSheet.create({
   },
   legalRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
     marginTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
-  legalLink: { paddingVertical: 4, paddingHorizontal: 2 },
+  legalLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm },
   legalText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,

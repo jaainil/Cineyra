@@ -1,201 +1,171 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import {
-  FlatList,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  DetailBackButton,
+  DetailUnavailable,
+  detailPosterGrid,
+  detailStyles,
+} from '@/components/detail/detail-layout';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PosterCard } from '@/components/ui/poster-card';
 import { PressScale } from '@/components/ui/press-scale';
 import { Skeleton } from '@/components/ui/skeleton';
-import { colors, fonts, posterUrl, radius } from '@/constants/tokens';
+import { colors, fonts, posterUrl, radius, touchTarget } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
+import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
+import { countryName } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
 import type { CompanyDetail } from '@/types/movie';
 
-function param(value: string | string[] | undefined) {
-  return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
-}
-
 export default function CompanyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const companyId = Number(param(id));
+  const companyId = Number(id);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useLayoutDimensions();
+  const wide = width >= 720;
+  const stacked = !wide && fontScale >= 1.4;
+  const { columns, gap, cardWidth } = detailPosterGrid(width);
   const { getEntry } = useLibrary();
   const query = useApi<CompanyDetail>(
-    Number.isSafeInteger(companyId) ? `/api/companies/${companyId}` : null
+    Number.isSafeInteger(companyId) && companyId > 0 ? `/api/companies/${companyId}` : null
+  );
+  const company = query.data;
+  const topBar = (
+    <View style={[detailStyles.frame, styles.topBar, { paddingTop: insets.top + 8 }]}>
+      <DetailBackButton />
+    </View>
   );
 
-  const company = query.data;
-
   if (!company) {
-    if (query.isLoading) {
-      const fallbackCard = (Math.min(width, 1100) - 40 - 24) / 3;
+    if (!query.isLoading) {
       return (
-        <View style={styles.root}>
-          <View style={[styles.loading, { paddingTop: insets.top + 8 }]}>
-            <View style={styles.topBar}>
-              <Skeleton width={38} height={38} radius={19} />
-              <Skeleton width={110} height={11} />
-              <View style={styles.iconPlaceholder} />
-            </View>
-            <View style={styles.identity}>
-              <Skeleton width={76} height={76} radius={radius.lg} />
-              <View style={[styles.identityText, { gap: 8 }]}>
-                <Skeleton width="72%" height={22} />
-                <Skeleton width="48%" height={10} />
-              </View>
-            </View>
-            <Skeleton width="100%" height={64} radius={radius.lg} />
-            <View style={styles.loadingGrid}>
-              {[0, 1, 2].map((index) => (
-                <Skeleton
-                  key={index}
-                  width={fallbackCard}
-                  height={fallbackCard * 1.5}
-                  radius={radius.md}
-                />
-              ))}
-            </View>
-          </View>
-        </View>
+        <DetailUnavailable
+          error={query.error}
+          onRetry={query.refresh}
+          icon="business-outline"
+          retryTitle="Couldn’t load this studio"
+          missingTitle="Studio not found"
+          missingBody="This production house isn’t listed in the catalog."
+        />
       );
     }
     return (
-      <View style={styles.center}>
-        {query.error && !/not found/i.test(query.error) ? (
-          <EmptyState
-            icon="cloud-offline-outline"
-            title="Couldn’t load this studio"
-            body={query.error}
-            actionLabel="Retry"
-            onAction={query.refresh}
-          />
-        ) : (
-          <EmptyState
-            icon="business-outline"
-            title="Studio not found"
-            body="We could not load this production house right now."
-            actionLabel="Go back"
-            onAction={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          />
-        )}
+      <View style={detailStyles.root}>
+        {topBar}
+        <View
+          accessible
+          accessibilityLabel="Loading studio details"
+          accessibilityState={{ busy: true }}
+          style={[detailStyles.frame, styles.header]}>
+          <View style={[detailStyles.panel, styles.identity, wide && styles.identityWide, stacked && styles.identityStacked]}>
+            <Skeleton width={wide ? 118 : 78} height={wide ? 100 : 74} radius={radius.md} />
+            <View style={[styles.identityText, stacked && styles.identityTextStacked]}>
+              <Skeleton width={98} height={11} />
+              <Skeleton width="86%" height={wide ? 42 : 28} />
+              <Skeleton width="68%" height={12} />
+            </View>
+          </View>
+          <Skeleton width={140} height={20} />
+          <View style={[styles.skeletonGrid, { gap }]}>
+            {Array.from({ length: columns }, (_, index) => (
+              <Skeleton key={index} width={cardWidth} height={cardWidth * 1.5} radius={radius.md} />
+            ))}
+          </View>
+        </View>
       </View>
     );
   }
 
-  const columns = width > 1000 ? 5 : width > 700 ? 4 : 3;
-  const gap = 12;
-  const cardWidth =
-    (Math.min(width, 1100) - 40 - gap * (columns - 1)) / columns;
   const logo = posterUrl(company.logoPath, 'w185');
-  const meta = [company.originCountry, company.headquarters].filter(Boolean).join(' · ');
+  const origin = countryName(company.originCountry);
+  const location = [origin, company.headquarters].filter(Boolean).join(' · ');
+  const homepage = company.homepage;
+  const filmCount = company.movies.length;
 
   return (
-    <View style={styles.root}>
+    <View style={detailStyles.root}>
+      {topBar}
       <FlatList
-        key={`company-${columns}`}
+        key={columns}
         data={company.movies}
         numColumns={columns}
         keyExtractor={(movie) => String(movie.id)}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + 8, paddingBottom: 80 },
-        ]}
-        columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        contentContainerStyle={[detailStyles.frame, { paddingBottom: insets.bottom + 40 }]}
+        columnWrapperStyle={{ gap }}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={styles.header}>
-            <View style={styles.topBar}>
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel="Go back"
-                haptic="selection"
-                hitSlop={4}
-                onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-                style={styles.iconButton}>
-                <Ionicons name="arrow-back" size={19} color={colors.text} />
-              </PressScale>
-              <Text style={styles.topTitle}>Production house</Text>
-              <View style={styles.iconPlaceholder} />
-            </View>
-
-            <View style={styles.identity}>
-              {logo ? (
-                <View style={styles.logoWrap}>
+            <View style={[detailStyles.panel, styles.identity, wide && styles.identityWide, stacked && styles.identityStacked]}>
+              <View style={[styles.logoWrap, wide && styles.logoWide, !logo && styles.logoFallback]}>
+                {logo ? (
                   <Image
                     source={{ uri: logo }}
                     style={styles.logo}
                     contentFit="contain"
-                    transition={200}
+                    transition={150}
                     recyclingKey={`company:${company.id}`}
                   />
-                </View>
-              ) : (
-                <View style={[styles.logoWrap, styles.logoFallback]}>
-                  <Ionicons name="business" size={28} color={colors.textFaint} />
-                </View>
-              )}
-              <View style={styles.identityText}>
-                <Text accessibilityRole="header" style={styles.name}>{company.name}</Text>
-                {meta ? <Text style={styles.meta}>{meta}</Text> : null}
-                {company.homepage ? (
+                ) : (
+                  <Ionicons name="business-outline" size={28} color={colors.textFaint} />
+                )}
+              </View>
+              <View style={[styles.identityText, stacked && styles.identityTextStacked]}>
+                <Text style={detailStyles.eyebrow}>Production house</Text>
+                <Text accessibilityRole="header" style={[detailStyles.heading, styles.name, wide && styles.nameWide]}>
+                  {company.name}
+                </Text>
+                {location ? <Text style={styles.location}>{location}</Text> : null}
+                {homepage ? (
                   <PressScale
                     accessibilityRole="link"
                     accessibilityLabel="Open official website"
                     haptic="selection"
-                    hitSlop={8}
                     containerStyle={styles.websiteWrap}
                     onPress={() => {
-                      // Defense in depth: the API already filters to HTTPS,
-                      // but never hand a non-HTTPS scheme to the browser.
-                      try {
-                        if (new URL(company.homepage!).protocol === 'https:') {
-                          void WebBrowser.openBrowserAsync(company.homepage!);
-                        }
-                      } catch {
-                        // Ignore malformed homepage URLs.
-                      }
+                      if (homepage.startsWith('https://')) void WebBrowser.openBrowserAsync(homepage);
                     }}
                     style={styles.website}>
-                    <Ionicons name="open-outline" size={13} color={colors.gold} />
                     <Text style={styles.websiteText}>Official website</Text>
+                    <Ionicons name="open-outline" size={14} color={colors.gold} />
                   </PressScale>
                 ) : null}
               </View>
             </View>
 
             {company.description ? (
-              <View style={styles.section}>
-                <Text style={styles.description}>{company.description}</Text>
+              <View style={styles.description}>
+                <Text accessibilityRole="header" style={detailStyles.sectionTitle}>About the studio</Text>
+                <Text style={detailStyles.body}>{company.description}</Text>
               </View>
             ) : null}
 
             <View style={styles.sectionHead}>
-              <View style={styles.sectionHeadText}>
-                <Text accessibilityRole="header" style={styles.sectionTitle}>From this studio</Text>
-              </View>
-              <Text style={styles.count}>{company.movies.length}</Text>
+              <Text accessibilityRole="header" style={[detailStyles.sectionTitle, styles.sectionTitle]}>
+                From this studio
+              </Text>
+              <Text style={styles.count}>{filmCount} {filmCount === 1 ? 'film' : 'films'}</Text>
             </View>
           </View>
         }
         ListEmptyComponent={
-          <EmptyState
-            icon="film-outline"
-            title="No films listed"
-            body="We could not find any films for this production house."
-          />
+          <View style={detailStyles.panel}>
+            <EmptyState
+              compact
+              icon="film-outline"
+              title="No films listed"
+              body="We could not find any films for this production house."
+            />
+          </View>
         }
         renderItem={({ item }) => (
-          <PosterCard movie={item} width={cardWidth} entry={getEntry(item.id)} />
+          <View style={styles.gridItem}>
+            <PosterCard movie={item} width={cardWidth} entry={getEntry(item.id)} />
+          </View>
         )}
       />
     </View>
@@ -203,109 +173,43 @@ export default function CompanyScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ink },
-  center: {
-    flex: 1,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  content: { paddingHorizontal: 20 },
-  header: { gap: 18, paddingBottom: 18 },
-  loading: {
-    flex: 1,
-    paddingHorizontal: 20,
-    gap: 18,
-  },
-  loadingGrid: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  iconPlaceholder: { width: 38 },
-  topTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-  },
-  identity: {
-    flexDirection: 'row',
-    gap: 16,
-    alignItems: 'center',
-  },
+  topBar: { alignItems: 'flex-start', paddingBottom: 12 },
+  header: { gap: 26, paddingBottom: 14 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 14 },
+  identityWide: { gap: 24, padding: 22 },
+  identityStacked: { flexDirection: 'column', alignItems: 'stretch' },
   logoWrap: {
-    width: 76,
-    height: 76,
-    borderRadius: radius.lg,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    width: 78,
+    height: 74,
+    borderRadius: radius.md,
+    backgroundColor: colors.text,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 10,
   },
+  logoWide: { width: 118, height: 100 },
   logo: { width: '100%', height: '100%' },
-  logoFallback: { backgroundColor: colors.panel },
-  identityText: { flex: 1, gap: 5 },
-  name: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 24,
-    lineHeight: 27,
-  },
-  meta: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 10.5,
-  },
-  websiteWrap: { alignSelf: 'flex-start' },
-  website: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    minHeight: 28,
-  },
-  websiteText: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 11.5,
-  },
-  section: { gap: 8 },
-  description: {
-    color: colors.textSecondary,
-    fontFamily: fonts.body,
-    fontSize: 13,
-    lineHeight: 20,
-  },
+  logoFallback: { backgroundColor: colors.panelRaised },
+  identityText: { flex: 1, minWidth: 0, gap: 6 },
+  identityTextStacked: { flex: 0 },
+  name: { fontSize: 38, lineHeight: 40 },
+  nameWide: { fontSize: 58, lineHeight: 60 },
+  location: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 13, lineHeight: 18 },
+  websiteWrap: { alignSelf: 'flex-start', maxWidth: '100%' },
+  website: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: touchTarget },
+  websiteText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12.5, flexShrink: 1 },
+  description: { gap: 8, maxWidth: 680 },
   sectionHead: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
+    gap: 10,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
-  sectionHeadText: { gap: 2 },
-  sectionTitle: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 20,
-    lineHeight: 24,
-  },
-  count: {
-    color: colors.textFaint,
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-    paddingBottom: 4,
-  },
+  sectionTitle: { flexShrink: 1 },
+  count: { color: colors.textFaint, fontFamily: fonts.semibold, fontSize: 12 },
+  skeletonGrid: { flexDirection: 'row' },
+  gridItem: { marginBottom: 12 },
 });

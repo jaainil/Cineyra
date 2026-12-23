@@ -480,10 +480,19 @@ export default function OnboardingScreen() {
 
   const title = TITLES[stepKey];
   const subtitle = SUBTITLES[stepKey];
+  const isFinalStep = step === steps.length - 1;
+  const hasEmptySelection =
+    (stepKey === 'industries' && !industries.length) ||
+    (stepKey === 'languages' && !languages.length) ||
+    (stepKey === 'genres' && !genres.length) ||
+    (stepKey === 'moods' && !moods.length);
+  const nextLabel = isFinalStep
+    ? (isEdit ? 'Save taste' : 'Build my home')
+    : (hasEmptySelection ? 'Skip this step' : 'Continue');
 
   return (
     <View style={styles.root}>
-      <SafeAreaView edges={['top', 'bottom']} style={styles.safe}>
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safe}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}>
@@ -492,7 +501,6 @@ export default function OnboardingScreen() {
               accessibilityRole="button"
               accessibilityLabel="Go back"
               haptic="selection"
-              hitSlop={10}
               onPress={goBack}
               style={styles.iconButton}>
               <Ionicons name="arrow-back" size={19} color={colors.text} />
@@ -502,8 +510,8 @@ export default function OnboardingScreen() {
               accessibilityRole="button"
               accessibilityLabel={isEdit ? 'Cancel editing taste profile' : 'Skip taste setup'}
               haptic="selection"
-              hitSlop={10}
-              onPress={skip}>
+              onPress={skip}
+              style={styles.skipButton}>
               <Text style={styles.skip}>{isEdit ? 'Cancel' : 'Skip'}</Text>
             </PressScale>
           </View>
@@ -526,21 +534,24 @@ export default function OnboardingScreen() {
                 now: step + 1,
                 text: `Step ${step + 1} of ${steps.length}: ${steps[step]?.label ?? ''}`,
               }}
-              style={styles.progressRow}>
-              {steps.map((item, index) => (
-                <View key={item.key} style={styles.progressItem}>
+              style={styles.progress}>
+              <View style={styles.progressHeading}>
+                <Text style={styles.eyebrow}>{isEdit ? 'Taste profile' : 'Taste setup'}</Text>
+                <Text style={styles.progressLabel}>{step + 1} / {steps.length} · {steps[step]?.label}</Text>
+              </View>
+              <View style={styles.progressRow}>
+                {steps.map((item, index) => (
                   <Animated.View
+                    key={item.key}
                     style={[
                       styles.progressBar,
                       progressMotion.bar,
-                      index <= step && styles.progressBarActive,
+                      index < step && styles.progressBarComplete,
+                      index === step && styles.progressBarActive,
                     ]}
                   />
-                  <Text style={[styles.progressLabel, index === step && styles.progressLabelActive]}>
-                    {item.label}
-                  </Text>
-                </View>
-              ))}
+                ))}
+              </View>
             </View>
 
             <Animated.View key={stepKey} entering={stepEntering} style={styles.stepBody}>
@@ -554,35 +565,33 @@ export default function OnboardingScreen() {
                 <View style={styles.locationCard}>
                   <View style={styles.locationCardTop}>
                     <View style={styles.locationIcon}>
-                      <Ionicons name="location" size={18} color={colors.gold} />
+                      <Ionicons name="location-outline" size={18} color={colors.gold} />
                     </View>
-                    <View style={styles.locationText}>
-                      <Text style={styles.locationCountry}>
-                        Watching from {countryLabel(country)}
-                      </Text>
-                    </View>
-                    <PressScale
-                      accessibilityRole="button"
-                      accessibilityLabel="Use my current location"
-                      accessibilityState={{
-                        busy: locationState === 'requesting' || locationState === 'locating',
-                        disabled: locationState === 'requesting' || locationState === 'locating',
-                      }}
-                      haptic="selection"
-                      hitSlop={4}
-                      disabled={locationState === 'requesting' || locationState === 'locating'}
-                      onPress={() => void requestCountryFromLocation()}
-                      style={styles.locationButton}>
-                      {locationState === 'requesting' || locationState === 'locating' ? (
-                        <ActivityIndicator size="small" color={colors.gold} />
-                      ) : (
-                        <>
-                          <Ionicons name="navigate-outline" size={14} color={colors.gold} />
-                          <Text style={styles.locationButtonText}>Use my location</Text>
-                        </>
-                      )}
-                    </PressScale>
+                    <Text style={styles.locationCountry}>
+                      Watching from {countryLabel(country)}
+                    </Text>
                   </View>
+                  <PressScale
+                    accessibilityRole="button"
+                    accessibilityLabel="Use my current location"
+                    containerStyle={styles.locationButtonWrap}
+                    accessibilityState={{
+                      busy: locationState === 'requesting' || locationState === 'locating',
+                      disabled: locationState === 'requesting' || locationState === 'locating',
+                    }}
+                    haptic="selection"
+                    disabled={locationState === 'requesting' || locationState === 'locating'}
+                    onPress={() => void requestCountryFromLocation()}
+                    style={styles.locationButton}>
+                    {locationState === 'requesting' || locationState === 'locating' ? (
+                      <ActivityIndicator size="small" color={colors.gold} />
+                    ) : (
+                      <>
+                        <Ionicons name="navigate-outline" size={14} color={colors.gold} />
+                        <Text style={styles.locationButtonText}>Use my location</Text>
+                      </>
+                    )}
+                  </PressScale>
                   <Text accessibilityLiveRegion="polite" style={styles.locationMessage}>
                     {LOCATION_MESSAGES[locationState]}
                   </Text>
@@ -600,6 +609,7 @@ export default function OnboardingScreen() {
                         label={item.name}
                         active={country === item.code}
                         haptic={false}
+                        style={styles.chip}
                         onPress={() => selectCountry(item.code)}
                       />
                     ))}
@@ -624,8 +634,8 @@ export default function OnboardingScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Clear country search"
                       haptic="selection"
-                      hitSlop={8}
-                      onPress={() => setCountryQuery('')}>
+                      onPress={() => setCountryQuery('')}
+                      style={styles.clearSearch}>
                       <Ionicons name="close-circle" size={17} color={colors.textFaint} />
                     </PressScale>
                   ) : null}
@@ -738,20 +748,20 @@ export default function OnboardingScreen() {
                             <Text
                               style={[
                                 styles.industryLabel,
-                                active && styles.industryLabelActive,
+                                active && styles.selectedLabel,
                               ]}>
                               {industry.label}
                             </Text>
                             <Ionicons
                               name={active ? 'checkmark-circle' : 'add-circle-outline'}
                               size={17}
-                              color={active ? colors.ink : colors.textFaint}
+                              color={active ? colors.gold : colors.textFaint}
                             />
                           </View>
                           <Text
                             style={[
                               styles.industryDescription,
-                              active && styles.industryDescriptionActive,
+                              active && styles.selectedDescription,
                             ]}>
                             {industry.description}
                           </Text>
@@ -772,6 +782,7 @@ export default function OnboardingScreen() {
                       label={language.label}
                       active={languages.includes(language.code)}
                       haptic={false}
+                      style={styles.chip}
                       onPress={() => toggleLanguage(language.code)}
                     />
                 ))}
@@ -786,6 +797,7 @@ export default function OnboardingScreen() {
                       label={genre.name}
                       active={genres.includes(genre.id)}
                       haptic={false}
+                      style={styles.chip}
                       onPress={() => toggleGenre(genre.id)}
                     />
                 ))}
@@ -801,6 +813,7 @@ export default function OnboardingScreen() {
                       label={mood}
                       active={moods.includes(mood)}
                       haptic={false}
+                      style={styles.chip}
                       onPress={() => toggleMood(mood)}
                     />
                   ))}
@@ -832,8 +845,8 @@ export default function OnboardingScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Clear director search"
                       haptic="selection"
-                      hitSlop={8}
-                      onPress={() => setQuery('')}>
+                      onPress={() => setQuery('')}
+                      style={styles.clearSearch}>
                       <Ionicons name="close-circle" size={17} color={colors.textFaint} />
                     </PressScale>
                   ) : null}
@@ -1038,43 +1051,27 @@ export default function OnboardingScreen() {
             ) : null}
             <PressScale
               accessibilityRole="button"
-              accessibilityLabel={
-                step < steps.length - 1 ? 'Continue to next step' : isEdit ? 'Save taste' : 'Build my home'
-              }
+              accessibilityLabel={nextLabel}
               accessibilityState={{ busy, disabled: busy }}
               haptic="selection"
               disabled={busy}
               onPress={() => {
-                if (step < steps.length - 1) {
+                if (!isFinalStep) {
                   setStepDirection(1);
                   setStep((value) => value + 1);
                 } else {
                   void finish();
                 }
               }}
-              style={[
-                styles.cta,
-                step === 0 && styles.ctaFull,
-                busy && styles.ctaDisabled,
-              ]}>
+              containerStyle={styles.ctaWrap}
+              style={[styles.cta, busy && styles.ctaDisabled]}>
               {busy ? (
                 <ActivityIndicator color={colors.ink} />
               ) : (
                 <>
-                  <Text style={styles.ctaText}>
-                    {step < steps.length - 1
-                      ? (stepKey === 'industries' && !industries.length) ||
-                        (stepKey === 'languages' && !languages.length) ||
-                        (stepKey === 'genres' && !genres.length) ||
-                        (stepKey === 'moods' && !moods.length)
-                        ? 'Skip this step'
-                        : 'Continue'
-                      : isEdit
-                        ? 'Save taste'
-                        : 'Build my home'}
-                  </Text>
+                  <Text style={styles.ctaText}>{nextLabel}</Text>
                   <Ionicons
-                    name={step < steps.length - 1 ? 'arrow-forward' : 'sparkles'}
+                    name={isFinalStep ? 'checkmark' : 'arrow-forward'}
                     size={15}
                     color={colors.ink}
                   />
@@ -1090,23 +1087,26 @@ export default function OnboardingScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
-  flex: { flex: 1 },
+  flex: { flex: 1, width: '100%', maxWidth: 680, alignSelf: 'center' },
   safe: { flex: 1 },
   loadErrorTitle: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 20,
+    fontSize: 30,
     textAlign: 'center',
   },
   loadErrorBody: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 13,
+    fontSize: 15,
+    lineHeight: 22,
     textAlign: 'center',
-    maxWidth: 300,
+    maxWidth: 360,
   },
   loadErrorActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: spacing.md,
   },
   loadErrorButton: {
@@ -1136,14 +1136,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 6,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
   },
   iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -1153,55 +1153,54 @@ const styles = StyleSheet.create({
   brand: {
     color: colors.text,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 12,
+    letterSpacing: 1.2,
   },
+  skipButton: { minHeight: 44, minWidth: 44, paddingHorizontal: spacing.sm, justifyContent: 'center' },
   skip: {
     color: colors.textSecondary,
     fontFamily: fonts.semibold,
     fontSize: 12,
   },
   content: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 104,
-    gap: 18,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxl,
+    gap: spacing.xl,
   },
-  progressRow: {
-    flexDirection: 'row',
-    gap: 8,
+  progress: { gap: spacing.sm },
+  progressHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.sm },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
   },
-  progressItem: { flex: 1, gap: 5 },
-  progressBar: {
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: colors.panelRaised,
-  },
+  progressRow: { flexDirection: 'row', gap: spacing.xs },
+  progressBar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.panelRaised },
+  progressBarComplete: { backgroundColor: colors.goldBorderStrong },
   progressBarActive: { backgroundColor: colors.gold },
-  progressLabel: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
-  },
-  progressLabelActive: { color: colors.gold },
-  stepBody: { gap: 18 },
-  heading: { gap: 6 },
+  progressLabel: { color: colors.textSecondary, fontFamily: fonts.semibold, fontSize: 12 },
+  stepBody: { gap: spacing.xl },
+  heading: { gap: spacing.sm },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 26,
-    lineHeight: 29,
+    fontSize: 40,
+    lineHeight: 43,
   },
   subtitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 18,
-    maxWidth: 350,
+    fontSize: 15,
+    lineHeight: 22,
+    maxWidth: 460,
   },
   locationStep: { gap: 14 },
   locationCard: {
-    gap: 7,
-    padding: 11,
+    gap: spacing.md,
+    padding: spacing.lg,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1218,42 +1217,42 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(233,182,76,0.12)',
+    backgroundColor: colors.goldTint,
   },
-  locationText: { flex: 1, gap: 2 },
   locationCountry: {
+    flex: 1,
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: 15,
   },
+  locationButtonWrap: { alignSelf: 'flex-start' },
   locationButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 10,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(233,182,76,0.1)',
+    backgroundColor: colors.goldWash,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.35)',
+    borderColor: colors.goldBorder,
   },
   locationButtonText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 13,
   },
   locationMessage: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 13,
+    lineHeight: 19,
   },
   locationPrivacy: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 10.5,
-    lineHeight: 14,
-    opacity: 0.9,
+    fontSize: 12,
+    lineHeight: 18,
   },
   countryList: {
     maxHeight: 300,
@@ -1272,7 +1271,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  countryRowActive: { backgroundColor: 'rgba(233,182,76,0.08)' },
+  countryRowActive: { backgroundColor: colors.goldWash },
   countryName: {
     flex: 1,
     color: colors.textSecondary,
@@ -1296,8 +1295,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   industryCardActive: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
+    backgroundColor: colors.goldWash,
+    borderColor: colors.goldBorderStrong,
   },
   industryCardGhost: { flex: 1 },
   industryTop: {
@@ -1307,25 +1306,26 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   industryLabel: {
+    flex: 1,
     color: colors.text,
     fontFamily: fonts.semibold,
     fontSize: 12.5,
   },
-  industryLabelActive: { color: colors.ink },
+  selectedLabel: { color: colors.gold },
   industryDescription: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 17,
   },
-  industryDescriptionActive: { color: 'rgba(8,8,11,0.65)' },
+  selectedDescription: { color: colors.textSecondary },
   aiCard: {
-    gap: 7,
-    padding: 11,
+    gap: spacing.sm,
+    padding: spacing.lg,
     borderRadius: radius.lg,
-    backgroundColor: 'rgba(233,182,76,0.06)',
+    backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.28)',
+    borderColor: colors.border,
   },
   aiHeader: {
     flexDirection: 'row',
@@ -1340,15 +1340,14 @@ const styles = StyleSheet.create({
   aiHint: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
-    lineHeight: 15,
+    fontSize: 13,
+    lineHeight: 19,
   },
   aiDisclosure: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 9.5,
-    lineHeight: 13,
-    opacity: 0.8,
+    fontSize: 12,
+    lineHeight: 18,
   },
   aiRow: {
     flexDirection: 'row',
@@ -1357,18 +1356,19 @@ const styles = StyleSheet.create({
   },
   aiInput: {
     flex: 1,
-    height: 40,
+    minWidth: 0,
+    minHeight: 48,
     paddingHorizontal: 11,
     borderRadius: radius.md,
-    backgroundColor: colors.panel,
+    backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 16,
   },
   aiButton: {
-    height: 40,
+    minHeight: 48,
     paddingHorizontal: 14,
     borderRadius: radius.md,
     alignItems: 'center',
@@ -1387,6 +1387,7 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     lineHeight: 15,
   },
+  chip: { minHeight: 44 },
   genreWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1404,8 +1405,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: 42,
-    paddingHorizontal: 12,
+    minHeight: 48,
+    paddingLeft: spacing.md,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1415,9 +1416,12 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 13.5,
-    paddingVertical: 0,
+    fontSize: 16,
+    minWidth: 0,
+    paddingRight: spacing.md,
+    paddingVertical: spacing.sm,
   },
+  clearSearch: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   selectedWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1428,16 +1432,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 10,
-    height: 28,
+    minHeight: 44,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(233,182,76,0.1)',
+    backgroundColor: colors.goldWash,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.4)',
+    borderColor: colors.goldBorder,
   },
   selectedName: {
+    flexShrink: 1,
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   suggestionBlock: { gap: 8 },
   suggestionLabel: {
@@ -1452,7 +1457,7 @@ const styles = StyleSheet.create({
   },
   suggestionChip: {
     paddingHorizontal: 10,
-    height: 28,
+    minHeight: 44,
     borderRadius: radius.pill,
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -1470,15 +1475,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 8,
+    padding: spacing.md,
+    minHeight: 52,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   resultRowActive: {
-    borderColor: 'rgba(233,182,76,0.55)',
-    backgroundColor: 'rgba(233,182,76,0.07)',
+    borderColor: colors.goldBorderStrong,
+    backgroundColor: colors.goldWash,
   },
   resultAvatar: {
     width: 40,
@@ -1494,7 +1500,7 @@ const styles = StyleSheet.create({
   resultName: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 14,
   },
   resultMeta: {
     color: colors.textFaint,
@@ -1505,7 +1511,7 @@ const styles = StyleSheet.create({
     color: colors.textFaint,
     fontFamily: fonts.body,
     fontSize: 11.5,
-    paddingVertical: 8,
+    padding: spacing.md,
   },
   errorBox: {
     flexDirection: 'row',
@@ -1513,44 +1519,49 @@ const styles = StyleSheet.create({
     gap: 7,
     padding: 11,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(228,87,61,0.08)',
+    backgroundColor: colors.dangerTint,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(228,87,61,0.3)',
+    borderColor: colors.border,
   },
   errorText: {
-    color: colors.danger,
+    color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 13,
+    lineHeight: 19,
     flex: 1,
   },
   selectionNote: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   selectionCount: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 10,
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
   },
   selectionHint: {
-    color: colors.gold,
+    color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 12,
   },
   footer: {
     flexDirection: 'row',
     gap: 8,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 10,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
     backgroundColor: colors.ink,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
   backButton: {
-    height: 44,
-    paddingHorizontal: 16,
+    minHeight: 48,
+    paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1563,23 +1574,24 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 12.5,
   },
+  ctaWrap: { flex: 1 },
   cta: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 44,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
   },
-  ctaFull: { flex: 1 },
   ctaDisabled: { opacity: 0.4 },
-  ctaPressed: { opacity: 0.86, transform: [{ scale: 0.995 }] },
   ctaText: {
+    flexShrink: 1,
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 14,
+    textAlign: 'center',
   },
-  pressed: { opacity: 0.7 },
 });

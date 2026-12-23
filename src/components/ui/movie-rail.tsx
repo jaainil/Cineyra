@@ -1,9 +1,10 @@
 import { memo } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, StyleSheet, View } from 'react-native';
 
 import { SectionHeader } from '@/components/ui/section-header';
 import { PosterCard } from '@/components/ui/poster-card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { radius } from '@/constants/tokens';
 import { useLibrary } from '@/lib/library-context';
 import type { MediaKind, MovieSummary, RecommendationMovie } from '@/types/movie';
 
@@ -81,7 +82,7 @@ export const MovieRail = memo(function MovieRail({
         horizontal
         data={movies}
         keyExtractor={(movie) => `${mediaType ?? movie.mediaType}:${movie.id}`}
-        showsHorizontalScrollIndicator={false}
+        showsHorizontalScrollIndicator={Platform.OS === 'web'}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={RailSeparator}
         renderItem={({ item, index }) => {
@@ -112,17 +113,17 @@ export const MovieRail = memo(function MovieRail({
 
 const styles = StyleSheet.create({
   wrap: {
-    gap: 10,
+    gap: 12,
   },
   list: {
     paddingHorizontal: 20,
   },
   separator: {
-    width: 11,
+    width: 12,
   },
   skeletonRow: {
     flexDirection: 'row',
-    gap: 11,
+    gap: 12,
     paddingHorizontal: 20,
     overflow: 'hidden',
   },
@@ -140,7 +141,7 @@ function RailSkeleton({ cardWidth }: { cardWidth: number }) {
       style={styles.skeletonRow}>
       {[0, 1, 2].map((index) => (
         <View key={index} style={{ width: cardWidth }}>
-          <Skeleton width={cardWidth} height={cardWidth * 1.5} radius={10} />
+          <Skeleton width={cardWidth} height={cardWidth * 1.5} radius={radius.lg} />
           <View style={styles.skeletonMeta}>
             <Skeleton width={cardWidth * 0.82} height={12} radius={4} />
             <Skeleton width={cardWidth * 0.46} height={9} radius={4} />

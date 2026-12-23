@@ -28,6 +28,8 @@ import { readVerdict, VERDICTS, type Verdict } from '@/lib/verdict';
 import { readVibes, VIBES, type Vibe } from '@/lib/vibes';
 import type { ReviewAuthor } from '@/types/movie';
 
+type ReviewField = 'date' | 'people' | 'body';
+
 function param(value: string | string[] | undefined) {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '');
 }
@@ -80,6 +82,7 @@ export default function WriteReviewScreen() {
     .filter(Boolean))].slice(0, 8);
 
   const [rating, setRating] = useState(initialRating);
+  const [focusedField, setFocusedField] = useState<ReviewField | null>(null);
   const [watchDate, setWatchDate] = useState(initialWatchedOn);
   const [body, setBody] = useState(initialBody);
   const [initialGenreRatings] = useState<Record<string, number>>(() => {
@@ -328,26 +331,60 @@ export default function WriteReviewScreen() {
                 </View>
               )}
               <View style={styles.movieText}>
+                <Text style={styles.eyebrow}>Your cinema diary</Text>
                 <Text style={styles.movieTitle} numberOfLines={2}>
                   {title || 'This film'}
                 </Text>
-                <Text style={styles.movieMeta}>{releaseYear(releaseDate)}</Text>
+                {releaseDate ? (
+                  <Text style={styles.movieMeta}>{releaseYear(releaseDate)}</Text>
+                ) : null}
               </View>
             </View>
 
             <RatingBar value={rating >= 1 ? rating : null} onChange={setRating} />
+
+            <View style={[styles.inputWrap, focusedField === 'body' && styles.fieldFocused]}>
+              <Text accessibilityRole="header" style={styles.craftTitle}>Your review</Text>
+              <TextInput
+                accessibilityLabel="Review body"
+                value={body}
+                onChangeText={setBody}
+                onFocus={() => setFocusedField('body')}
+                onBlur={() => setFocusedField(null)}
+                placeholder="What stayed with you? Was it the performances, a scene, the ending…"
+                placeholderTextColor={colors.textFaint}
+                selectionColor={colors.gold}
+                multiline
+                maxLength={5000}
+                style={styles.input}
+              />
+              <View style={styles.inputFooter}>
+                <Text style={styles.helper}>
+                  {body.trim().length < 10
+                    ? `${Math.max(0, 10 - body.trim().length)} more characters`
+                    : 'Ready when you are'}
+                </Text>
+                <Text style={styles.counter}>{body.length}/5000</Text>
+              </View>
+            </View>
 
             <View style={styles.craftCard}>
               <View style={styles.craftHeader}>
                 <Text style={styles.craftTitle}>Watch date</Text>
                 <Text style={styles.craftHint}>Optional</Text>
               </View>
-              <View style={[styles.dateRow, !watchDateValid && styles.dateRowInvalid]}>
+              <View style={[
+                styles.dateRow,
+                focusedField === 'date' && styles.fieldFocused,
+                !watchDateValid && styles.dateRowInvalid,
+              ]}>
                 <Ionicons name="calendar-outline" size={16} color={colors.textFaint} />
                 <TextInput
                   accessibilityLabel="Watch date"
                   value={watchDate}
                   onChangeText={setWatchDate}
+                  onFocus={() => setFocusedField('date')}
+                  onBlur={() => setFocusedField(null)}
                   placeholder="Today · YYYY-MM-DD"
                   placeholderTextColor={colors.textFaint}
                   selectionColor={colors.gold}
@@ -467,12 +504,14 @@ export default function WriteReviewScreen() {
                 </View>
               ) : null}
 
-              <View style={styles.tagSearchRow}>
+              <View style={[styles.tagSearchRow, focusedField === 'people' && styles.fieldFocused]}>
                 <Ionicons name="search" size={15} color={colors.textFaint} />
                 <TextInput
                   accessibilityLabel="Search people to tag"
                   value={tagQuery}
                   onChangeText={changeTagQuery}
+                  onFocus={() => setFocusedField('people')}
+                  onBlur={() => setFocusedField(null)}
                   placeholder="Search by name or @username"
                   placeholderTextColor={colors.textFaint}
                   selectionColor={colors.gold}
@@ -517,28 +556,6 @@ export default function WriteReviewScreen() {
               ) : null}
             </View>
 
-            <View style={styles.inputWrap}>
-              <TextInput
-                accessibilityLabel="Review body"
-                value={body}
-                onChangeText={setBody}
-                placeholder="What stayed with you? Was it the performances, a scene, the ending…"
-                placeholderTextColor={colors.textFaint}
-                selectionColor={colors.gold}
-                multiline
-                maxLength={5000}
-                style={styles.input}
-              />
-              <View style={styles.inputFooter}>
-                <Text style={styles.helper}>
-                  {body.trim().length < 10
-                    ? `${Math.max(0, 10 - body.trim().length)} more characters`
-                    : 'Ready when you are'}
-                </Text>
-                <Text style={styles.counter}>{body.length}/5000</Text>
-              </View>
-            </View>
-
             <View style={styles.note}>
               <Ionicons name="people-outline" size={15} color={colors.textFaint} />
               <Text style={styles.noteText}>
@@ -570,22 +587,30 @@ function GenreRatingRow({
         {Array.from({ length: 10 }, (_, index) => {
           const score = index + 1;
           const active = (value ?? 0) >= score;
-           return (
-             <PressScale
-               key={score}
-               accessibilityRole="button"
-               accessibilityLabel={`${label} ${score} out of 10`}
-               accessibilityState={{ selected: active }}
-               haptic="selection"
-               hitSlop={{ top: 6, bottom: 6 }}
-               onPress={() => onChange(score)}
-               containerStyle={styles.craftSegmentWrap}
-               style={[styles.craftSegment, active && styles.craftSegmentActive]}>
-               <Text style={[styles.craftSegmentText, active && styles.craftSegmentTextActive]}>
-                 {score}
-               </Text>
-             </PressScale>
-           );
+          const selected = value === score;
+          return (
+            <PressScale
+              key={score}
+              accessibilityRole="button"
+              accessibilityLabel={`${label} ${score} out of 10`}
+              accessibilityState={{ selected }}
+              haptic="selection"
+              onPress={() => onChange(score)}
+              containerStyle={styles.craftSegmentWrap}
+              style={[
+                styles.craftSegment,
+                active && styles.craftSegmentActive,
+                selected && styles.craftSegmentSelected,
+              ]}>
+              <Text style={[
+                styles.craftSegmentText,
+                active && styles.craftSegmentTextActive,
+                selected && styles.craftSegmentTextSelected,
+              ]}>
+                {score}
+              </Text>
+            </PressScale>
+          );
         })}
       </View>
     </View>
@@ -603,9 +628,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   close: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -618,8 +643,8 @@ const styles = StyleSheet.create({
     fontSize: 20,
   },
   publishTop: {
-    minWidth: 70,
-    minHeight: 40,
+    minWidth: 76,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
@@ -677,12 +702,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.panelRaised,
   },
   posterFallback: { alignItems: 'center', justifyContent: 'center' },
-  movieText: { flex: 1, gap: 3 },
+  movieText: { flex: 1, gap: 4 },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+  },
   movieTitle: {
     color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    lineHeight: 18,
+    fontFamily: fonts.display,
+    fontSize: 26,
+    lineHeight: 29,
   },
   movieMeta: {
     color: colors.textFaint,
@@ -704,8 +736,9 @@ const styles = StyleSheet.create({
   },
   craftTitle: {
     color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontFamily: fonts.display,
+    fontSize: 21,
+    lineHeight: 24,
   },
   craftHint: {
     color: colors.textFaint,
@@ -733,6 +766,9 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
+  fieldFocused: {
+    borderColor: colors.goldBorderStrong,
+  },
   dateRowInvalid: {
     borderColor: colors.danger,
   },
@@ -749,6 +785,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   verdictChip: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -773,24 +810,21 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
   },
   craftRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    gap: 5,
   },
   craftLabel: {
-    width: 76,
     color: colors.textSecondary,
     fontFamily: fonts.medium,
     fontSize: 11.5,
   },
   craftSegments: {
-    flex: 1,
     flexDirection: 'row',
-    gap: 3,
+    flexWrap: 'wrap',
+    gap: 6,
   },
-  craftSegmentWrap: { flex: 1 },
+  craftSegmentWrap: { flexBasis: '18%', flexGrow: 1, minWidth: 44 },
   craftSegment: {
-    height: 30,
+    minHeight: 44,
     borderRadius: 6,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -799,6 +833,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   craftSegmentActive: {
+    backgroundColor: colors.goldTint,
+    borderColor: colors.goldBorder,
+  },
+  craftSegmentSelected: {
     backgroundColor: colors.gold,
     borderColor: colors.gold,
   },
@@ -808,6 +846,9 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   craftSegmentTextActive: {
+    color: colors.gold,
+  },
+  craftSegmentTextSelected: {
     color: colors.ink,
   },
   taggedRow: {
@@ -816,6 +857,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   taggedChip: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -838,7 +880,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 10,
-    minHeight: 42,
+    minHeight: 44,
     borderRadius: radius.md,
     backgroundColor: colors.panelInset,
     borderWidth: StyleSheet.hairlineWidth,
@@ -855,6 +897,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   tagResult: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -886,7 +929,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    padding: 12,
+    padding: 14,
+    gap: 8,
     minHeight: 210,
   },
   input: {

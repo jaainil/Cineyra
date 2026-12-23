@@ -1,10 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
 
-import { AuthButton, AuthField, AuthLink, AuthPage } from '@/components/ui/auth-page';
+import { AuthButton, AuthFeedback, AuthField, AuthLink, AuthPage } from '@/components/ui/auth-page';
 import { triggerHaptic } from '@/components/ui/press-scale';
-import { colors, fonts, radius } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
 
 export default function ResetPasswordScreen() {
@@ -116,11 +114,11 @@ export default function ResetPasswordScreen() {
       <AuthPage
         title="Link expired."
         subtitle="This password reset link is invalid or expired. Request a fresh code instead.">
-        <Text style={styles.error}>
-          {linkError === 'INVALID_TOKEN'
+        <AuthFeedback message={
+          linkError === 'INVALID_TOKEN'
             ? 'That reset link has expired or was already used.'
-            : 'That reset link could not be verified.'}
-        </Text>
+            : 'That reset link could not be verified.'
+        } />
         <AuthButton
           label="Request a new code"
           onPress={() => router.replace('/forgot-password')}
@@ -180,14 +178,12 @@ export default function ResetPasswordScreen() {
         autoCapitalize="none"
         autoComplete="new-password"
         placeholder="Repeat the password"
+        returnKeyType="go"
+        onSubmitEditing={() => void submit()}
       />
 
-      {!!notice && (
-        <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>
-      )}
-      {!!error && (
-        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
-      )}
+      {notice ? <AuthFeedback message={notice} tone="success" /> : null}
+      {error ? <AuthFeedback message={error} /> : null}
 
       <AuthButton label="Update password" busy={busy} onPress={() => void submit()} />
       {!isLinkFlow ? (
@@ -208,25 +204,3 @@ export default function ResetPasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  notice: {
-    color: colors.success,
-    backgroundColor: 'rgba(127,176,105,0.10)',
-    borderRadius: radius.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-  error: {
-    color: colors.danger,
-    backgroundColor: colors.dangerTint,
-    borderRadius: radius.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-});

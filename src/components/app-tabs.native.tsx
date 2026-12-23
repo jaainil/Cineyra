@@ -29,8 +29,8 @@ export default function AppTabs() {
         default: { color: inactiveColor },
         selected: { color: isIOS ? colors.gold : colors.text },
       }}
-      indicatorColor="#362B18"
-      rippleColor="rgba(233,182,76,0.18)"
+      indicatorColor={colors.goldTintStrong}
+      rippleColor={colors.goldTint}
       labelVisibilityMode="labeled"
       screenListeners={({ navigation, route }) => ({
         tabPress: () => {
@@ -38,7 +38,7 @@ export default function AppTabs() {
           if (isAndroid && navigation.isFocused()) scrollTabToTop(route.name);
         },
       })}>
-      {/* The Home artwork extends behind the iOS status bar; its list handles its own insets. */}
+      {/* Home handles the safe area around its own masthead. */}
       <NativeTabs.Trigger
         name="index"
         disableAutomaticContentInsets={isIOS}

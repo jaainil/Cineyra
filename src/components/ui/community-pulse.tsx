@@ -65,7 +65,7 @@ export function CommunityPulse({ stats }: { stats?: CommunityStats | null }) {
     <View style={styles.card}>
       <LinearGradient
         pointerEvents="none"
-        colors={[colorWithAlpha(colors.gold, 0.12), colorWithAlpha(colors.gold, 0)]}
+        colors={[colors.goldWash, 'transparent']}
         start={{ x: 0, y: 0 }}
         end={{ x: 0.9, y: 0.85 }}
         style={StyleSheet.absoluteFill}
@@ -166,12 +166,17 @@ function HeroSummary({
     .map(({ item }) => verdictMeta(item.verdict).label)
     .join(' · ');
   const leadHint = leaders.length === 1 ? leadMeta?.hint : 'Split decision';
-  const leadShare = lead ? shares[lead.index] : 0;
+  // Equal counts can get different rounded labels in the distribution.
+  const leadShare = lead
+    ? leaders.length > 1
+      ? Math.round((lead.item.count / totalVotes) * 100)
+      : shares[lead.index]
+    : 0;
   const headline = ratingHeadline(average);
 
   return (
     <View style={styles.hero}>
-      <ScoreRing average={average} count={ratingCount} />
+      {ratingCount ? <ScoreRing average={average} count={ratingCount} /> : null}
       <View style={styles.heroText}>
         {lead ? (
           <>
@@ -193,7 +198,9 @@ function HeroSummary({
                     borderColor: colorWithAlpha(leadColor, 0.42),
                   },
                 ]}>
-                <Text style={[styles.leadPillText, { color: leadColor }]}>{leadShare}%</Text>
+                <Text style={[styles.leadPillText, { color: leadColor }]}>
+                  {leaders.length > 1 ? `${leadShare}% each` : `${leadShare}%`}
+                </Text>
               </View>
               <Text style={styles.leadCount}>
                 {lead.item.count} of {totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}
@@ -429,15 +436,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     padding: 18,
     gap: 16,
-    borderRadius: radius.xl,
+    borderRadius: radius.lg,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(246,243,234,0.11)',
-    shadowColor: '#000',
-    shadowOpacity: 0.24,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
+    borderColor: colors.border,
   },
   header: {
     flexDirection: 'row',
@@ -459,8 +461,8 @@ const styles = StyleSheet.create({
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 19,
-    lineHeight: 23,
+    fontSize: 24,
+    lineHeight: 28,
     letterSpacing: -0.1,
   },
   meta: {
@@ -553,23 +555,29 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontVariant: ['tabular-nums'],
   },
-  block: { gap: 12 },
+  block: {
+    gap: 12,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
   blockHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    gap: 12,
+    columnGap: 12,
+    rowGap: 4,
   },
   blockLabel: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12,
-    letterSpacing: 0.1,
+    fontSize: 13,
   },
   blockMeta: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 11,
   },
   histogramWrap: {
     paddingTop: 2,
@@ -605,7 +613,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
   },
   histBarMuted: {
-    backgroundColor: 'rgba(227,179,65,0.3)',
+    backgroundColor: colors.goldBorderStrong,
   },
   histScore: {
     color: colors.textFaint,
@@ -691,7 +699,8 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   vibeLabel: {
-    width: 122,
+    flexBasis: '44%',
+    flexShrink: 1,
     color: colors.textSecondary,
     fontFamily: fonts.medium,
     fontSize: 12,
@@ -709,7 +718,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   vibeShare: {
-    width: 34,
+    minWidth: 34,
     color: colors.text,
     fontFamily: fonts.semibold,
     fontSize: 11.5,

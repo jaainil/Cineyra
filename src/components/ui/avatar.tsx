@@ -6,7 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '@/constants/tokens';
 import { initials } from '@/lib/format';
 
-const AVATAR_COLORS = ['#E9B64C', '#E4573D', '#4C9BE9', '#6BE3A2', '#A78BFA'];
+const AVATAR_COLORS = ['#51412B', '#553831', '#344653', '#35483A', '#494053'];
 
 function colorFor(seed: string) {
   let hash = 0;
@@ -72,15 +72,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
   },
   initial: {
-    color: colors.ink,
+    color: colors.text,
     fontFamily: fonts.bold,
     letterSpacing: 0.2,
   },
   signedOut: {
     backgroundColor: colors.panelRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
 });

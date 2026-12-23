@@ -4,5 +4,5 @@ import TitleScreen from '@/components/detail/title-screen';
 
 export default function MovieScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <TitleScreen mediaType="movie" id={Number(id)} />;
+  return <TitleScreen key={id} mediaType="movie" id={Number(id)} />;
 }

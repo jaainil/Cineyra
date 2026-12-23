@@ -12,8 +12,8 @@ type SkeletonProps = {
 };
 
 const pulseKeyframes = css.keyframes({
-  '0%': { opacity: 0.4 },
-  '100%': { opacity: 0.85 },
+  '0%': { opacity: 0.65 },
+  '100%': { opacity: 1 },
 });
 
 /**

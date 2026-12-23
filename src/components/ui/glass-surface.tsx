@@ -2,6 +2,8 @@ import { BlurView } from 'expo-blur';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Platform, StyleSheet, View, type ViewProps } from 'react-native';
 
+import { colors } from '@/constants/tokens';
+
 /**
  * True only when the compiled app can render Apple's Liquid Glass material.
  * iOS 26+, iOS 26 beta builds without the API, and everything else fall back.
@@ -33,7 +35,7 @@ export function GlassSurface({
   tintColor,
   isInteractive = false,
   fallbackBlur = true,
-  fallbackTint = 'rgba(15,15,20,0.86)',
+  fallbackTint = colors.inkGlass,
   style,
   children,
   ...rest

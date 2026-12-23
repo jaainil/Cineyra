@@ -2,13 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { detailStyles } from '@/components/detail/detail-layout';
 import { PressScale } from '@/components/ui/press-scale';
 import { StarRating } from '@/components/ui/rating';
 import { ReviewCard } from '@/components/ui/review-card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { VerdictBadge } from '@/components/ui/verdict-badge';
-import { VERDICT_COLORS, colorWithAlpha } from '@/components/ui/community-palette';
-import { colors, fonts, radius } from '@/constants/tokens';
+import { VERDICT_COLORS } from '@/components/ui/community-palette';
+import { colors, fonts, radius, touchTarget } from '@/constants/tokens';
 import { formatDate } from '@/lib/format';
 import { VERDICTS, type Verdict } from '@/lib/verdict';
 import type { Review } from '@/types/movie';
@@ -92,13 +93,19 @@ export function ReviewsSection({
 
   const subtitle = reviews.length
     ? `${reviews.length} ${reviews.length === 1 ? 'take' : 'takes'} on this ${noun}`
-    : `Share the first take on this ${noun}`;
+    : showSkeleton
+      ? 'Loading reviews…'
+      : showError
+        ? 'Reviews are unavailable right now.'
+        : canWrite
+          ? `Share the first take on this ${noun}`
+          : 'Reviews open after release.';
 
   return (
     <View style={styles.section}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text accessibilityRole="header" style={styles.title}>
+          <Text accessibilityRole="header" style={detailStyles.sectionTitle}>
             Reviews
           </Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
@@ -110,11 +117,12 @@ export function ReviewsSection({
             haptic="light"
             hitSlop={4}
             onPress={onWrite}
+            containerStyle={styles.writeButtonWrap}
             style={styles.writeButton}>
             <Ionicons
               name={myReview ? 'create-outline' : 'pencil'}
               size={14}
-              color={colors.ink}
+              color={colors.text}
             />
             <Text style={styles.writeButtonText}>
               {myReview ? 'Edit review' : 'Write review'}
@@ -133,7 +141,7 @@ export function ReviewsSection({
           accessibilityLabel="Retry loading reviews"
           haptic="selection"
           onPress={onRetry}
-          style={styles.stateCard}>
+          style={[detailStyles.panel, styles.stateCard]}>
           <Ionicons name="cloud-offline-outline" size={20} color={colors.danger} />
           <View style={styles.stateCopy}>
             <Text style={styles.stateTitle}>Couldn’t load reviews</Text>
@@ -179,7 +187,7 @@ export function ReviewsSection({
               ))}
             </View>
           ) : !myReview && !communityReviews.length ? (
-            <View style={styles.empty}>
+            <View style={[detailStyles.panel, styles.empty]}>
               <View style={styles.emptyIcon}>
                 <Ionicons
                   name="chatbubble-ellipses-outline"
@@ -189,7 +197,9 @@ export function ReviewsSection({
               </View>
               <Text style={styles.emptyTitle}>No reviews yet</Text>
               <Text style={styles.emptyBody}>
-                Be the first to share what you made of this {noun}.
+                {canWrite
+                  ? `Be the first to share what you made of this ${noun}.`
+                  : 'Check back after release.'}
               </Text>
             </View>
           ) : null}
@@ -257,7 +267,7 @@ function FilterChip({
         <View
           style={[
             styles.filterDot,
-            { backgroundColor: active ? colors.ink : tone },
+            { backgroundColor: tone },
           ]}
         />
       ) : null}
@@ -278,7 +288,7 @@ function MyReviewCard({ review }: { review: Review }) {
   const canExpand = review.body.length > 180;
 
   return (
-    <View style={styles.myCard}>
+    <View style={[detailStyles.panel, styles.myCard]}>
       <View style={styles.myHeader}>
         <View style={styles.myLabelRow}>
           <View style={styles.myDot} />
@@ -291,7 +301,7 @@ function MyReviewCard({ review }: { review: Review }) {
           Watched {formatDate(review.watchedAt.slice(0, 10))}
         </Text>
       ) : null}
-      <Text style={styles.myBody} numberOfLines={expanded ? undefined : 5}>
+      <Text style={styles.myBody} numberOfLines={canExpand && !expanded ? 5 : undefined}>
         {review.body}
       </Text>
       {canExpand ? (
@@ -300,9 +310,8 @@ function MyReviewCard({ review }: { review: Review }) {
           accessibilityLabel={expanded ? 'Show less of your review' : 'Read more of your review'}
           accessibilityState={{ expanded }}
           haptic="selection"
-          hitSlop={6}
-          scaleTo={0.97}
           onPress={() => setExpanded((value) => !value)}
+          containerStyle={styles.readMoreWrap}
           style={styles.readMore}>
           <Text style={styles.readMoreText}>{expanded ? 'Show less' : 'Read more'}</Text>
           <Ionicons
@@ -336,11 +345,12 @@ function MyReviewCard({ review }: { review: Review }) {
 function ReviewSkeletons() {
   return (
     <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      accessible
+      accessibilityLabel="Loading reviews"
+      accessibilityState={{ busy: true }}
       style={styles.skeletons}>
       {[0, 1].map((index) => (
-        <View key={index} style={styles.skeletonCard}>
+        <View key={index} style={[detailStyles.panel, styles.skeletonCard]}>
           <View style={styles.skeletonHeader}>
             <Skeleton width={32} height={32} radius={16} />
             <View style={styles.skeletonAuthor}>
@@ -366,57 +376,43 @@ const styles = StyleSheet.create({
   section: { gap: 14 },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     gap: 12,
   },
-  headerText: { flex: 1, minWidth: 0, gap: 2 },
-  title: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 22,
-    lineHeight: 26,
-    letterSpacing: -0.1,
-  },
+  headerText: { flexGrow: 1, flexBasis: 140, minWidth: 0, gap: 3 },
   subtitle: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
+  writeButtonWrap: { maxWidth: '100%' },
   writeButton: {
-    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 42,
+    minHeight: touchTarget,
     paddingHorizontal: 14,
-    borderRadius: radius.pill,
-    backgroundColor: colors.gold,
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.panelRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
   },
   writeButtonText: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
-    fontSize: 11.5,
-    letterSpacing: 0.1,
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+    flexShrink: 1,
   },
-  myCard: {
-    gap: 10,
-    padding: 14,
-    borderRadius: radius.xl,
-    backgroundColor: colorWithAlpha(colors.gold, 0.06),
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorWithAlpha(colors.gold, 0.3),
-  },
+  myCard: { gap: 10, padding: 16, borderColor: colors.goldBorder },
   myHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: 10,
   },
   myLabelRow: {
@@ -448,14 +444,8 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 21,
   },
-  readMore: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 3,
-    marginTop: -4,
-    paddingVertical: 2,
-  },
+  readMoreWrap: { alignSelf: 'flex-start' },
+  readMore: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touchTarget },
   readMoreText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
@@ -493,16 +483,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 36,
+    minHeight: touchTarget,
     paddingHorizontal: 11,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(246,243,234,0.035)',
+    paddingVertical: 6,
+    borderRadius: radius.md,
+    backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   filterChipActive: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
+    backgroundColor: colors.goldTint,
+    borderColor: colors.goldBorder,
   },
   filterDot: {
     width: 6,
@@ -515,7 +506,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
   },
   filterLabelActive: {
-    color: colors.ink,
+    color: colors.gold,
     fontFamily: fonts.semibold,
   },
   filterCount: {
@@ -525,7 +516,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   filterCountActive: {
-    color: 'rgba(11,10,8,0.62)',
+    color: colors.textSecondary,
   },
   list: { gap: 10 },
   moreButton: {
@@ -534,10 +525,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     minHeight: 46,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(227,179,65,0.06)',
+    borderRadius: radius.md,
+    backgroundColor: colors.goldWash,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(227,179,65,0.26)',
+    borderColor: colors.goldBorder,
   },
   moreButtonText: {
     color: colors.gold,
@@ -549,10 +540,6 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingVertical: 24,
     paddingHorizontal: 20,
-    borderRadius: radius.xl,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   emptyIcon: {
     width: 42,
@@ -594,12 +581,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 14,
-    borderRadius: radius.xl,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    minHeight: 60,
   },
-  stateCopy: { flex: 1, gap: 2 },
+  stateCopy: { flex: 1, minWidth: 0, gap: 2 },
   stateTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
@@ -614,10 +598,6 @@ const styles = StyleSheet.create({
   skeletonCard: {
     gap: 10,
     padding: 14,
-    borderRadius: radius.xl,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   skeletonHeader: {
     flexDirection: 'row',

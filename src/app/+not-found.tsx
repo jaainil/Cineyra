@@ -14,15 +14,15 @@ export default function NotFoundScreen() {
 
   return (
     <View style={styles.root}>
-      <Stack.Screen options={{ title: 'Not found' }} />
+      <Stack.Screen options={{ title: 'Page not found' }} />
       <StatusBar style="light" />
       <View style={styles.body}>
         <EmptyState
           icon="film-outline"
-          title="This reel is missing"
-          body="The page you followed isn't in the vault — it may have moved, or the link is broken."
+          title="Page not found"
+          body="This link might be out of date. Head home to find something to watch."
           actionLabel="Back to Home"
-          onAction={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          onAction={() => router.replace('/')}
         />
       </View>
     </View>
@@ -38,5 +38,8 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 20,
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
   },
 });

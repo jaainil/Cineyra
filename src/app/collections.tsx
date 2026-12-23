@@ -51,6 +51,7 @@ export default function CollectionsScreen() {
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScrollView
           contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
             <PressScale
@@ -63,12 +64,13 @@ export default function CollectionsScreen() {
               <Ionicons name="arrow-back" size={19} color={colors.text} />
             </PressScale>
             <View style={styles.headerText}>
+              <Text style={styles.eyebrow}>Discover</Text>
               <Text accessibilityRole="header" style={styles.title}>Collections</Text>
             </View>
           </View>
 
           <Text style={styles.subtitle}>
-            Hand-picked shelves for every kind of night. Search the vault.
+            Browse themed shelves to find your next film.
           </Text>
 
           <Animated.View
@@ -93,7 +95,7 @@ export default function CollectionsScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Clear search"
                 haptic="selection"
-                hitSlop={10}
+                style={styles.clearButton}
                 onPress={() => setSearch('')}>
                 <Ionicons name="close-circle" size={16} color={colors.textFaint} />
               </PressScale>
@@ -131,7 +133,7 @@ export default function CollectionsScreen() {
                       />
                     ) : null}
                     <LinearGradient
-                      colors={[`${collection.colors[0]}CC`, 'rgba(8,8,11,0.92)', colors.ink]}
+                      colors={[`${collection.colors[0]}A6`, colors.overlay, colors.ink]}
                       locations={[0, 0.55, 1]}
                       style={StyleSheet.absoluteFill}
                     />
@@ -192,8 +194,21 @@ export default function CollectionsScreen() {
           ) : (
             <View style={styles.empty}>
               <Ionicons name="albums-outline" size={22} color={colors.textFaint} />
-              <Text accessibilityRole="header" style={styles.emptyTitle}>No collections found</Text>
-              <Text accessibilityLiveRegion="polite" style={styles.emptyBody}>Try a different word.</Text>
+              <Text accessibilityRole="header" style={styles.emptyTitle}>
+                {search.trim() ? 'No matching collections' : 'No collections yet'}
+              </Text>
+              <Text accessibilityLiveRegion="polite" style={styles.emptyBody}>
+                {search.trim() ? 'Try another word or clear your search.' : 'Check back for new shelves.'}
+              </Text>
+              {search.trim() ? (
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear collection filters"
+                  onPress={() => setSearch('')}
+                  style={styles.retryButton}>
+                  <Text style={styles.retryButtonText}>Clear search</Text>
+                </PressScale>
+              ) : null}
             </View>
           )}
         </ScrollView>
@@ -217,9 +232,9 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -227,11 +242,19 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   headerText: { flex: 1, gap: 2 },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+  },
+  clearButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 31,
+    fontSize: 38,
+    lineHeight: 42,
     letterSpacing: -0.2,
   },
   subtitle: {
@@ -245,7 +268,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: 44,
+    height: 48,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
@@ -266,7 +289,7 @@ const styles = StyleSheet.create({
   },
   list: { gap: 10, marginTop: 2 },
   card: {
-    height: 156,
+    minHeight: 168,
     borderRadius: radius.lg,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
@@ -303,7 +326,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 9.5,
   },
-  cardBottom: { gap: 2 },
+  cardBottom: { gap: 3, paddingEnd: 34 },
   cardTitle: {
     color: colors.text,
     fontFamily: fonts.display,

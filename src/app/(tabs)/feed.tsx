@@ -274,10 +274,11 @@ function FeedContent() {
           <View style={styles.header}>
             <LinearGradient
               pointerEvents="none"
-              colors={['rgba(227,179,65,0.10)', 'rgba(227,179,65,0.03)', 'rgba(11,10,8,0)']}
+              colors={[colors.goldTint, colors.goldWash, 'transparent']}
               locations={[0, 0.45, 1]}
               style={styles.headerWash}
             />
+            <Text style={styles.eyebrow}>Community reviews</Text>
             <View style={styles.titleRow}>
               <Text accessibilityRole="header" style={styles.title}>
                 The <Text style={styles.titleAccent}>Reel</Text>
@@ -321,7 +322,7 @@ function FeedContent() {
               </View>
             </View>
             <Text style={styles.subtitle}>
-              Honest takes, quiet favourites and the films people can’t stop thinking about.
+              Read what others are watching and what they thought of it.
             </Text>
 
             {reviews.length > 0 ? (
@@ -452,7 +453,7 @@ function FeedContent() {
             <EmptyState
               icon="chatbubble-ellipses-outline"
               title="The Reel is quiet"
-              body="Reviews from people you follow will appear here."
+              body="New community reviews will appear here."
               actionLabel="Find a film"
               onAction={() => router.push('/discover')}
             />
@@ -467,6 +468,13 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingHorizontal: 20 },
   header: { gap: 14, paddingBottom: 18, overflow: 'visible' },
+  eyebrow: {
+    color: colors.gold,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+  },
   headerWash: {
     position: 'absolute',
     top: -90,
@@ -505,9 +513,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
@@ -550,8 +558,9 @@ const styles = StyleSheet.create({
   pulseValue: {
     color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 23,
-    lineHeight: 25,
+    fontSize: 25,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
   },
   pulseLabel: {
     color: colors.textFaint,

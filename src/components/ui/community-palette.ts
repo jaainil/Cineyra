@@ -1,21 +1,22 @@
+import { colors } from '@/constants/tokens';
 import type { Verdict } from '@/lib/verdict';
 
 /** Semantic verdict tones, tuned for the warm dark surfaces. */
 export const VERDICT_COLORS: Record<Verdict, string> = {
   bakwaas: '#E07A66',
   time_pass: '#C9A882',
-  go_for_it: '#E3B341',
+  go_for_it: colors.gold,
   perfection: '#93C59B',
 };
 
 /** Rank-based palette: the leading vibe always carries the gold accent. */
 export const VIBE_COLORS = [
-  '#E3B341',
-  '#DE8B66',
-  '#98BC95',
-  '#93A8D6',
-  '#C994AE',
-  '#74B3B5',
+  colors.gold,
+  '#D5987A',
+  '#A5B895',
+  '#9AAAC4',
+  '#C29CAB',
+  '#88B0AA',
 ] as const;
 export const VIBE_OTHER_COLOR = '#8E877B';
 
