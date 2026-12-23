@@ -43,15 +43,16 @@ type PressScaleProps = Omit<PressableProps, 'style' | 'children'> & {
 
 const styles = css.create({
   press: {
-    transitionProperty: ['transform', 'opacity'],
-    transitionDuration: DURATION.press,
+    transitionProperty: ['transform', 'opacity', 'backgroundColor', 'borderColor'],
+    transitionDuration: [DURATION.press, DURATION.press, DURATION.state, DURATION.state],
     transitionTimingFunction: CSS_EASE_OUT,
   },
 });
 
 /**
  * Press feedback for discrete controls: a 3% scale-in over 120ms, driven by a
- * Reanimated CSS transition on the UI thread. With reduced motion the scale is
+ * Reanimated CSS transition on the UI thread. Fill and border changes, such as
+ * a chip turning on, ease on the same surface. With reduced motion the scale is
  * dropped and only a gentle opacity change remains.
  */
 export function PressScale({

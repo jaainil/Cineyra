@@ -6,8 +6,8 @@ import { Platform } from 'react-native';
 export const colors = {
   ink: '#0C0C0D',
   inkSoft: '#131214',
-  panel: '#181719',
-  panelRaised: '#232124',
+  panel: '#1A191B',
+  panelRaised: '#29272B',
   panelInset: '#111012',
   border: 'rgba(248,241,229,0.12)',
   borderStrong: 'rgba(248,241,229,0.22)',

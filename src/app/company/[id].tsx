@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   location: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 13, lineHeight: 18 },
   websiteWrap: { alignSelf: 'flex-start', maxWidth: '100%' },
   website: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: touchTarget },
-  websiteText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12.5, flexShrink: 1 },
+  websiteText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 13, flexShrink: 1 },
   description: { gap: 8, maxWidth: 680 },
   sectionHead: {
     flexDirection: 'row',

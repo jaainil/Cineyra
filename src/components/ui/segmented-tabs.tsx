@@ -1,6 +1,8 @@
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { PressScale } from '@/components/ui/press-scale';
+import { transitions } from '@/constants/motion';
 import { colors, fonts, radius } from '@/constants/tokens';
 
 export type SegmentedTab<T extends string> = {
@@ -19,8 +21,23 @@ export function SegmentedTabs<T extends string>({
   onChange: (key: T) => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const reducedMotion = useReducedMotion();
+  const index = tabs.findIndex((tab) => tab.key === active);
+
   return (
     <View accessibilityRole="tablist" style={[styles.track, style]}>
+      {index >= 0 ? (
+        <View pointerEvents="none" style={styles.pillLane}>
+          <Animated.View
+            style={[
+              styles.pill,
+              !reducedMotion && transitions.move,
+              // Percentages of its own width, so no measuring before first paint.
+              { width: `${100 / tabs.length}%`, transform: [{ translateX: `${index * 100}%` }] },
+            ]}
+          />
+        </View>
+      ) : null}
       {tabs.map((tab) => {
         const selected = tab.key === active;
         return (
@@ -33,8 +50,10 @@ export function SegmentedTabs<T extends string>({
               if (!selected) onChange(tab.key);
             }}
             containerStyle={styles.tab}
-            style={[styles.tabSurface, selected && styles.tabSelected]}>
-            <Text style={[styles.label, selected && styles.labelActive]}>{tab.label}</Text>
+            style={styles.tabSurface}>
+            <Animated.Text style={[styles.label, transitions.label, selected && styles.labelActive]}>
+              {tab.label}
+            </Animated.Text>
           </PressScale>
         );
       })}
@@ -45,41 +64,26 @@ export function SegmentedTabs<T extends string>({
 const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
-    backgroundColor: colors.panelInset,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.panel,
+    borderRadius: radius.pill,
     padding: 3,
-    gap: 3,
   },
-  tab: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: radius.md,
-  },
+  pillLane: { position: 'absolute', top: 3, right: 3, bottom: 3, left: 3 },
+  pill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.text },
+  // Equal columns, so the pill lands exactly on each tab.
+  tab: { flex: 1, minWidth: 0 },
   tabSurface: {
-    flex: 1,
     minHeight: 44,
-    paddingVertical: 7,
-    paddingHorizontal: 4,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: 'transparent',
+    paddingHorizontal: 6,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabSelected: {
-    backgroundColor: colors.goldTint,
-    borderColor: colors.goldBorder,
-  },
   label: {
     color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 12,
+    fontFamily: fonts.semibold,
+    fontSize: 13,
     textAlign: 'center',
   },
-  labelActive: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-  },
+  labelActive: { color: colors.ink },
 });

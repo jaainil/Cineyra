@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { PressScale } from '@/components/ui/press-scale';
+import { transitions } from '@/constants/motion';
 import { colors, fonts, radius } from '@/constants/tokens';
 
 type ChipProps = {
@@ -22,10 +24,10 @@ export function Chip({ label, icon, active, disabled, onPress, style, haptic }: 
         <Ionicons
           name={icon}
           size={13}
-          color={active ? colors.gold : colors.textSecondary}
+          color={active ? colors.ink : colors.textSecondary}
         />
       ) : null}
-      <Text style={[styles.label, active && styles.labelActive]}>{label}</Text>
+      <Animated.Text style={[styles.label, transitions.label, active && styles.labelActive]}>{label}</Animated.Text>
     </>
   );
   const surface = [styles.chip, active && styles.chipActive, disabled && styles.disabled, style];
@@ -47,30 +49,23 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     gap: 5,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     minHeight: 34,
     paddingVertical: 6,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   control: { minHeight: 44 },
-  chipActive: {
-    backgroundColor: colors.goldTint,
-    borderColor: colors.goldBorderStrong,
-  },
+  chipActive: { backgroundColor: colors.text },
   label: {
     color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 12,
+    // One weight in both states, so selecting a chip never nudges its neighbours.
+    fontFamily: fonts.semibold,
+    fontSize: 13,
   },
-  labelActive: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-  },
+  labelActive: { color: colors.ink },
   disabled: {
     opacity: 0.45,
   },

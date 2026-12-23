@@ -51,7 +51,12 @@ function readTrailerKey(value: unknown): string | null {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{6,24}$/.test(value) ? value : null;
 }
 
-const TMDB_BASE = 'https://api.themoviedb.org/3';
+/**
+ * Some networks block DNS for api.themoviedb.org. Those lookups hang and use up
+ * Node's few DNS threads, so Redis and Postgres time out too. Set
+ * TMDB_API_BASE_URL=https://api.tmdb.org/3 there.
+ */
+const TMDB_BASE = (process.env.TMDB_API_BASE_URL || 'https://api.themoviedb.org/3').replace(/\/+$/, '');
 /** Default TTL for search and short-lived catalog reads. */
 const CACHE_TTL = 5 * 60 * 1000;
 const MOVIE_POOL_TTL = 60 * 60 * 1000;
@@ -550,6 +555,8 @@ function normalizeDetail(raw: RawRecord, country: string = DEFAULT_COUNTRY_CODE)
         : [],
     providers,
     streamingLink,
+    homepage: readHttpsUrl(raw.homepage),
+    wikidataId: (raw.external_ids?.wikidata_id || null) as string | null,
     trailerKey: Array.isArray(raw.videos?.results)
       ? readTrailerKey(raw.videos.results.find(
           (video: RawRecord) => video.site === 'YouTube' && video.type === 'Trailer'
@@ -1109,7 +1116,7 @@ export async function getMovieDetail(
 ): Promise<MovieDetail | null> {
   try {
     const raw = await tmdb<RawRecord>(`/movie/${id}`, {
-      append_to_response: 'credits,recommendations,similar,watch/providers,videos',
+      append_to_response: 'credits,recommendations,similar,watch/providers,videos,external_ids',
     });
     return normalizeDetail(raw, country);
   } catch (error) {
@@ -1336,6 +1343,24 @@ export async function getCompany(id: number): Promise<CompanyDetail | null> {
   }
 }
 
+/** The films of a TMDB collection (a franchise such as a trilogy), in release order. */
+export async function getFilmSeries(id: number) {
+  try {
+    const raw = await tmdb<RawRecord>(`/collection/${id}`);
+    const parts: RawRecord[] = Array.isArray(raw.parts) ? raw.parts : [];
+    return {
+      name: String(raw.name ?? 'Collection'),
+      overview: String(raw.overview ?? ''),
+      // Announced films have no date yet, so they close the list.
+      movies: parts.map(normalizeSummary).sort((a, b) =>
+        (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999')),
+    };
+  } catch (error) {
+    if (isUpstreamNotFound(error)) return null;
+    throw error;
+  }
+}
+
 export async function getShows(
   query: string,
   provider?: number,
@@ -1396,7 +1421,7 @@ function normalizeShow(raw: RawRecord) {
 export async function getShow(id: number, country: string = DEFAULT_COUNTRY_CODE) {
   try {
   const raw = await tmdb<RawRecord>(`/tv/${id}`, {
-    append_to_response: 'credits,watch/providers,videos,recommendations,similar',
+    append_to_response: 'credits,watch/providers,videos,recommendations,similar,external_ids',
   }, MOVIE_POOL_TTL);
   const { cast, crew } = normalizeCast(raw.credits);
   const { providers, streamingLink } = normalizeProviders(raw['watch/providers'], country);
@@ -1447,6 +1472,8 @@ export async function getShow(id: number, country: string = DEFAULT_COUNTRY_CODE
     productionCompanies: normalizeProductionCompanies(raw),
     providers,
     streamingLink,
+    homepage: readHttpsUrl(raw.homepage),
+    wikidataId: (raw.external_ids?.wikidata_id || null) as string | null,
     trailerKey: Array.isArray(raw.videos?.results)
       ? readTrailerKey(raw.videos.results.find(
           (video: RawRecord) => video.site === 'YouTube' && video.type === 'Trailer'

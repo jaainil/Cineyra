@@ -1,3 +1,4 @@
+import { withDirectLinks } from '@/server/streaming-links';
 import { getSeason, getShow } from '@/server/tmdb';
 import { getMovieStats } from '@/server/community';
 import { getRequestCountry } from '@/server/region';
@@ -34,7 +35,7 @@ export async function GET(request: Request, { id }: Record<string, string>) {
     }
     const country = await getRequestCountry(request);
     const [show, community] = await Promise.all([
-      getShow(showId, country),
+      getShow(showId, country).then((detail) => detail && withDirectLinks(detail, 'tv')),
       getMovieStats(showId, 'tv').catch(() => null),
     ]);
     if (!show) {

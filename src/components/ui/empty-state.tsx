@@ -23,9 +23,7 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
-      <View style={styles.iconWrap}>
-        <Ionicons name={icon} size={20} color={colors.gold} />
-      </View>
+      <Ionicons name={icon} size={26} color={colors.gold} />
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       <Text style={styles.body}>{body}</Text>
       {actionLabel && onAction ? (
@@ -46,24 +44,12 @@ export function EmptyState({
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'flex-start',
-    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.xxxl,
     gap: spacing.sm,
     width: '100%',
   },
   wrapCompact: {
     paddingVertical: spacing.xl,
-  },
-  iconWrap: {
-    width: 46,
-    height: 46,
-    borderRadius: radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.goldTint,
-    borderWidth: 1,
-    borderColor: colors.goldBorder,
-    marginBottom: spacing.xs,
   },
   title: {
     color: colors.text,
@@ -83,17 +69,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     minHeight: 48,
     paddingVertical: 8,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   actionText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
     textAlign: 'center',
   },
 });

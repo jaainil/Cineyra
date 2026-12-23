@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { AuthWall } from '@/components/ui/auth-wall';
+import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LibraryCard } from '@/components/ui/library-card';
 import { PressScale } from '@/components/ui/press-scale';
@@ -152,10 +153,7 @@ function LibraryContent() {
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.titleRow}>
-              <View style={styles.titleBlock}>
-                <Text style={styles.eyebrow}>Your cinema diary</Text>
-                <Text accessibilityRole="header" style={styles.title}>Library</Text>
-              </View>
+              <Text accessibilityRole="header" style={styles.title}>Library</Text>
               {user ? (
                 <PressScale
                   accessibilityRole="button"
@@ -169,20 +167,30 @@ function LibraryContent() {
                 <View style={styles.profileButton}><Skeleton width={34} height={34} radius={17} /></View>
               )}
             </View>
-            <SegmentedTabs tabs={KINDS} active={kind} onChange={setKind} />
-
             <SegmentedTabs
               tabs={SEGMENTS}
               active={segment}
               onChange={(next) => router.setParams({ segment: next })}
             />
+            <View style={styles.kindRow}>
+              {KINDS.map((item) => (
+                <Chip
+                  key={item.key}
+                  label={item.label}
+                  active={kind === item.key}
+                  haptic={kind !== item.key}
+                  onPress={() => setKind(item.key)}
+                />
+              ))}
+              {list.length > 0 ? (
+                <Text style={styles.count}>
+                  {list.length} {list.length === 1 ? 'title' : 'titles'}
+                  {isLoading ? ' · syncing' : ''}
+                </Text>
+              ) : null}
+            </View>
 
-            {list.length > 0 ? (
-              <Text style={styles.count}>
-                {list.length} {list.length === 1 ? 'title' : 'titles'}
-                {isLoading ? ' · syncing' : ''}
-              </Text>
-            ) : (authLoading || isLoading) && !all.length ? (
+            {list.length > 0 ? null : (authLoading || isLoading) && !all.length ? (
               <PosterGridSkeleton
                 cardWidth={cardWidth}
                 gap={GRID_GAP}
@@ -256,14 +264,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  titleBlock: { flex: 1, gap: 3 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
   profileButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: {
     color: colors.text,
@@ -273,8 +273,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   count: {
+    marginLeft: 'auto',
     color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontFamily: fonts.medium,
+    fontSize: 13,
   },
+  kindRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
 });

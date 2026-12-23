@@ -1,12 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, Keyframe, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { discoveryStyles } from '@/components/ui/discovery-screen';
 import { PressScale } from '@/components/ui/press-scale';
+import { DURATION, EASE_OUT, EASE_SHEET } from '@/constants/motion';
 import { colors, fonts, radius, spacing, touchTarget } from '@/constants/tokens';
 import { FEEDBACK_LABELS, type FeedbackAction } from '@/lib/recommendation-feedback';
 import type { RecommendationMovie } from '@/types/movie';
+
+// The backdrop fades with the Modal; the panel rises from the edge it rests on.
+const RISE = new Keyframe({
+  0: { transform: [{ translateY: 64 }] },
+  100: { transform: [{ translateY: 0 }], easing: EASE_SHEET },
+}).duration(320);
+const FADE = FadeIn.duration(DURATION.state).easing(EASE_OUT);
 
 export function RecommendationFeedbackSheet({
   movie,
@@ -22,6 +32,10 @@ export function RecommendationFeedbackSheet({
   onSelect: (action: FeedbackAction) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
+  // Keep the title on screen while the closing sheet fades out.
+  const [lastMovie, setLastMovie] = useState(movie);
+  if (movie && movie !== lastMovie) setLastMovie(movie);
   return (
     <Modal
       visible={!!movie}
@@ -46,10 +60,14 @@ export function RecommendationFeedbackSheet({
           style={StyleSheet.absoluteFill}
           onPress={onClose}
         />
-        <View style={styles.sheet} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+        <Animated.View
+          entering={reducedMotion ? FADE : RISE}
+          style={styles.sheet}
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}>
           <ScrollView style={styles.scroller} contentContainerStyle={styles.content} bounces={false}>
             <Text style={discoveryStyles.eyebrow}>Tune your picks</Text>
-            <Text accessibilityRole="header" style={styles.title}>{movie?.title}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{(movie ?? lastMovie)?.title}</Text>
             <Text style={styles.hint}>
               Your feedback changes the next lineup. It never changes your ratings or reviews.
             </Text>
@@ -100,7 +118,7 @@ export function RecommendationFeedbackSheet({
               <Text style={styles.cancelText}>Cancel</Text>
             </PressScale>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -115,8 +133,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
     overflow: 'hidden',
   },
   scroller: { flexGrow: 0, flexShrink: 1 },
@@ -131,8 +147,6 @@ const styles = StyleSheet.create({
     minHeight: 56,
     borderRadius: radius.md,
     backgroundColor: colors.panelInset,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   optionIcon: {
     width: 34,

@@ -42,7 +42,6 @@ export function LegalPage({
         </View>
 
         <View style={styles.heading}>
-          <Text style={styles.eyebrow}>Support &amp; legal</Text>
           <Text accessibilityRole="header" style={styles.title}>{title}</Text>
           {updated ? <Text style={styles.updated}>Last updated {updated}</Text> : null}
         </View>
@@ -100,8 +99,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   placeholder: { width: 44 },
   topTitle: {
@@ -110,13 +107,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   heading: { gap: spacing.sm, paddingTop: spacing.sm },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -132,8 +122,6 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   section: {
     gap: spacing.md,
@@ -162,8 +150,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   linkText: { flex: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
 });

@@ -63,6 +63,7 @@ npx expo run:ios             # local iOS development build
 | `EXPO_PUBLIC_NEON_AUTH_URL` | Auth URL exposed to the app |
 | `EXPO_PUBLIC_APP_ORIGIN` | Origin used for auth requests (`http://localhost:8081` in dev, `https://cineyar.altctrlai.com` in production) |
 | `TMDB_API_KEY` | TMDB v3 API key (server only) |
+| `TMDB_API_BASE_URL` | Optional TMDB API host; use `https://api.tmdb.org/3` on networks that block `api.themoviedb.org` (server only) |
 | `OPENROUTER_API_KEY` | Server-side AI key (never exposed to the app) |
 | `NEON_AI_GATEWAY_BASE_URL` | Optional fallback AI Gateway branch host (server only) |
 | `NEON_AI_GATEWAY_TOKEN` | Optional fallback AI Gateway credential (server only) |

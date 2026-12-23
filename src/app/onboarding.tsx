@@ -17,8 +17,7 @@ import {
 } from 'react-native';
 import Animated, {
   FadeIn,
-  FadeInDown,
-  FadeInUp,
+  FadeInRight,
   css,
   useReducedMotion,
 } from 'react-native-reanimated';
@@ -26,6 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/ui/chip';
 import { PressScale } from '@/components/ui/press-scale';
+import { Reveal } from '@/components/ui/reveal';
 import {
   DEFAULT_COUNTRY_CODE,
   QUICK_COUNTRIES,
@@ -157,7 +157,11 @@ export default function OnboardingScreen() {
   const stepKey = steps[step]?.key ?? 'location';
   const stepEntering = reducedMotion
     ? FadeIn.duration(DURATION.state)
-    : (stepDirection < 0 ? FadeInUp : FadeInDown).duration(DURATION.move).easing(EASE_OUT);
+    // Steps travel the same way the progress bar fills.
+    : FadeInRight.withInitialValues({
+      opacity: 0,
+      transform: [{ translateX: stepDirection * 20 }],
+    }).duration(DURATION.enter).easing(EASE_OUT);
 
   /* eslint-disable react-hooks/set-state-in-effect -- step-scoped errors must not follow the user */
   useEffect(() => {
@@ -532,10 +536,10 @@ export default function OnboardingScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {error ? (
-              <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBox}>
+              <Reveal from="up" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBox}>
                 <Ionicons name="alert-circle" size={15} color={colors.danger} />
                 <Text style={styles.errorText}>{error}</Text>
-              </View>
+              </Reveal>
             ) : null}
             <View
               accessibilityRole="progressbar"
@@ -1137,15 +1141,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   loadErrorButtonText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   loadingRoot: {
     flex: 1,
@@ -1170,8 +1172,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   brand: {
     color: colors.text,
@@ -1193,13 +1193,7 @@ const styles = StyleSheet.create({
   },
   progress: { gap: spacing.sm },
   progressHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.sm },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
+  eyebrow: { color: colors.textSecondary, fontFamily: fonts.semibold, fontSize: 13 },
   progressRow: { flexDirection: 'row', gap: spacing.xs },
   progressBar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.panelRaised },
   progressBarComplete: { backgroundColor: colors.goldBorderStrong },
@@ -1226,8 +1220,6 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   locationCardTop: {
     flexDirection: 'row',
@@ -1256,9 +1248,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     minHeight: 44,
     borderRadius: radius.pill,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    backgroundColor: colors.panelRaised,
   },
   locationButtonText: {
     color: colors.gold,
@@ -1281,8 +1271,6 @@ const styles = StyleSheet.create({
     maxHeight: 300,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     overflow: 'hidden',
   },
   countryRow: {
@@ -1314,13 +1302,8 @@ const styles = StyleSheet.create({
     padding: 11,
     gap: 4,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
-  industryCardActive: {
-    backgroundColor: colors.goldWash,
-    borderColor: colors.goldBorderStrong,
-  },
+  industryCardActive: { backgroundColor: colors.goldTintStrong },
   industryCardGhost: { flex: 1 },
   industryTop: {
     flexDirection: 'row',
@@ -1332,7 +1315,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   selectedLabel: { color: colors.gold },
   industryDescription: {
@@ -1347,8 +1330,6 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   aiHeader: {
     flexDirection: 'row',
@@ -1393,7 +1374,7 @@ const styles = StyleSheet.create({
   aiButton: {
     minHeight: 48,
     paddingHorizontal: 14,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.gold,
@@ -1402,12 +1383,12 @@ const styles = StyleSheet.create({
   aiButtonText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   aiSummary: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 12,
     lineHeight: 15,
   },
   chip: { minHeight: 44 },
@@ -1420,7 +1401,7 @@ const styles = StyleSheet.create({
   moodHint: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 12,
     lineHeight: 15,
   },
   directorStep: { gap: 14 },
@@ -1457,9 +1438,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     minHeight: 44,
     borderRadius: radius.pill,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    backgroundColor: colors.panelRaised,
   },
   selectedName: {
     flexShrink: 1,
@@ -1471,7 +1450,7 @@ const styles = StyleSheet.create({
   suggestionLabel: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 12,
   },
   suggestionWrap: {
     flexDirection: 'row',
@@ -1484,13 +1463,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   suggestionText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   resultList: { gap: 8 },
   peopleLoading: { paddingVertical: 20 },
@@ -1502,13 +1479,8 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
-  resultRowActive: {
-    borderColor: colors.goldBorderStrong,
-    backgroundColor: colors.goldWash,
-  },
+  resultRowActive: { backgroundColor: colors.goldTintStrong },
   resultAvatar: {
     width: 40,
     height: 40,
@@ -1528,12 +1500,12 @@ const styles = StyleSheet.create({
   resultMeta: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 12,
   },
   emptyPeople: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 12,
     padding: spacing.md,
   },
   errorBox: {
@@ -1543,8 +1515,6 @@ const styles = StyleSheet.create({
     padding: 11,
     borderRadius: radius.md,
     backgroundColor: colors.dangerTint,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   errorText: {
     color: colors.text,
@@ -1589,13 +1559,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   backText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   ctaWrap: { flex: 1 },
   cta: {

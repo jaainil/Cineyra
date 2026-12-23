@@ -36,8 +36,6 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     gap: spacing.xs,
     borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     backgroundColor: colors.panel,
   },
   label: {
@@ -52,5 +50,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 20,
   },
-  compact: { color: colors.textFaint, fontSize: 11, lineHeight: 16 },
+  compact: { color: colors.textFaint, fontSize: 12, lineHeight: 16 },
 });

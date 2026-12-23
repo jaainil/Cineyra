@@ -70,6 +70,8 @@ export type WatchProvider = {
   id: number;
   name: string;
   logoPath: string | null;
+  /** The title's own page on this service, when known. */
+  url?: string;
 };
 
 export type ProductionCompany = {
@@ -138,6 +140,9 @@ export type MovieDetail = MovieSummary & {
   similar: MovieSummary[];
   providers: WatchProvider[];
   streamingLink: string | null;
+  /** Server only: where a provider's direct link comes from. */
+  homepage?: string | null;
+  wikidataId?: string | null;
   trailerKey: string | null;
   community?: CommunityStats;
 };

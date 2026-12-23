@@ -64,7 +64,6 @@ export default function CollectionsScreen() {
               <Ionicons name="arrow-back" size={19} color={colors.text} />
             </PressScale>
             <View style={styles.headerText}>
-              <Text style={styles.eyebrow}>Discover</Text>
               <Text accessibilityRole="header" style={styles.title}>Collections</Text>
             </View>
           </View>
@@ -239,17 +238,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   headerText: { flex: 1, gap: 2 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
   clearButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: {
     color: colors.text,
@@ -261,7 +251,7 @@ const styles = StyleSheet.create({
   subtitle: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 18,
     maxWidth: 330,
   },
@@ -273,7 +263,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     paddingHorizontal: 12,
   },
   searchBarFocused: {
@@ -293,8 +283,6 @@ const styles = StyleSheet.create({
     minHeight: 168,
     borderRadius: radius.lg,
     overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
     padding: 12,
     justifyContent: 'space-between',
     backgroundColor: colors.panel,
@@ -311,21 +299,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(8,8,11,0.45)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.2)',
   },
   countPill: {
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
     backgroundColor: 'rgba(8,8,11,0.45)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.16)',
   },
   countText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 11,
   },
   cardBottom: { gap: 3, paddingEnd: 34 },
   cardTitle: {
@@ -369,15 +353,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   retryButtonText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   empty: {
     alignItems: 'center',

@@ -34,6 +34,7 @@ import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { countryLabel } from '@/constants/countries';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useAccountData } from '@/lib/account-data';
 import { api } from '@/lib/api';
 import { confirmAction } from '@/lib/confirm';
@@ -225,30 +226,22 @@ export default function ProfileScreen() {
           progressBackgroundColor={colors.panel}
         />
       }>
-      <View style={styles.headerRow}>
-        <Text style={styles.eyebrow}>Your cinema diary</Text>
-        <PressScale
-          accessibilityRole="button"
-          accessibilityLabel="Sign out"
-          haptic="selection"
-          hitSlop={6}
-          onPress={() => void confirmSignOut()}
-          style={styles.signOutTop}>
-          <Ionicons name="log-out-outline" size={16} color={colors.textFaint} />
-        </PressScale>
-      </View>
-
       <View style={styles.identity}>
-        <View style={styles.avatarWrap}>
+        <View style={styles.identityTop}>
           <Avatar
             name={profile?.displayName ?? user.name ?? user.email}
             seed={user.id}
             uri={profile?.avatarUrl}
             size={72}
           />
-          <View style={styles.avatarBadge}>
-            <Ionicons name="film" size={10} color={colors.ink} />
-          </View>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Open settings"
+            haptic="selection"
+            onPress={() => router.push('/settings')}
+            style={styles.settingsTop}>
+            <Ionicons name="settings-outline" size={18} color={colors.text} />
+          </PressScale>
         </View>
 
         <Text accessibilityRole="header" style={styles.name}>
@@ -369,36 +362,27 @@ export default function ProfileScreen() {
           label="Watched"
           onPress={() => router.push('/library-sheet?segment=watched')}
         />
-        <View style={styles.statDivider} />
         <Stat
           value={stats.watchlist}
-          label="Watchlist"
+          label="Saved"
           onPress={() => router.push('/library-sheet?segment=watchlist')}
         />
-        <View style={styles.statDivider} />
         <Stat
           value={stats.reviews}
           label="Reviews"
           onPress={() => router.push('/library-sheet?segment=reviews')}
         />
-        <View style={styles.statDivider} />
         <Stat
           value={stats.favorites}
-          label="Favourites"
+          label="Loved"
           accent
           onPress={() => router.push('/library-sheet?segment=favorites')}
         />
       </View>
 
-      <View style={styles.watchTimeCard}>
-        <View style={styles.watchTimeIcon}>
-          <Ionicons name="time-outline" size={18} color={colors.gold} />
-        </View>
-        <View style={styles.watchTimeText}>
-          <Text style={styles.watchTimeLabel}>Watch time</Text>
-          <Text style={styles.watchTimeValue}>{formatWatchTime(stats.watchMinutes)}</Text>
-          <Text style={styles.watchTimeBody}>Films, series and episodes together.</Text>
-        </View>
+      <View accessible style={styles.watchTime}>
+        <Text style={styles.watchTimeValue}>{formatWatchTime(stats.watchMinutes)}</Text>
+        <Text style={styles.watchTimeLabel}>watched across films, series and episodes</Text>
       </View>
 
       {tasteDna ? (
@@ -496,9 +480,8 @@ export default function ProfileScreen() {
         </PressScale>
       )}
 
-      <SectionHeader title="Your favourites" />
       {hasFavorites ? (
-        <>
+        <View style={styles.favorites}>
           {movieFavorites.length > 0 ? (
             <MovieRail
               title="Favourite films"
@@ -518,7 +501,7 @@ export default function ProfileScreen() {
               onAction={() => router.push('/library-sheet?segment=favorites')}
             />
           ) : null}
-        </>
+        </View>
       ) : (
         <View style={styles.promptCard}>
           <View style={styles.promptIcon}>
@@ -534,11 +517,13 @@ export default function ProfileScreen() {
       )}
 
       <View style={styles.reviewsSection}>
+        <View style={styles.bleed}>
         <SectionHeader
           title="Your reviews"
           actionLabel={reviews.length ? 'See all' : undefined}
           onAction={() => router.push('/library-sheet?segment=reviews')}
         />
+        </View>
         {reviews.length ? (
           <View style={styles.reviewList}>
             {reviews.slice(0, 3).map((review) => (
@@ -602,6 +587,7 @@ function Stat({
   accent?: boolean;
   onPress?: () => void;
 }) {
+  const { width } = useLayoutDimensions();
   return (
     <PressScale
       onPress={onPress}
@@ -609,9 +595,9 @@ function Stat({
       haptic={onPress ? 'selection' : 'none'}
       accessibilityRole={onPress ? 'button' : undefined}
       containerStyle={styles.statWrap}
-      style={styles.stat}>
+      style={[styles.stat, width < 360 && styles.statNarrow]}>
       <Text style={[styles.statValue, accent && styles.statValueAccent]}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statLabel} numberOfLines={1}>{label}</Text>
     </PressScale>
   );
 }
@@ -714,62 +700,36 @@ const styles = StyleSheet.create({
   saveErrorText: {
     color: colors.danger,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 18,
   },
   disabledHint: {
     opacity: 0.45,
   },
-  content: { paddingHorizontal: 20, gap: 20 },
-  headerRow: {
+  content: { width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: 20, gap: 20 },
+  bleed: { marginHorizontal: -20 },
+  favorites: { marginHorizontal: -20, gap: 28, paddingTop: 8 },
+  identity: { alignItems: 'flex-start', gap: 4 },
+  identityTop: {
+    width: '100%',
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
+    marginBottom: 6,
   },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
-  signOutTop: {
+  settingsTop: {
     width: 44,
     height: 44,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  identity: {
-    alignItems: 'center',
-    gap: 4,
-    marginTop: -2,
-  },
-  avatarWrap: {
-    marginBottom: 6,
-  },
-  avatarBadge: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: colors.ink,
   },
   name: {
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 36,
     lineHeight: 40,
-    textAlign: 'center',
   },
   handle: {
     color: colors.textFaint,
@@ -781,7 +741,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 19,
-    textAlign: 'center',
     maxWidth: 320,
     marginTop: 2,
   },
@@ -798,8 +757,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: radius.pill,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
   },
   ghostText: {
     color: colors.text,
@@ -809,8 +766,6 @@ const styles = StyleSheet.create({
   editCard: {
     backgroundColor: colors.panel,
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     padding: 14,
     gap: 8,
   },
@@ -823,7 +778,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
     marginTop: 4,
   },
   input: {
@@ -854,8 +809,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panelInset,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   cancelText: {
     color: colors.textSecondary,
@@ -875,17 +828,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 12,
   },
-  stats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.panel,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    paddingVertical: 12,
-  },
-  statWrap: { flex: 1 },
-  stat: { alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 44 },
+  stats: { flexDirection: 'row', gap: 8 },
+  statWrap: { flex: 1, minWidth: 0 },
+  statNarrow: { paddingHorizontal: 6 },
+  stat: { justifyContent: 'center', gap: 2, minHeight: 72, paddingHorizontal: 12, borderRadius: radius.lg, backgroundColor: colors.panel },
   statValue: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -897,54 +843,15 @@ const styles = StyleSheet.create({
   statLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 12,
   },
-  statDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 22,
-    backgroundColor: colors.border,
-  },
-  watchTimeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    padding: 12,
-    borderRadius: radius.lg,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  watchTimeIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(233,182,76,0.09)',
-  },
-  watchTimeText: { flex: 1, gap: 1 },
-  watchTimeLabel: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-  },
-  watchTimeValue: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 20,
-    lineHeight: 23,
-  },
-  watchTimeBody: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11,
-  },
+  watchTimeLabel: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 13 },
+  watchTimeValue: { color: colors.text, fontFamily: fonts.display, fontSize: 36, lineHeight: 40 },
+  watchTime: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
   dnaCard: {
-    padding: 12,
+    padding: 16,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.28)',
     gap: 10,
   },
   dnaHeader: {
@@ -954,23 +861,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   dnaHeaderText: { flex: 1, gap: 2 },
-  dnaTitle: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 17,
-    lineHeight: 20,
-  },
+  dnaTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 25, lineHeight: 28 },
   dnaScore: { alignItems: 'flex-end', gap: 0 },
-  dnaScoreValue: {
-    color: colors.gold,
-    fontFamily: fonts.display,
-    fontSize: 18,
-    lineHeight: 20,
-  },
+  dnaScoreValue: { color: colors.gold, fontFamily: fonts.display, fontSize: 25, lineHeight: 28 },
   dnaScoreLabel: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 9.5,
+    fontSize: 11,
   },
   dnaColumns: {
     flexDirection: 'row',
@@ -980,7 +877,7 @@ const styles = StyleSheet.create({
   dnaColumnTitle: {
     color: colors.textSecondary,
     fontFamily: fonts.semibold,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   dnaBarRow: { gap: 3 },
   dnaBarTop: {
@@ -993,12 +890,12 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   dnaBarValue: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 11,
   },
   dnaBarTrack: {
     height: 4,
@@ -1026,7 +923,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 12,
     lineHeight: 15,
   },
   dnaMoodButton: {
@@ -1036,21 +933,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     minHeight: 44,
     borderRadius: radius.pill,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    backgroundColor: colors.panelRaised,
   },
   dnaMoodText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   tasteCard: {
-    padding: 12,
+    padding: 16,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     gap: 10,
   },
   tasteHeader: {
@@ -1063,7 +956,7 @@ const styles = StyleSheet.create({
   tasteSummary: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 17,
   },
   tasteEditButton: {
@@ -1073,14 +966,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     minHeight: 44,
     borderRadius: radius.pill,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    backgroundColor: colors.panelRaised,
   },
   tasteEdit: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   tasteChips: {
     flexDirection: 'row',
@@ -1093,18 +984,16 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     justifyContent: 'center',
     backgroundColor: colors.panelRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   tasteChipText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 12,
   },
   tasteDirectors: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   tastePrompt: {
     flexDirection: 'row',
@@ -1113,8 +1002,6 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   tastePromptIcon: {
     width: 36,
@@ -1133,7 +1020,7 @@ const styles = StyleSheet.create({
   tastePromptBody: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 12,
   },
   promptCard: {
     flexDirection: 'row',
@@ -1142,8 +1029,6 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   promptIcon: {
     width: 34,
@@ -1157,26 +1042,18 @@ const styles = StyleSheet.create({
   promptTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   promptBody: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
   },
   reviewsSection: { gap: 10 },
   reviewList: { gap: 10 },
   settings: { gap: 2 },
-  loading: { paddingVertical: 30 },
-  settingsTitle: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 17,
-    lineHeight: 21,
-    paddingTop: 6,
-    paddingBottom: 4,
-  },
+  settingsTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 25, lineHeight: 30, paddingBottom: 4 },
   settingsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1193,7 +1070,7 @@ const styles = StyleSheet.create({
   settingsValue: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 12,
     maxWidth: 160,
   },
   settingsDivider: {
@@ -1203,7 +1080,7 @@ const styles = StyleSheet.create({
   version: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 12,
     textAlign: 'center',
     opacity: 0.7,
   },

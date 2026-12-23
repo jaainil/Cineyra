@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -16,8 +17,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/avatar';
 import { Chip } from '@/components/ui/chip';
 import { PressScale } from '@/components/ui/press-scale';
-import { RatingBar } from '@/components/ui/rating';
-import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
+import { Reveal } from '@/components/ui/reveal';
+import { ScoreBars } from '@/components/ui/score-bars';
+import { VerdictPicker } from '@/components/ui/verdict-picker';
+import { colors, fonts, posterUrl, radius, touchTarget } from '@/constants/tokens';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { confirmAction } from '@/lib/confirm';
@@ -25,9 +28,22 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useAuth } from '@/lib/auth-context';
 import { releaseYear } from '@/lib/format';
 import { useLibraryActions } from '@/lib/library-context';
-import { readVerdict, VERDICTS, type Verdict } from '@/lib/verdict';
+import { readVerdict, type Verdict } from '@/lib/verdict';
 import { readVibes, VIBES, type Vibe } from '@/lib/vibes';
 import type { ReviewAuthor } from '@/types/movie';
+
+const SCORE_WORDS = [
+  'Unwatchable', 'Painful', 'Weak', 'Below par', 'Middling',
+  'Decent', 'Good', 'Great', 'Superb', 'Masterpiece',
+];
+
+/** Local calendar day as YYYY-MM-DD, `daysAgo` days back. */
+function localDay(daysAgo: number) {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 type ReviewField = 'date' | 'people' | 'body';
 
@@ -145,7 +161,9 @@ export default function WriteReviewScreen() {
     }
   });
 
-  const poster = posterUrl(posterPath || null, 'w185');
+  const poster = posterUrl(posterPath || null, 'w342');
+  const today = localDay(0);
+  const yesterday = localDay(1);
   const trimmedWatchDate = watchDate.trim();
   const watchDateValid = isValidWatchDate(trimmedWatchDate);
   const canPublish = Number.isInteger(movieId) && movieId > 0 && !!title &&
@@ -153,7 +171,6 @@ export default function WriteReviewScreen() {
     watchDateValid && !publishing && !authLoading;
 
   function toggleVerdict(next: Verdict) {
-    void Haptics.selectionAsync();
     setVerdict((current) => (current === next ? null : next));
   }
 
@@ -235,6 +252,16 @@ export default function WriteReviewScreen() {
 
   return (
     <View style={styles.root}>
+      {poster ? (
+        <View pointerEvents="none" style={styles.glow}>
+          <Image source={{ uri: poster }} style={styles.glowArt} contentFit="cover" blurRadius={40} />
+          <LinearGradient
+            colors={['rgba(12,12,13,0.46)', 'rgba(12,12,13,0.74)', colors.ink]}
+            locations={[0, 0.5, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      ) : null}
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.safe}>
           <View style={styles.header}>
@@ -274,139 +301,90 @@ export default function WriteReviewScreen() {
           </View>
 
           {publishError ? (
-            <View
+            <Reveal
+              from="up"
               accessibilityRole="alert"
               accessibilityLiveRegion="polite"
               style={styles.publishErrorWrap}>
               <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
               <Text style={styles.publishError}>{publishError}</Text>
-            </View>
+            </Reveal>
           ) : null}
 
           <KeyboardAwareScrollView
             style={styles.safe}
-            bottomOffset={16}
+            bottomOffset={24}
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
-            <View style={styles.movieCard}>
+            <View style={styles.movie}>
               {poster ? (
-                <Image
-                  source={{ uri: poster }}
-                  style={styles.poster}
-                  contentFit="cover"
-                  transition={200}
-                />
+                <Image source={{ uri: poster }} style={styles.poster} contentFit="cover" transition={200} />
               ) : (
                 <View style={[styles.poster, styles.posterFallback]}>
-                  <Ionicons name="film-outline" size={20} color={colors.textFaint} />
+                  <Ionicons name="film-outline" size={22} color={colors.textFaint} />
                 </View>
               )}
               <View style={styles.movieText}>
-                <Text style={styles.eyebrow}>Your cinema diary</Text>
-                <Text style={styles.movieTitle} numberOfLines={2}>
-                  {title || 'This film'}
-                </Text>
-                {releaseDate ? (
-                  <Text style={styles.movieMeta}>{releaseYear(releaseDate)}</Text>
-                ) : null}
+                <Text style={styles.movieTitle} numberOfLines={3}>{title}</Text>
+                {releaseDate ? <Text style={styles.hint}>{releaseYear(releaseDate)}</Text> : null}
               </View>
             </View>
 
-            <RatingBar value={rating >= 1 ? rating : null} onChange={setRating} />
-
-            <View style={[styles.inputWrap, focusedField === 'body' && styles.fieldFocused]}>
-              <Text accessibilityRole="header" style={styles.craftTitle}>Your review</Text>
-              <TextInput
-                accessibilityLabel="Review body"
-                value={body}
-                onChangeText={setBody}
-                onFocus={() => setFocusedField('body')}
-                onBlur={() => setFocusedField(null)}
-                placeholder="What stayed with you? Was it the performances, a scene, the ending…"
-                placeholderTextColor={colors.textFaint}
-                selectionColor={colors.gold}
-                multiline
-                maxLength={5000}
-                style={styles.input}
+            <View style={styles.section}>
+              <View accessible accessibilityLiveRegion="polite" style={styles.scoreRow}>
+                <Text maxFontSizeMultiplier={1.2} style={[styles.score, !rating && styles.scoreEmpty]}>
+                  {rating || '–'}
+                </Text>
+                <View style={styles.scoreCopy}>
+                  <Text style={styles.scoreWord}>{rating ? SCORE_WORDS[rating - 1] : 'Your rating'}</Text>
+                  <Text style={styles.hint}>{rating ? 'out of 10' : 'Tap or drag across the bars'}</Text>
+                </View>
+              </View>
+              <ScoreBars
+                value={rating || undefined}
+                onChange={setRating}
+                labelFor={(score) => `Rate ${score} out of 10`}
               />
-              <View style={styles.inputFooter}>
-                <Text style={styles.helper}>
-                  {body.trim().length < 10
-                    ? `${Math.max(0, 10 - body.trim().length)} more characters`
-                    : 'Ready when you are'}
-                </Text>
-                <Text style={styles.counter}>{body.length}/5000</Text>
-              </View>
             </View>
 
-            <View style={styles.craftCard}>
-              <View style={styles.craftHeader}>
-                <Text style={styles.craftTitle}>Watch date</Text>
-                <Text style={styles.craftHint}>Optional</Text>
-              </View>
-              <View style={[
-                styles.dateRow,
-                focusedField === 'date' && styles.fieldFocused,
-                !watchDateValid && styles.dateRowInvalid,
-              ]}>
-                <Ionicons name="calendar-outline" size={16} color={colors.textFaint} />
+            <View style={styles.section}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>Your verdict</Text>
+              <VerdictPicker value={verdict} onSelect={toggleVerdict} labelFor={(label) => `${label} verdict`} />
+            </View>
+
+            <View style={styles.section}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>Your review</Text>
+              <View style={[styles.field, styles.bodyField, focusedField === 'body' && styles.fieldFocused]}>
                 <TextInput
-                  accessibilityLabel="Watch date"
-                  value={watchDate}
-                  onChangeText={setWatchDate}
-                  onFocus={() => setFocusedField('date')}
+                  accessibilityLabel="Review body"
+                  value={body}
+                  onChangeText={setBody}
+                  onFocus={() => setFocusedField('body')}
                   onBlur={() => setFocusedField(null)}
-                  placeholder="Today · YYYY-MM-DD"
+                  placeholder="What stayed with you? A scene, a performance, the ending…"
                   placeholderTextColor={colors.textFaint}
                   selectionColor={colors.gold}
-                  style={styles.dateInput}
-                  maxLength={10}
-                  autoCorrect={false}
-                  returnKeyType="done"
+                  multiline
+                  maxLength={5000}
+                  style={styles.input}
                 />
-              </View>
-              <Text style={[styles.hint, !watchDateValid && styles.hintError]}>
-                {watchDateValid
-                  ? 'Leave blank to use today’s date.'
-                  : 'Use a valid date in YYYY-MM-DD format, no later than today.'}
-              </Text>
-            </View>
-
-            <View style={styles.craftCard}>
-              <Text style={styles.craftTitle}>Your verdict</Text>
-              <Text style={styles.hint}>One tap — how would you sum it up?</Text>
-              <View style={styles.verdictRow}>
-                {VERDICTS.map((item) => {
-                  const active = verdict === item.id;
-                  return (
-                    <PressScale
-                      key={item.id}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={`${item.label} verdict`}
-                      onPress={() => toggleVerdict(item.id)}
-                      style={[
-                        styles.verdictChip,
-                        active && styles.verdictChipActive,
-                      ]}>
-                      <Ionicons
-                        name={item.icon}
-                        size={14}
-                        color={active ? colors.ink : colors.textSecondary}
-                      />
-                      <Text style={[styles.verdictLabel, active && styles.verdictLabelActive]}>
-                        {item.label}
-                      </Text>
-                    </PressScale>
-                  );
-                })}
+                <View style={styles.inputFooter}>
+                  <Text style={styles.hint}>
+                    {body.trim().length < 10
+                      ? `${10 - body.trim().length} more ${body.trim().length === 9 ? 'character' : 'characters'} to publish`
+                      : ''}
+                  </Text>
+                  <Text style={[styles.hint, styles.counter]}>{body.length}/5000</Text>
+                </View>
               </View>
             </View>
 
-            <View style={styles.craftCard}>
-              <Text style={styles.craftTitle}>How did it feel?</Text>
-              <Text style={styles.hint}>Pick up to three vibes for your review. {vibes.length}/3 selected.</Text>
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>How did it feel?</Text>
+                <Text style={styles.hint}>{vibes.length ? `${vibes.length} of 3` : 'Pick up to 3'}</Text>
+              </View>
               <View style={styles.moodRow}>
                 {VIBES.map((vibe) => {
                   const active = vibes.includes(vibe);
@@ -428,28 +406,78 @@ export default function WriteReviewScreen() {
             </View>
 
             {genres.length ? (
-              <View style={styles.craftCard}>
-                <View style={styles.craftHeader}>
-                  <Text style={styles.craftTitle}>Rate the craft</Text>
-                  <Text style={styles.craftHint}>Out of 10</Text>
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text accessibilityRole="header" style={styles.sectionTitle}>Rate the craft</Text>
+                  <Text style={styles.hint}>Optional</Text>
                 </View>
-                {genres.map((genre) => (
-                  <GenreRatingRow
-                    key={genre}
-                    label={genre}
-                    value={genreRatings[genre]}
-                    onChange={(value) =>
-                      setGenreRatings((previous) => ({ ...previous, [genre]: value }))
-                    }
-                  />
-                ))}
+                <View>
+                  {genres.map((genre) => (
+                    <View key={genre} style={styles.craftRow}>
+                      <Text style={styles.craftLabel} numberOfLines={1}>{genre}</Text>
+                      <View style={styles.craftBars}>
+                        <ScoreBars
+                          compact
+                          value={genreRatings[genre]}
+                          onChange={(value) =>
+                            setGenreRatings((previous) => ({ ...previous, [genre]: value }))
+                          }
+                          labelFor={(score) => `${genre} ${score} out of 10`}
+                        />
+                      </View>
+                      <Text style={[styles.craftValue, !genreRatings[genre] && styles.craftValueEmpty]}>
+                        {genreRatings[genre] ?? '–'}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
               </View>
             ) : null}
 
-            <View style={styles.craftCard}>
-              <Text style={styles.craftTitle}>Tag people</Text>
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>When did you watch it?</Text>
+                <Text style={styles.hint}>Optional</Text>
+              </View>
+              <View style={styles.dateRow}>
+                <Chip label="Today" active={!trimmedWatchDate || trimmedWatchDate === today} onPress={() => setWatchDate(today)} />
+                <Chip label="Yesterday" active={trimmedWatchDate === yesterday} onPress={() => setWatchDate(yesterday)} />
+                <View style={[
+                  styles.field, styles.dateField,
+                  focusedField === 'date' && styles.fieldFocused,
+                  !watchDateValid && styles.fieldInvalid,
+                ]}>
+                  <Ionicons name="calendar-outline" size={16} color={colors.textSecondary} />
+                  <TextInput
+                    accessibilityLabel="Watch date"
+                    value={watchDate}
+                    onChangeText={setWatchDate}
+                    onFocus={() => setFocusedField('date')}
+                    onBlur={() => setFocusedField(null)}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor={colors.textFaint}
+                    selectionColor={colors.gold}
+                    style={styles.lineInput}
+                    maxLength={10}
+                    autoCorrect={false}
+                    returnKeyType="done"
+                  />
+                </View>
+              </View>
+              {watchDateValid ? null : (
+                <Text accessibilityLiveRegion="polite" style={[styles.hint, styles.hintError]}>
+                  Use a valid date in YYYY-MM-DD format, no later than today.
+                </Text>
+              )}
+            </View>
+
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>Watched with</Text>
+                <Text style={styles.hint}>Optional</Text>
+              </View>
               <Text style={styles.hint}>
-                Tag who you watched it with. They’ll get it in their watched list and a nudge to review it too.
+                They’ll get it in their watched list and a nudge to review it too.
               </Text>
 
               {tagged.length ? (
@@ -465,31 +493,31 @@ export default function WriteReviewScreen() {
                         name={person.displayName}
                         uri={person.avatarUrl}
                         seed={person.id}
-                        size={20}
+                        size={26}
                       />
                       <Text style={styles.taggedName} numberOfLines={1}>
                         {person.displayName}
                       </Text>
-                      <Ionicons name="close" size={12} color={colors.textFaint} />
+                      <Ionicons name="close" size={14} color={colors.textFaint} />
                     </PressScale>
                   ))}
                 </View>
               ) : null}
 
-              <View style={[styles.tagSearchRow, focusedField === 'people' && styles.fieldFocused]}>
-                <Ionicons name="search" size={15} color={colors.textFaint} />
+              <View style={[styles.field, styles.lineField, focusedField === 'people' && styles.fieldFocused]}>
+                <Ionicons name="search" size={16} color={colors.textSecondary} />
                 <TextInput
                   accessibilityLabel="Search people to tag"
                   value={tagQuery}
                   onChangeText={setTagQuery}
                   onFocus={() => setFocusedField('people')}
                   onBlur={() => setFocusedField(null)}
-                  placeholder="Search by name or @username"
+                  placeholder="Name or @username"
                   placeholderTextColor={colors.textFaint}
                   selectionColor={colors.gold}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  style={styles.tagInput}
+                  style={styles.lineInput}
                 />
                 {tagSearching ? <ActivityIndicator size="small" color={colors.gold} /> : null}
               </View>
@@ -507,7 +535,7 @@ export default function WriteReviewScreen() {
                         name={person.displayName}
                         uri={person.avatarUrl}
                         seed={person.id}
-                        size={30}
+                        size={36}
                       />
                       <View style={styles.tagResultText}>
                         <Text style={styles.tagResultName} numberOfLines={1}>
@@ -517,7 +545,7 @@ export default function WriteReviewScreen() {
                           @{person.username}
                         </Text>
                       </View>
-                      <Ionicons name="add-circle-outline" size={18} color={colors.gold} />
+                      <Ionicons name="add-circle-outline" size={24} color={colors.gold} />
                     </PressScale>
                   ))}
                 </View>
@@ -532,12 +560,7 @@ export default function WriteReviewScreen() {
               ) : null}
             </View>
 
-            <View style={styles.note}>
-              <Ionicons name="people-outline" size={15} color={colors.textFaint} />
-              <Text style={styles.noteText}>
-                Reviews appear on your profile. Be honest, be kind.
-              </Text>
-            </View>
+            <Text style={styles.note}>Reviews appear on your profile. Be honest, be kind.</Text>
           </KeyboardAwareScrollView>
         </View>
       </SafeAreaView>
@@ -545,407 +568,149 @@ export default function WriteReviewScreen() {
   );
 }
 
-function GenreRatingRow({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number | undefined;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <View style={styles.craftRow}>
-      <Text style={styles.craftLabel} numberOfLines={1}>
-        {label}
-      </Text>
-      <View style={styles.craftSegments}>
-        {Array.from({ length: 10 }, (_, index) => {
-          const score = index + 1;
-          const active = (value ?? 0) >= score;
-          const selected = value === score;
-          return (
-            <PressScale
-              key={score}
-              accessibilityRole="button"
-              accessibilityLabel={`${label} ${score} out of 10`}
-              accessibilityState={{ selected }}
-              haptic="selection"
-              onPress={() => onChange(score)}
-              containerStyle={styles.craftSegmentWrap}
-              style={[
-                styles.craftSegment,
-                active && styles.craftSegmentActive,
-                selected && styles.craftSegmentSelected,
-              ]}>
-              <Text style={[
-                styles.craftSegmentText,
-                active && styles.craftSegmentTextActive,
-                selected && styles.craftSegmentTextSelected,
-              ]}>
-                {score}
-              </Text>
-            </PressScale>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   safe: { flex: 1 },
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 460, overflow: 'hidden' },
+  // Oversized so the blur's faded edges fall outside the glow.
+  glowArt: { position: 'absolute', top: -60, bottom: -60, left: -60, right: -60 },
   header: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingVertical: 8,
   },
   close: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: touchTarget,
+    height: touchTarget,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    backgroundColor: 'rgba(12,12,13,0.40)',
   },
-  headerTitle: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 20,
-  },
+  headerTitle: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15 },
   publishTop: {
-    minWidth: 76,
-    minHeight: 44,
-    paddingHorizontal: 14,
+    minWidth: 92,
+    minHeight: touchTarget,
+    paddingHorizontal: 18,
     borderRadius: radius.pill,
     backgroundColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  publishTopDisabled: {
-    backgroundColor: colors.panelRaised,
-  },
-  publishTopText: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
-    fontSize: 11.5,
-  },
-  publishTopTextDisabled: {
-    color: colors.textFaint,
-  },
+  publishTopDisabled: { backgroundColor: 'rgba(250,243,233,0.12)' },
+  publishTopText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 14 },
+  publishTopTextDisabled: { color: colors.textSecondary },
   publishErrorWrap: {
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginHorizontal: 16,
-    marginBottom: 4,
-    paddingHorizontal: 12,
+    paddingHorizontal: 20,
     paddingVertical: 10,
-    borderRadius: radius.sm,
-    backgroundColor: colors.dangerTint,
   },
-  publishError: {
-    flex: 1,
-    color: colors.danger,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
+  publishError: { flex: 1, color: colors.danger, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20 },
   content: {
-    padding: 20,
-    gap: 18,
-    paddingBottom: spacing.xxl,
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 48,
+    gap: 40,
   },
-  movieCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 9,
-    borderRadius: radius.lg,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  poster: {
-    width: 52,
-    height: 78,
-    borderRadius: 8,
-    backgroundColor: colors.panelRaised,
-  },
+  movie: { flexDirection: 'row', alignItems: 'flex-end', gap: 18 },
+  poster: { width: 92, height: 138, borderRadius: radius.lg, backgroundColor: colors.panelRaised },
   posterFallback: { alignItems: 'center', justifyContent: 'center' },
-  movieText: { flex: 1, gap: 4 },
-  eyebrow: {
+  movieText: { flex: 1, minWidth: 0, gap: 4, paddingBottom: 4 },
+  movieTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 36, lineHeight: 40, letterSpacing: -0.4 },
+  section: { gap: 16 },
+  sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
+  sectionTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 26, lineHeight: 31 },
+  hint: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
+  hintError: { color: colors.danger },
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  score: {
+    minWidth: 48,
     color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
-  },
-  movieTitle: {
-    color: colors.text,
     fontFamily: fonts.display,
-    fontSize: 26,
-    lineHeight: 29,
+    fontSize: 88,
+    lineHeight: 92,
+    letterSpacing: -2,
+    includeFontPadding: false,
   },
-  movieMeta: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11,
-  },
-  craftCard: {
-    backgroundColor: colors.panel,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: 12,
-    gap: 8,
-  },
-  craftHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  craftTitle: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 21,
-    lineHeight: 24,
-  },
-  craftHint: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 10.5,
-  },
-  hint: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: -2,
-  },
-  hintError: {
-    color: colors.danger,
-  },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    minHeight: 46,
-    paddingHorizontal: 12,
-    borderRadius: radius.md,
-    backgroundColor: colors.panelInset,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  fieldFocused: {
-    borderColor: colors.goldBorderStrong,
-  },
-  dateRowInvalid: {
-    borderColor: colors.danger,
-  },
-  dateInput: {
-    flex: 1,
-    color: colors.text,
-    fontFamily: fonts.body,
-    fontSize: 13,
-    paddingVertical: 0,
-  },
-  verdictRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  verdictChip: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+  scoreEmpty: { color: colors.textFaint },
+  scoreCopy: { flex: 1, minWidth: 0, gap: 2 },
+  scoreWord: { color: colors.text, fontFamily: fonts.display, fontSize: 28, lineHeight: 32 },
+  field: {
     borderRadius: radius.pill,
-    backgroundColor: colors.panelInset,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  verdictChipActive: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
-  },
-  verdictLabel: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-  },
-  verdictLabelActive: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
-  },
-  craftRow: {
-    gap: 5,
-  },
-  craftLabel: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-  },
-  craftSegments: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  craftSegmentWrap: { flexBasis: '18%', flexGrow: 1, minWidth: 44 },
-  craftSegment: {
-    minHeight: 44,
-    borderRadius: 6,
-    backgroundColor: colors.panelInset,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  craftSegmentActive: {
-    backgroundColor: colors.goldTint,
-    borderColor: colors.goldBorder,
-  },
-  craftSegmentSelected: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
-  },
-  craftSegmentText: {
-    color: colors.textFaint,
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-  },
-  craftSegmentTextActive: {
-    color: colors.gold,
-  },
-  craftSegmentTextSelected: {
-    color: colors.ink,
-  },
-  taggedRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  taggedChip: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: 3,
-    paddingRight: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-    backgroundColor: colors.panelInset,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  taggedName: {
-    maxWidth: 120,
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 10.5,
-  },
-  tagSearchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 10,
-    minHeight: 44,
-    borderRadius: radius.md,
-    backgroundColor: colors.panelInset,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  tagInput: {
-    flex: 1,
-    color: colors.text,
-    fontFamily: fonts.body,
-    fontSize: 12.5,
-    paddingVertical: 0,
-  },
-  tagResults: {
-    gap: 4,
-  },
-  tagResult: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    borderRadius: radius.md,
-    backgroundColor: colors.panelInset,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  tagResultText: { flex: 1, gap: 1 },
-  tagResultName: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 12,
-  },
-  tagResultHandle: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 10,
-  },
-  moodRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  inputWrap: {
+    borderWidth: 1.5,
+    borderColor: 'transparent',
     backgroundColor: colors.panel,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    padding: 14,
-    gap: 8,
-    minHeight: 210,
   },
+  fieldFocused: { borderColor: colors.gold },
+  fieldInvalid: { borderColor: colors.danger },
+  bodyField: { borderRadius: 20, padding: 18, gap: 8 },
   input: {
     color: colors.text,
     fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 22,
-    minHeight: 160,
+    fontSize: 17,
+    lineHeight: 27,
+    minHeight: 168,
+    padding: 0,
     textAlignVertical: 'top',
+    // The field border shows focus instead.
+    outlineStyle: 'solid', outlineWidth: 0,
   },
-  inputFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+  inputFooter: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  counter: { color: colors.textFaint, fontVariant: ['tabular-nums'] },
+  lineField: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 18 },
+  lineInput: { flex: 1, minWidth: 0, color: colors.text, fontFamily: fonts.body, fontSize: 16, paddingVertical: 0, outlineStyle: 'solid', outlineWidth: 0 },
+  moodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  craftRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  craftLabel: { width: 84, color: colors.text, fontFamily: fonts.medium, fontSize: 14 },
+  craftBars: { flex: 1, minWidth: 0 },
+  craftValue: {
+    minWidth: 24,
+    color: colors.gold,
+    fontFamily: fonts.display,
+    fontSize: 24,
+    lineHeight: 28,
+    textAlign: 'right',
   },
-  helper: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 10.5,
-  },
-  counter: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 10.5,
-  },
-  note: {
+  craftValueEmpty: { color: colors.textFaint },
+  dateRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  dateField: {
+    flexGrow: 1,
+    flexBasis: 150,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 4,
+    minHeight: touchTarget,
+    paddingHorizontal: 14,
   },
-  noteText: {
-    flex: 1,
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11,
-    lineHeight: 16,
+  taggedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  taggedChip: {
+    minHeight: touchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 8,
+    paddingRight: 14,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panelRaised,
   },
+  taggedName: { maxWidth: 160, color: colors.text, fontFamily: fonts.medium, fontSize: 14 },
+  tagResults: { gap: 2 },
+  tagResult: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  tagResultText: { flex: 1, minWidth: 0, gap: 1 },
+  tagResultName: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15 },
+  tagResultHandle: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13 },
+  note: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
 });

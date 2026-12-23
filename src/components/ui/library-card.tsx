@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   userRatingText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   cardTitle: {
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   cardSub: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
 });

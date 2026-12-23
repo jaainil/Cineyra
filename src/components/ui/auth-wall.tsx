@@ -65,7 +65,6 @@ export function AuthWall({ title, subtitle, bullets }: AuthWallProps) {
           </View>
 
           <View style={styles.hero}>
-            <Text style={styles.eyebrow}>Your film diary</Text>
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
 
@@ -186,13 +185,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginTop: spacing.xxxl,
   },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -271,8 +263,8 @@ const styles = StyleSheet.create({
   legalText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 12,
     textDecorationLine: 'underline',
   },
-  legalDot: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11 },
+  legalDot: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 12 },
 });

@@ -9,8 +9,10 @@ import { detailStyles } from '@/components/detail/detail-layout';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
 import { Skeleton } from '@/components/ui/skeleton';
-import { CSS_EASE_OUT, DURATION } from '@/constants/motion';
+import { Swap } from '@/components/ui/swap';
+import { CSS_EASE_OUT, DURATION, transitions } from '@/constants/motion';
 import { colors, fonts, posterUrl, radius, touchTarget } from '@/constants/tokens';
+import { useLoadReveal } from '@/hooks/use-load-reveal';
 import { episodeKey, type EpisodeState, type EpisodeStore } from '@/lib/episode-store';
 import { formatDate } from '@/lib/format';
 import type { Episode, ShowDetail } from '@/types/tv';
@@ -70,6 +72,7 @@ export const EpisodesSection = memo(function EpisodesSection({
   const [revealed, setRevealed] = useState({ season: -1, count: EPISODE_PREVIEW_COUNT });
   // A screen lives for one viewing session; the calendar day is fixed at mount.
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const listEntering = useLoadReveal(loading);
   const seasonNumber = season?.number ?? 0;
 
   const aired = useMemo(
@@ -128,45 +131,47 @@ export const EpisodesSection = memo(function EpisodesSection({
 
   return (
     <View style={styles.section}>
-      <Text style={detailStyles.eyebrow}>{unreleased ? 'Coming soon' : 'Viewing progress'}</Text>
       <Text accessibilityRole="header" style={detailStyles.sectionTitle}>Episodes</Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.seasonRow}>
-        {seasons.map((item) => {
-          const active = item.number === season.number;
-          return (
-            <PressScale
-              key={item.number}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={item.title}
-              haptic="selection"
-              onPress={() => onSeasonChange(item.number)}
-              style={styles.seasonCard}>
-              <Animated.View style={[styles.seasonPoster, motion.season, active && styles.seasonPosterActive]}>
-                {item.posterPath || posterPath ? (
-                  <Image
-                    source={posterUrl(item.posterPath ?? posterPath, 'w185')}
-                    style={StyleSheet.absoluteFill}
-                    contentFit="cover"
-                    transition={reducedMotion ? 0 : 150}
-                    recyclingKey={`season:${showId}:${item.number}`}
-                  />
-                ) : (
-                  <Ionicons name="tv-outline" size={22} color={colors.textFaint} />
-                )}
-              </Animated.View>
-              <Text style={[styles.seasonName, active && styles.seasonNameActive]} numberOfLines={2}>
-                {item.title}
-              </Text>
-            </PressScale>
-          );
-        })}
-      </ScrollView>
+      {seasons.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.seasonRail}
+          contentContainerStyle={styles.seasonRow}>
+          {seasons.map((item) => {
+            const active = item.number === season.number;
+            return (
+              <PressScale
+                key={item.number}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={item.title}
+                haptic="selection"
+                onPress={() => onSeasonChange(item.number)}
+                style={styles.seasonCard}>
+                <Animated.View style={[styles.seasonPoster, motion.season, active && styles.seasonPosterActive]}>
+                  {item.posterPath || posterPath ? (
+                    <Image
+                      source={posterUrl(item.posterPath ?? posterPath, 'w185')}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                      transition={reducedMotion ? 0 : 150}
+                      recyclingKey={`season:${showId}:${item.number}`}
+                    />
+                  ) : (
+                    <Ionicons name="tv-outline" size={22} color={colors.textFaint} />
+                  )}
+                </Animated.View>
+                <Text style={[styles.seasonName, active && styles.seasonNameActive]} numberOfLines={2}>
+                  {item.title}
+                </Text>
+              </PressScale>
+            );
+          })}
+        </ScrollView>
+      ) : null}
 
-      <View style={[detailStyles.panel, styles.progressPanel]}>
+      <View style={styles.progressPanel}>
         <View style={styles.progressHeader}>
           <View style={styles.progressCopy}>
             <Text accessibilityRole="header" style={styles.progressTitle}>{season.title}</Text>
@@ -232,8 +237,7 @@ export const EpisodesSection = memo(function EpisodesSection({
         <View
           accessible
           accessibilityLabel="Loading episodes"
-          accessibilityState={{ busy: true }}
-          style={detailStyles.panel}>
+          accessibilityState={{ busy: true }}>
           {[0, 1, 2].map((index) => (
             <View key={index} style={[styles.row, index > 0 && styles.divider]}>
               <View style={styles.rowText}>
@@ -265,7 +269,7 @@ export const EpisodesSection = memo(function EpisodesSection({
           />
         </View>
       ) : (
-        <View style={[detailStyles.panel, styles.list]}>
+        <Animated.View entering={listEntering}>
           {visible.map((episode, index) => (
             <EpisodeRow
               key={episode.number}
@@ -279,7 +283,7 @@ export const EpisodesSection = memo(function EpisodesSection({
               onToggle={toggle}
             />
           ))}
-        </View>
+        </Animated.View>
       )}
 
       {hiddenCount > 0 || limit > EPISODE_PREVIEW_COUNT ? (
@@ -329,6 +333,7 @@ const EpisodeRow = memo(function EpisodeRow({
             : episode.airDate
               ? `${aired ? '' : 'Airs '}${formatDate(episode.airDate)}`
               : 'Air date to be announced'}
+          {episode.runtime ? ` · ${episode.runtime} min` : ''}
         </Text>
       </View>
     </>
@@ -356,36 +361,39 @@ const EpisodeRow = memo(function EpisodeRow({
       onPress={() => onToggle(episode.number, !watchedAt)}
       style={[styles.row, divider && styles.divider]}>
       {content}
-      <View style={[styles.check, !!watchedAt && styles.checkOn]}>
-        {watchedAt ? <Ionicons name="checkmark" size={16} color={colors.ink} /> : null}
-      </View>
+      <Animated.View style={[styles.check, transitions.surface, !!watchedAt && styles.checkOn]}>
+        <Swap id={watchedAt ? 'on' : 'off'}>
+          {watchedAt ? <Ionicons name="checkmark" size={16} color={colors.ink} /> : null}
+        </Swap>
+      </Animated.View>
     </PressScale>
   );
 });
 
 const styles = StyleSheet.create({
-  section: { gap: 12 },
-  seasonRow: { gap: 12 },
-  seasonCard: { width: 88, gap: 6 },
+  section: { gap: 18 },
+  seasonRail: { marginHorizontal: -20 },
+  seasonRow: { gap: 12, paddingHorizontal: 20 },
+  seasonCard: { width: 104, gap: 8 },
   seasonPoster: {
-    height: 126,
+    height: 150,
     borderRadius: radius.md,
     overflow: 'hidden',
     backgroundColor: colors.panel,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  seasonPosterActive: { borderColor: colors.gold },
+  seasonPosterActive: { borderColor: colors.text },
   seasonName: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 },
-  seasonNameActive: { color: colors.gold },
-  progressPanel: { gap: 14, padding: 16, overflow: 'hidden' },
+  seasonNameActive: { color: colors.text, fontFamily: fonts.semibold },
+  progressPanel: { gap: 16 },
   progressHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   progressCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 150, gap: 3 },
   progressTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 24, lineHeight: 27 },
-  hint: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12.5, lineHeight: 18 },
-  premiere: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 18 },
+  hint: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
+  premiere: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
   track: { height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: colors.goldTint },
   trackFill: { height: '100%', borderRadius: 2, backgroundColor: colors.gold },
   action: {
@@ -396,15 +404,13 @@ const styles = StyleSheet.create({
     minHeight: touchTarget,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    borderRadius: radius.pill,
     backgroundColor: colors.goldTint,
   },
-  actionText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12.5, flexShrink: 1 },
+  actionText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 13, flexShrink: 1 },
   completeBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touchTarget },
   disabled: { opacity: 0.5 },
-  error: { color: colors.danger, fontFamily: fonts.body, fontSize: 12.5, lineHeight: 18 },
+  error: { color: colors.danger, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
   retry: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -413,35 +419,35 @@ const styles = StyleSheet.create({
     minHeight: touchTarget,
     paddingHorizontal: 8,
   },
-  list: { overflow: 'hidden' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 64,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    minHeight: 72,
+    paddingVertical: 14,
   },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   number: {
-    minWidth: 20,
+    minWidth: 34,
     color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
+    fontFamily: fonts.display,
+    fontSize: 28,
+    lineHeight: 32,
     fontVariant: ['tabular-nums'],
   },
   rowText: { flex: 1, minWidth: 0, gap: 3 },
-  title: { color: colors.text, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19 },
+  title: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21 },
   titleUpcoming: { color: colors.textSecondary },
   meta: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 12, lineHeight: 16 },
   check: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     borderWidth: 1.5,
-    borderColor: colors.borderStrong,
+    borderColor: colors.textFaint,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.panelRaised,
   },
   checkOn: { backgroundColor: colors.gold, borderColor: colors.gold },
   toggleWrap: { alignSelf: 'center' },
@@ -454,7 +460,5 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: radius.md,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
   },
 });

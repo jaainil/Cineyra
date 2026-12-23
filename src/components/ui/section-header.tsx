@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
   actionText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
     flexShrink: 1,
     textAlign: 'right',
   },

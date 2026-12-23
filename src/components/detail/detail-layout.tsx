@@ -21,8 +21,8 @@ export function detailPosterGrid(width: number) {
   };
 }
 
-export function DetailBackButton({ fallback = '/' }: { fallback?: Href }) {
-  return <DiscoveryBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(fallback))} />;
+export function DetailBackButton({ fallback = '/', overlay }: { fallback?: Href; overlay?: boolean }) {
+  return <DiscoveryBackButton overlay={overlay} onPress={() => (router.canGoBack() ? router.back() : router.replace(fallback))} />;
 }
 
 export function DetailUnavailable({
@@ -51,7 +51,7 @@ export function DetailUnavailable({
         <DetailBackButton fallback={fallback} />
       </View>
       <ScrollView contentContainerStyle={[detailStyles.frame, styles.stateBody]}>
-        <View style={detailStyles.panel}>
+        <View>
           <EmptyState
             icon={failed ? 'cloud-offline-outline' : icon}
             title={failed ? retryTitle : missingTitle}
@@ -75,28 +75,17 @@ export const detailStyles = StyleSheet.create({
   },
   panel: {
     backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.lg,
   },
   iconButton: {
     width: touchTarget,
     height: touchTarget,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
   },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 10.5,
-    lineHeight: 16,
-    letterSpacing: 1.7,
-    textTransform: 'uppercase',
-  },
+  eyebrow: { color: colors.textSecondary, fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
   heading: {
     color: colors.text,
     fontFamily: fonts.display,

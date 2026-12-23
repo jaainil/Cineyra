@@ -235,7 +235,6 @@ function MoviesSheet({ requested }: { requested: string }) {
         <View style={styles.handle} />
         <View style={styles.topBar}>
           <View style={styles.heading}>
-            <Text style={styles.eyebrow}>Your library</Text>
             <Text accessibilityRole="header" style={styles.title}>{config.title}</Text>
           </View>
           <PressScale
@@ -339,13 +338,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   heading: { flex: 1, gap: 3 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -360,8 +352,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     marginBottom: 4,
   },
   count: {
@@ -382,8 +372,6 @@ const styles = StyleSheet.create({
     gap: 10,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   reviewsSkeletonHeader: {
     flexDirection: 'row',

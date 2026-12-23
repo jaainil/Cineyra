@@ -1,5 +1,6 @@
 import { getMovieStats } from '@/server/community';
 import { getRequestCountry } from '@/server/region';
+import { withDirectLinks } from '@/server/streaming-links';
 import { getMovieDetail } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
@@ -20,7 +21,7 @@ export async function GET(request: Request, { id }: Record<string, string>) {
   const country = await getRequestCountry(request);
   try {
     const [movie, community] = await Promise.all([
-      getMovieDetail(movieId, country),
+      getMovieDetail(movieId, country).then((detail) => detail && withDirectLinks(detail, 'movie')),
       getMovieStats(movieId).catch(() => null),
     ]);
 

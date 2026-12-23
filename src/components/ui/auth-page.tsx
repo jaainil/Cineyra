@@ -16,6 +16,7 @@ import Animated, { css } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/components/ui/press-scale';
+import { Reveal } from '@/components/ui/reveal';
 import { CSS_EASE_OUT, DURATION } from '@/constants/motion';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 
@@ -57,7 +58,6 @@ export function AuthPage({
           </View>
 
           <View style={styles.heading}>
-            <Text style={styles.eyebrow}>Account access</Text>
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
           </View>
@@ -178,13 +178,14 @@ export function AuthFeedback({
   const color = isError ? colors.danger : colors.success;
 
   return (
-    <View
+    <Reveal
+      from="up"
       accessibilityRole={isError ? 'alert' : undefined}
       accessibilityLiveRegion="polite"
       style={[styles.feedback, isError && styles.feedbackError]}>
       <Ionicons name={isError ? 'alert-circle-outline' : 'checkmark-circle-outline'} size={19} color={color} />
       <Text selectable style={styles.feedbackText}>{message}</Text>
-    </View>
+    </Reveal>
   );
 }
 
@@ -204,8 +205,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   placeholder: { width: 44 },
   brand: {
@@ -215,13 +214,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   heading: { gap: spacing.sm, paddingTop: spacing.sm },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -238,8 +230,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     padding: spacing.lg,
     backgroundColor: colors.panel,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.lg,
   },
   field: { gap: spacing.sm },

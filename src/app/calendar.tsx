@@ -12,9 +12,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/ui/chip';
-import { DiscoveryBackButton, DiscoveryHeading, discoveryStyles } from '@/components/ui/discovery-screen';
+import { DiscoveryBackButton, DiscoveryHeading } from '@/components/ui/discovery-screen';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressScale } from '@/components/ui/press-scale';
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { colors, fonts, posterUrl, radius, spacing, touchTarget } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
@@ -37,6 +38,12 @@ const MONTHS = [
 ];
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+const RELEASE_TYPES: { key: 'all' | 'movie' | 'tv'; label: string }[] = [
+  { key: 'all', label: 'All releases' },
+  { key: 'movie', label: 'Films' },
+  { key: 'tv', label: 'TV seasons' },
+];
 
 type CalendarItem = Pick<MovieSummary, 'id' | 'title' | 'posterPath' | 'releaseDate'> & {
   season?: number;
@@ -173,11 +180,7 @@ export default function CalendarScreen() {
               progressBackgroundColor={colors.panel}
             />
           }>
-          <DiscoveryHeading
-            eyebrow="On the calendar"
-            title="Release calendar"
-            body="See when films and TV seasons are due, and which dates have yet to be announced."
-          />
+          <DiscoveryHeading title="Release calendar" />
           <View style={styles.monthRow}>
             <PressScale
               accessibilityRole="button"
@@ -207,17 +210,11 @@ export default function CalendarScreen() {
           </View>
 
           <View style={styles.filters}>
-            <Text accessibilityRole="header" style={discoveryStyles.eyebrow}>Release type</Text>
+            <SegmentedTabs tabs={RELEASE_TYPES} active={filter} onChange={setFilter} />
             <View style={styles.filterOptions}>
-              <Chip label="All releases" active={filter === 'all'} style={styles.chip} haptic onPress={() => setFilter('all')} />
-              <Chip label="Movies" active={filter === 'movie'} style={styles.chip} haptic onPress={() => setFilter('movie')} />
-              <Chip label="TV seasons" active={filter === 'tv'} style={styles.chip} haptic onPress={() => setFilter('tv')} />
-            </View>
-            <Text accessibilityRole="header" style={discoveryStyles.eyebrow}>Release status</Text>
-            <View style={styles.filterOptions}>
-              <Chip label="Any date" active={timing === 'all'} style={styles.chip} haptic onPress={() => setTiming('all')} />
+              <Chip label="Any" active={timing === 'all'} style={styles.chip} haptic onPress={() => setTiming('all')} />
               <Chip label="Released" active={timing === 'released'} style={styles.chip} haptic onPress={() => setTiming('released')} />
-              <Chip label="Coming soon" active={timing === 'scheduled'} style={styles.chip} haptic onPress={() => setTiming('scheduled')} />
+              <Chip label="Upcoming" active={timing === 'scheduled'} style={styles.chip} haptic onPress={() => setTiming('scheduled')} />
               <Chip label="Announced" active={timing === 'announced'} style={styles.chip} haptic onPress={() => setTiming('announced')} />
             </View>
           </View>
@@ -301,7 +298,7 @@ export default function CalendarScreen() {
                         ]}>
                           {date.getDate()}
                         </Text>
-                        {dayItems?.length ? (
+                        {dayItems?.length && !cover ? (
                           <View style={styles.cellDots}>
                             {dayItems.slice(0, 3).map((item) => (
                               <View key={`${item.id}-${item.season ?? 'movie'}`} style={styles.cellDot} />
@@ -314,20 +311,6 @@ export default function CalendarScreen() {
                 </View>
               ))}
 
-              <View style={styles.legend}>
-                <View style={styles.legendItem}>
-                  <View style={styles.cellDot} />
-                  <Text style={styles.legendText}>Release day</Text>
-                </View>
-                <View style={styles.legendItem}>
-                  <View style={[styles.legendMark, styles.legendToday]} />
-                  <Text style={styles.legendText}>Today</Text>
-                </View>
-                <View style={styles.legendItem}>
-                  <View style={[styles.legendMark, styles.legendSelected]} />
-                  <Text style={styles.legendText}>Selected</Text>
-                </View>
-              </View>
             </View>
           ) : null}
 
@@ -364,7 +347,7 @@ export default function CalendarScreen() {
             </View>
           ) : !canShowReleases ? null
           : timing === 'announced' && !announced.length ? (
-            <View style={styles.emptyPanel}>
+            <View>
               <EmptyState
                 icon="calendar-outline"
                 title={seasonsUnavailable ? 'No movie announcements' : 'No announcements'}
@@ -432,7 +415,7 @@ export default function CalendarScreen() {
               })}
             </View>
           ) : (
-            <View style={styles.emptyPanel}>
+            <View>
               <EmptyState
                 icon="calendar-outline"
                 title={seasonsUnavailable ? 'No movie releases on this day'
@@ -466,12 +449,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    backgroundColor: colors.panel,
   },
   todayText: {
     color: colors.gold,
@@ -487,16 +468,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.xxxl,
   },
-  monthRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    padding: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
+  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   monthTextWrap: { flex: 1, minWidth: 0, alignItems: 'center', gap: spacing.xs },
   monthLabel: {
     color: colors.text,
@@ -509,24 +481,15 @@ const styles = StyleSheet.create({
   chevron: {
     width: touchTarget,
     height: touchTarget,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   filters: { gap: spacing.sm },
   filterOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: { minHeight: touchTarget },
-  calendarPanel: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.xs,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.panelInset,
-  },
+  calendarPanel: { marginHorizontal: -2 },
   weekdayRow: {
     flexDirection: 'row',
     paddingBottom: 6,
@@ -536,32 +499,32 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: colors.textSecondary,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 12,
   },
   gridRow: {
     flexDirection: 'row',
   },
   cellWrap: { flex: 1, minWidth: 0, padding: 2 },
   cell: {
-    minHeight: 50,
+    minHeight: 58,
     borderRadius: radius.sm,
     backgroundColor: colors.panel,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     overflow: 'hidden',
     alignItems: 'center',
     paddingVertical: spacing.xs,
     justifyContent: 'space-between',
   },
   cellToday: { borderColor: colors.textSecondary },
-  cellSelected: { borderColor: colors.gold, backgroundColor: colors.goldTintStrong },
+  cellSelected: { borderColor: colors.gold },
   cellOverlay: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: colors.overlay,
+    backgroundColor: 'rgba(12,12,13,0.46)',
   },
   cellDay: {
     color: colors.textSecondary,
@@ -580,26 +543,6 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: colors.gold,
   },
-  legend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  legendMark: { width: 9, height: 9, borderRadius: 2, borderWidth: 1 },
-  legendToday: { borderColor: colors.textSecondary },
-  legendSelected: { borderColor: colors.gold, backgroundColor: colors.goldTintStrong },
-  legendText: {
-    color: colors.textSecondary,
-    fontFamily: fonts.body,
-    fontSize: 11,
-  },
   dayHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -617,7 +560,7 @@ const styles = StyleSheet.create({
   dayCount: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 12,
   },
   releaseList: { gap: 10 },
   releaseRow: {
@@ -627,8 +570,6 @@ const styles = StyleSheet.create({
     padding: 9,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   releasePoster: {
     width: 40,
@@ -652,7 +593,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     color: colors.success,
     fontFamily: fonts.medium,
-    fontSize: 11,
+    fontSize: 12,
   },
   releaseMetaUpcoming: {
     color: colors.gold,
@@ -663,7 +604,7 @@ const styles = StyleSheet.create({
   releaseDate: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   releaseRating: {
     flexDirection: 'row',
@@ -677,7 +618,7 @@ const styles = StyleSheet.create({
   releaseRatingText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: 12,
   },
   skeletonList: { gap: 10 },
   skeletonRow: {
@@ -687,8 +628,6 @@ const styles = StyleSheet.create({
     padding: 9,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   skeletonText: { flex: 1, gap: 6 },
   inlineRetry: {
@@ -698,17 +637,9 @@ const styles = StyleSheet.create({
     minHeight: touchTarget,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    borderRadius: radius.pill,
     backgroundColor: colors.goldWash,
   },
   inlineRetryText: { flex: 1, color: colors.text, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
   errorRetry: { backgroundColor: colors.dangerTint, borderColor: colors.danger },
-  emptyPanel: {
-    borderRadius: radius.lg,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
 });

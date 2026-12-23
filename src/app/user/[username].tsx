@@ -145,7 +145,6 @@ export default function UserProfileScreen() {
             style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={colors.text} />
           </PressScale>
-          <Text style={styles.topTitle}>Community profile</Text>
           {isMe ? (
             <PressScale
               accessibilityRole="button"
@@ -176,21 +175,14 @@ export default function UserProfileScreen() {
 
         <View style={styles.stats}>
           <Stat value={profile.stats.watched} label="Watched" />
-          <View style={styles.divider} />
           <Stat value={profile.stats.reviews} label="Reviews" />
-          <View style={styles.divider} />
           <Stat value={profile.stats.favorites} label="Favourites" accent />
         </View>
 
         {profile.showWatchTime !== false ? (
-          <View style={styles.watchTime}>
-            <View style={styles.watchTimeIcon}>
-              <Ionicons name="time-outline" size={17} color={colors.gold} />
-            </View>
-            <View style={styles.watchTimeText}>
-              <Text style={styles.watchTimeLabel}>Watch time</Text>
-              <Text style={styles.watchTimeValue}>{formatWatchTime(profile.stats.watchMinutes)}</Text>
-            </View>
+          <View accessible style={styles.watchTime}>
+            <Text style={styles.watchTimeValue}>{formatWatchTime(profile.stats.watchMinutes)}</Text>
+            <Text style={styles.watchTimeLabel}>watched across films, series and episodes</Text>
           </View>
         ) : null}
 
@@ -251,23 +243,29 @@ export default function UserProfileScreen() {
         ) : null}
 
         {movieFavorites.length ? (
+          <View style={styles.bleed}>
           <MovieRail
             title="Favourite films"
             movies={movieFavorites}
             cardWidth={120}
           />
+          </View>
         ) : null}
         {seriesFavorites.length ? (
+          <View style={styles.bleed}>
           <MovieRail
             title="Favourite series"
             movies={seriesFavorites}
             mediaType="tv"
             cardWidth={120}
           />
+          </View>
         ) : null}
 
         <View style={styles.reviews}>
-          <SectionHeader title="Reviews" />
+          <View style={styles.bleed}>
+            <SectionHeader title="Reviews" />
+          </View>
           {visibleReviews.length ? (
             <View style={styles.reviewList}>
               {profile.stats.reviews > visibleReviews.length ? (
@@ -336,7 +334,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     gap: 16,
   },
-  content: { paddingHorizontal: 20, gap: 20 },
+  content: { width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: 20, gap: 20 },
+  bleed: { marginHorizontal: -20 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -349,27 +348,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   iconPlaceholder: { width: 44 },
-  topTitle: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
-  identity: {
-    alignItems: 'center',
-    gap: 5,
-  },
+  identity: { alignItems: 'flex-start', gap: 5 },
   name: {
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 36,
     lineHeight: 40,
-    textAlign: 'center',
     marginTop: 4,
   },
   handle: {
@@ -380,14 +366,13 @@ const styles = StyleSheet.create({
   joined: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   bio: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
     fontSize: 13,
     lineHeight: 19,
-    textAlign: 'center',
     maxWidth: 320,
     marginTop: 4,
   },
@@ -396,8 +381,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.panel,
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     paddingVertical: 12,
   },
   stat: { flex: 1, alignItems: 'center', gap: 1 },
@@ -412,43 +395,11 @@ const styles = StyleSheet.create({
   statLabel: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 12,
   },
-  divider: {
-    width: StyleSheet.hairlineWidth,
-    height: 22,
-    backgroundColor: colors.border,
-  },
-  watchTime: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    padding: 12,
-    borderRadius: radius.lg,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  watchTimeIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(233,182,76,0.09)',
-  },
-  watchTimeText: { flex: 1, gap: 1 },
-  watchTimeLabel: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-  },
-  watchTimeValue: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 20,
-    lineHeight: 23,
-  },
+  watchTime: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+  watchTimeLabel: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 13 },
+  watchTimeValue: { color: colors.text, fontFamily: fonts.display, fontSize: 36, lineHeight: 40 },
   taste: { gap: 12, marginHorizontal: -20 },
   tasteBody: { paddingHorizontal: 20, gap: 12 },
   tasteChips: {
@@ -462,13 +413,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   tasteChipText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   directorRow: { gap: 12, paddingRight: 20 },
   directorCard: { width: 72, alignItems: 'center', gap: 5 },
@@ -485,7 +434,7 @@ const styles = StyleSheet.create({
   directorName: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 11,
     textAlign: 'center',
     lineHeight: 12,
   },
@@ -494,8 +443,7 @@ const styles = StyleSheet.create({
   showingNote: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 12,
     textAlign: 'center',
   },
-  pressed: { opacity: 0.7 },
 });

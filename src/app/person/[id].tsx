@@ -355,8 +355,6 @@ const styles = StyleSheet.create({
     height: 124,
     borderRadius: radius.md,
     backgroundColor: colors.panelRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   photoWide: { width: 138, height: 186 },
   photoFallback: {
@@ -448,7 +446,7 @@ const styles = StyleSheet.create({
   creditMeta: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 15,
   },
   skeletonRow: {

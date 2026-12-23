@@ -16,27 +16,29 @@ import { PressScale } from '@/components/ui/press-scale';
 import { CSS_EASE_OUT, DURATION } from '@/constants/motion';
 import { colors, fonts, radius, spacing, touchTarget } from '@/constants/tokens';
 
-export function DiscoveryHeading({ eyebrow, title, body }: {
-  eyebrow: string;
+export function DiscoveryHeading({ title, body }: {
   title: string;
   body?: string;
 }) {
   return (
     <View style={styles.heading}>
-      <Text style={discoveryStyles.eyebrow}>{eyebrow}</Text>
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {body ? <Text style={styles.lede}>{body}</Text> : null}
     </View>
   );
 }
 
-export function DiscoveryBackButton({ onPress }: { onPress: () => void }) {
+export function DiscoveryBackButton({ onPress, overlay = false }: {
+  onPress: () => void;
+  /** See-through fill for use on top of artwork. */
+  overlay?: boolean;
+}) {
   return (
     <PressScale
       accessibilityRole="button"
       accessibilityLabel="Go back"
       haptic="selection"
-      style={styles.back}
+      style={[styles.back, overlay && styles.backOverlay]}
       onPress={onPress}>
       <Ionicons name="arrow-back" color={colors.text} size={19} />
     </PressScale>
@@ -54,7 +56,7 @@ export function DiscoveryScreen({ title, children }: PropsWithChildren<{ title: 
         <View style={styles.navigation}>
           <DiscoveryBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))} />
         </View>
-        <DiscoveryHeading eyebrow="The library" title={title} />
+        <DiscoveryHeading title={title} />
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -63,20 +65,13 @@ export function DiscoveryScreen({ title, children }: PropsWithChildren<{ title: 
 
 export const discoveryStyles = StyleSheet.create({
   body: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 14, lineHeight: 21 },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    lineHeight: 15,
-    letterSpacing: 1.6,
-    textTransform: 'uppercase',
-  },
+  eyebrow: { color: colors.textSecondary, fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
   heading: { color: colors.text, fontFamily: fonts.display, fontSize: 24, lineHeight: 28 },
   inputWrap: {
     backgroundColor: colors.panel,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     paddingLeft: spacing.lg,
     minHeight: 48,
     flexDirection: 'row',
@@ -114,7 +109,7 @@ export const discoveryStyles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   actionText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 13 },
-  error: { color: colors.danger, fontFamily: fonts.medium, fontSize: 12.5 },
+  error: { color: colors.danger, fontFamily: fonts.medium, fontSize: 13 },
 });
 
 const discoveryInputMotion = css.create({
@@ -189,13 +184,12 @@ const styles = StyleSheet.create({
   back: {
     height: touchTarget,
     width: touchTarget,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
   },
+  backOverlay: { backgroundColor: 'rgba(12,12,13,0.40)' },
   heading: { gap: spacing.xs },
   title: { color: colors.text, fontFamily: fonts.display, fontSize: 42, lineHeight: 45 },
   lede: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 14, lineHeight: 21, maxWidth: 440 },

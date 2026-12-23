@@ -120,7 +120,9 @@ export default function CollectionDetailScreen() {
               <View style={styles.identity}>
                 <View style={styles.kicker}>
                   <Ionicons name={collection.icon as keyof typeof Ionicons.glyphMap} size={15} color={colors.gold} />
-                  <Text style={detailStyles.eyebrow}>Cineyra collection</Text>
+                  <Text style={detailStyles.eyebrow}>
+                    {/^\d+$/.test(collection.id) ? 'Film series' : 'Cineyra collection'}
+                  </Text>
                 </View>
                 <Text accessibilityRole="header" style={[detailStyles.heading, wide && styles.titleWide]}>
                   {collection.title}

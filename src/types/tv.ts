@@ -68,6 +68,9 @@ export type ShowDetail = Show & {
   productionCompanies: ProductionCompany[];
   providers: WatchProvider[];
   streamingLink: string | null;
+  /** Server only: where a provider's direct link comes from. */
+  homepage?: string | null;
+  wikidataId?: string | null;
   trailerKey: string | null;
   similar: Show[];
   community: CommunityStats | null;

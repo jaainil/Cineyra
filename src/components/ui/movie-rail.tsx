@@ -1,10 +1,12 @@
 import { memo, useCallback } from 'react';
 import { FlatList, Platform, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { SectionHeader } from '@/components/ui/section-header';
 import { LibraryPosterCard } from '@/components/ui/library-poster-card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { radius } from '@/constants/tokens';
+import { useLoadReveal } from '@/hooks/use-load-reveal';
 import type { MediaKind, MovieSummary, RecommendationMovie } from '@/types/movie';
 
 function RailSeparator() {
@@ -48,6 +50,7 @@ export const MovieRail = memo(function MovieRail({
   showReasons,
   onFeedback,
 }: MovieRailProps) {
+  const entering = useLoadReveal(!movies.length && !!loading);
   const renderItem = useCallback(({ item, index }: { item: MovieSummary; index: number }) => {
     const kind = mediaType ?? item.mediaType;
     return (
@@ -93,6 +96,7 @@ export const MovieRail = memo(function MovieRail({
           onAction={onAction}
         />
       )}
+      <Animated.View entering={entering}>
       <FlatList
         horizontal
         data={movies}
@@ -105,6 +109,7 @@ export const MovieRail = memo(function MovieRail({
         initialNumToRender={6}
         maxToRenderPerBatch={8}
       />
+      </Animated.View>
     </View>
   );
 });

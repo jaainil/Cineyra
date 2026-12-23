@@ -61,7 +61,7 @@ export default function ForYouScreen() {
         <DiscoveryBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       </View>
       {isLoading ? (
-        <View style={[styles.stateBox, styles.loadingBox]}>
+        <View style={styles.loadingBox}>
           <ActivityIndicator color={colors.gold} />
           <Text accessibilityLiveRegion="polite" style={styles.stateText}>Checking your session…</Text>
         </View>
@@ -194,7 +194,6 @@ function ForYouContent() {
             </View>
 
             <DiscoveryHeading
-              eyebrow="Mood Match"
               title="What are you in the mood for?"
               body="Pick a feeling, how much time you have, and who is watching."
             />
@@ -221,7 +220,7 @@ function ForYouContent() {
               <View style={styles.group}>
                 <Text accessibilityRole="header" style={styles.groupLabel}>How do you want to feel?</Text>
                 <Text accessibilityLiveRegion="polite" style={styles.moodHint}>
-                  Pick up to 3 moods{moods.length ? ` · ${moods.length}/3 selected` : ''} — tap a selected mood to remove it.
+                  Pick up to 3{moods.length ? ` · ${moods.length} selected` : ''}
                 </Text>
                 <View style={styles.chipWrap}>
                   {VIBES.map((mood) => {
@@ -348,14 +347,14 @@ function ForYouContent() {
         )}
         ListEmptyComponent={
           loading ? (
-            <View style={[styles.stateBox, styles.loadingBox]}>
+            <View style={styles.loadingBox}>
               <ActivityIndicator color={colors.gold} />
               <Text accessibilityLiveRegion="polite" style={styles.stateText}>
                 {waitingForExploration ? 'Loading your taste preferences…' : 'Finding films for this mood…'}
               </Text>
             </View>
           ) : error ? undefined : (
-            <View style={styles.stateBox}>
+            <View>
               <EmptyState
                 icon="film-outline"
                 title="No matches for the last search"
@@ -405,39 +404,28 @@ const styles = StyleSheet.create({
   dnaCard: {
     padding: spacing.md,
     borderRadius: radius.lg,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    backgroundColor: colors.panel,
     gap: spacing.xs,
   },
   dnaTop: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   dnaTitle: { flexGrow: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 14 },
   dnaConfidence: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12 },
   dnaSummary: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
-  preferences: {
-    gap: spacing.lg,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.panelInset,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
+  preferences: { gap: spacing.xl },
   group: { gap: spacing.sm },
-  groupLabel: { color: colors.text, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
+  groupLabel: { color: colors.text, fontFamily: fonts.display, fontSize: 25, lineHeight: 29 },
   moodHint: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 18 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: { minHeight: touchTarget },
   exploreHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm },
   exploreValue: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12 },
-  searchButton: { minHeight: 48, borderRadius: radius.md, paddingVertical: spacing.sm },
+  searchButton: { minHeight: 48, borderRadius: radius.pill, paddingVertical: spacing.sm },
   searchButtonBusy: { opacity: 0.72 },
   errorBox: {
     gap: spacing.sm,
     padding: spacing.md,
     borderRadius: radius.lg,
     backgroundColor: colors.dangerTint,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.danger,
   },
   errorBody: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   errorContent: { flex: 1, minWidth: 0, gap: spacing.xs },
@@ -446,22 +434,14 @@ const styles = StyleSheet.create({
   errorRetry: {
     minHeight: touchTarget,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   errorRetryText: { color: colors.text, fontFamily: fonts.semibold, fontSize: 12 },
   resultsHeader: { gap: spacing.xs, paddingTop: spacing.xs },
   resultsHint: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
-  stateBox: {
-    borderRadius: radius.lg,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
   loadingBox: { alignItems: 'center', gap: spacing.sm, padding: spacing.xl },
   stateText: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   tuneLink: {

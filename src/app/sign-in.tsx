@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fonts, radius, spacing } from '@/constants/tokens';
 import { AuthFeedback } from '@/components/ui/auth-page';
 import { PressScale } from '@/components/ui/press-scale';
+import { Reveal } from '@/components/ui/reveal';
 import { SegmentedTabs, type SegmentedTab } from '@/components/ui/segmented-tabs';
 import { CSS_EASE_OUT } from '@/constants/motion';
 import { useAuth } from '@/lib/auth-context';
@@ -263,7 +264,6 @@ export default function SignInScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             <View style={styles.heading}>
-              <Text style={styles.eyebrow}>Your film diary</Text>
               <Text accessibilityRole="header" style={styles.headline}>
                 {user ? 'Your Cineyra account' : isSignup ? 'Create your account' : 'Sign in to Cineyra'}
               </Text>
@@ -313,6 +313,7 @@ export default function SignInScreen() {
                 />
 
                 {isSignup && (
+                  <Reveal from="none">
                   <Field
                     label="Name"
                     icon="person-outline"
@@ -324,6 +325,7 @@ export default function SignInScreen() {
                     returnKeyType="next"
                     onSubmitEditing={() => identifierRef.current?.focus()}
                   />
+                  </Reveal>
                 )}
 
                 <Field
@@ -647,8 +649,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   scroll: {
     width: '100%',
@@ -660,13 +660,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   heading: { gap: spacing.sm },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
   headline: {
     color: colors.text,
     fontFamily: fonts.display,
@@ -683,8 +676,6 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.panel,
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     padding: spacing.lg,
     gap: spacing.md,
   },
@@ -747,15 +738,13 @@ const styles = StyleSheet.create({
   forgotText: {
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   verifyBox: {
     flexDirection: 'row',
     gap: 10,
     backgroundColor: colors.goldWash,
     borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
     padding: 12,
   },
   verifyText: {
@@ -791,7 +780,7 @@ const styles = StyleSheet.create({
   verifyActionText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   codeRow: {
     flexDirection: 'row',
@@ -833,7 +822,7 @@ const styles = StyleSheet.create({
   codeButtonText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   cta: {
     flexDirection: 'row',
@@ -888,7 +877,7 @@ const styles = StyleSheet.create({
   guestLabel: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   avatar: {
     width: 48,
@@ -913,7 +902,7 @@ const styles = StyleSheet.create({
   signedInEmail: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     textAlign: 'center',
     marginBottom: spacing.sm,
   },

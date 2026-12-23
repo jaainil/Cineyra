@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 0.15,
   },
 });

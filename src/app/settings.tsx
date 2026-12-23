@@ -467,7 +467,6 @@ function SettingsHeader({ subtitle, saving }: { subtitle?: string; saving?: bool
           <ActivityIndicator accessibilityLabel="Saving settings" color={colors.gold} size="small" />
         ) : null}
       </View>
-      <Text style={styles.eyebrow}>Your account</Text>
       <Text accessibilityRole="header" style={styles.title}>Settings</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>
@@ -582,15 +581,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
   },
   title: { color: colors.text, fontFamily: fonts.display, fontSize: 42, lineHeight: 44 },
   subtitle: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
@@ -604,8 +594,6 @@ const styles = StyleSheet.create({
   sectionBody: {
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     overflow: 'hidden',
   },
   row: {
@@ -648,10 +636,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
+    backgroundColor: colors.panelRaised,
   },
-  ghostButtonText: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 11.5 },
+  ghostButtonText: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 12 },
   signOut: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -659,11 +646,9 @@ const styles = StyleSheet.create({
     gap: 7,
     minHeight: 48,
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     backgroundColor: colors.dangerTint,
   },
-  signOutText: { color: colors.danger, fontFamily: fonts.semibold, fontSize: 12.5 },
+  signOutText: { color: colors.danger, fontFamily: fonts.semibold, fontSize: 13 },
   primaryButton: {
     minHeight: 48,
     paddingHorizontal: 18,
@@ -672,13 +657,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.gold,
   },
-  primaryButtonText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 12.5 },
+  primaryButtonText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 13 },
   signedOutCard: {
     gap: spacing.lg,
     padding: spacing.lg,
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     backgroundColor: colors.panel,
   },
   signedOutLegal: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -687,14 +670,13 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
+    backgroundColor: colors.panelRaised,
   },
   signedOutLegalText: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 13 },
   footer: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 12,
     textAlign: 'center',
   },
   busy: { opacity: 0.6 },
@@ -702,8 +684,6 @@ const styles = StyleSheet.create({
   skeletonCard: {
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     overflow: 'hidden',
   },
   skeletonSettingRow: {

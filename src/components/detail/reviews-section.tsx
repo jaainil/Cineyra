@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { detailStyles } from '@/components/detail/detail-layout';
 import { PressScale } from '@/components/ui/press-scale';
@@ -9,7 +10,9 @@ import { ReviewCard } from '@/components/ui/review-card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { VerdictBadge } from '@/components/ui/verdict-badge';
 import { VERDICT_COLORS } from '@/components/ui/community-palette';
+import { transitions } from '@/constants/motion';
 import { colors, fonts, radius, touchTarget } from '@/constants/tokens';
+import { useLoadReveal } from '@/hooks/use-load-reveal';
 import { formatDate } from '@/lib/format';
 import { VERDICTS, type Verdict } from '@/lib/verdict';
 import type { Review } from '@/types/movie';
@@ -80,6 +83,7 @@ export function ReviewsSection({
 
   const showSkeleton = loading && !reviews.length;
   const showError = !!error && !reviews.length;
+  const listEntering = useLoadReveal(showSkeleton);
 
   function chooseFilter(next: ReviewFilter) {
     setFilter(next);
@@ -184,7 +188,7 @@ export function ReviewsSection({
           ) : null}
 
           {visibleReviews.length ? (
-            <View style={styles.list}>
+            <Animated.View entering={listEntering} style={styles.list}>
               {visibleReviews.map((review) => (
                 <ReviewCard
                   key={review.id}
@@ -194,7 +198,7 @@ export function ReviewsSection({
                   onHidden={hideReview}
                 />
               ))}
-            </View>
+            </Animated.View>
           ) : !myReview && !communityReviews.length ? (
             <View style={[detailStyles.panel, styles.empty]}>
               <View style={styles.emptyIcon}>
@@ -280,9 +284,9 @@ function FilterChip({
           ]}
         />
       ) : null}
-      <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>
+      <Animated.Text style={[styles.filterLabel, transitions.label, active && styles.filterLabelActive]}>
         {label}
-      </Text>
+      </Animated.Text>
       <Text style={[styles.filterCount, active && styles.filterCountActive]}>
         {count}
       </Text>
@@ -394,7 +398,7 @@ const styles = StyleSheet.create({
   subtitle: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 18,
   },
   writeButtonWrap: { maxWidth: '100%' },
@@ -406,15 +410,13 @@ const styles = StyleSheet.create({
     minWidth: 120,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     backgroundColor: colors.panelRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
   },
   writeButtonText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
     flexShrink: 1,
   },
   myCard: { gap: 10, padding: 16, borderColor: colors.goldBorder },
@@ -445,7 +447,7 @@ const styles = StyleSheet.create({
   myWatched: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 12,
     marginTop: -4,
   },
   myBody: {
@@ -459,7 +461,7 @@ const styles = StyleSheet.create({
   readMoreText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   myTags: {
     flexDirection: 'row',
@@ -472,13 +474,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(246,243,234,0.045)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   tagText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 11,
   },
   tagScore: {
     color: colors.gold,
@@ -496,15 +496,10 @@ const styles = StyleSheet.create({
     minHeight: touchTarget,
     paddingHorizontal: 11,
     paddingVertical: 6,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
-  filterChipActive: {
-    backgroundColor: colors.goldTint,
-    borderColor: colors.goldBorder,
-  },
+  filterChipActive: { backgroundColor: colors.text },
   filterDot: {
     width: 6,
     height: 6,
@@ -513,21 +508,16 @@ const styles = StyleSheet.create({
   filterLabel: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
   },
-  filterLabelActive: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-  },
+  filterLabelActive: { color: colors.ink, fontFamily: fonts.bold },
   filterCount: {
     color: colors.textFaint,
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
-  filterCountActive: {
-    color: colors.textSecondary,
-  },
+  filterCountActive: { color: colors.ink },
   list: { gap: 10 },
   moreButton: {
     flexDirection: 'row',
@@ -535,10 +525,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     minHeight: 46,
-    borderRadius: radius.md,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    borderRadius: radius.pill,
+    backgroundColor: colors.panelRaised,
   },
   moreButtonText: {
     color: colors.gold,
@@ -584,7 +572,7 @@ const styles = StyleSheet.create({
   quietNoteText: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   stateCard: {
     flexDirection: 'row',
@@ -602,7 +590,7 @@ const styles = StyleSheet.create({
   stateBody: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   skeletons: { gap: 10 },
   skeletonCard: {

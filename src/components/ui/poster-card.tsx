@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   rankText: {
     color: colors.gold,
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 12,
   },
   rankTextTop: {
     color: colors.ink,
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
   statusText: {
     color: colors.white,
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: 12,
   },
   statusTextOnGold: {
     color: colors.ink,
@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 12,
   },
   subDot: {
     width: 2.5,
@@ -311,12 +311,12 @@ const styles = StyleSheet.create({
   subScore: {
     color: colors.textSecondary,
     fontFamily: fonts.semibold,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   reason: {
     color: colors.textSecondary,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
   },
   feedbackButton: {

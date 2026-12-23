@@ -16,10 +16,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/ui/chip';
-import { DiscoveryHeading, DiscoveryInput, discoveryStyles } from '@/components/ui/discovery-screen';
+import { DiscoveryHeading, DiscoveryInput } from '@/components/ui/discovery-screen';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LibraryPosterCard } from '@/components/ui/library-poster-card';
 import { PressScale } from '@/components/ui/press-scale';
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
 import { colors, fonts, posterUrl, radius, spacing, touchTarget } from '@/constants/tokens';
 import { useApi, useDebouncedValue } from '@/hooks/use-api';
@@ -369,11 +370,7 @@ function DiscoverContent() {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={styles.headerWrap}>
-            <DiscoveryHeading
-              eyebrow="The catalogue"
-              title="Discover"
-              body="Find a film, follow a series, or see what’s coming up."
-            />
+            <DiscoveryHeading title="Discover" />
             <DiscoveryInput
               ref={searchInput}
               label="Search films and series"
@@ -396,98 +393,55 @@ function DiscoverContent() {
               ) : null}
             />
 
-            <View style={styles.shortcuts}>
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel="Release calendar"
-                haptic="selection"
-                onPress={() => router.push('/calendar')}
-                containerStyle={styles.shortcutWrap}
-                style={styles.shortcut}>
-                <Ionicons name="calendar-outline" size={18} color={colors.gold} />
-                <Text style={styles.shortcutText}>Release calendar</Text>
-              </PressScale>
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel="Shuffle a title"
-                accessibilityHint="Opens a random title from the current results"
-                accessibilityState={{ disabled: !canShuffle }}
-                haptic="selection"
-                disabled={!canShuffle}
-                onPress={() => {
-                  const pick = results[Math.floor(Math.random() * results.length)];
-                  router.push(`/${pick.mediaType}/${pick.id}`);
-                }}
-                containerStyle={styles.shortcutWrap}
-                style={[styles.shortcut, !canShuffle && styles.shortcutDisabled]}>
-                <Ionicons name="shuffle-outline" size={19} color={colors.gold} />
-                <Text style={styles.shortcutText}>Shuffle a title</Text>
-              </PressScale>
-            </View>
-
             {!searchActive ? (
               <>
-                {user ? (
-                  !recommendations || hasPersonalized ? (
-                    <PressScale
-                      accessibilityRole="button"
-                      accessibilityLabel="Open Mood Match"
-                      haptic="selection"
-                      onPress={() => router.push('/for-you')}
-                      style={styles.forYouCard}>
-                      <View style={styles.forYouIcon}>
-                        <Ionicons name="sparkles-outline" size={18} color={colors.gold} />
-                      </View>
-                      <View style={styles.forYouText}>
-                        <Text style={styles.forYouTitle}>Mood Match</Text>
-                        <Text style={styles.forYouDetail}>
-                          {recommendations?.tasteDna?.genres.length
-                            ? `Because you love ${recommendations.tasteDna.genres.slice(0, 3).map((bar) => bar.label).join(' · ')}`
-                            : 'Find films for the mood you’re in.'}
-                        </Text>
-                      </View>
-                      <Ionicons name="arrow-forward" size={16} color={colors.gold} />
-                    </PressScale>
-                  ) : (
-                    <PressScale
-                      accessibilityRole="button"
-                      accessibilityLabel="Set up recommendations by rating films in your library"
-                      haptic="selection"
-                      onPress={() => router.push('/onboarding')}
-                      style={styles.forYouCard}>
-                      <View style={styles.forYouIcon}>
-                        <Ionicons name="options-outline" size={17} color={colors.gold} />
-                      </View>
-                      <View style={styles.forYouText}>
-                        <Text style={styles.forYouTitle}>Make it personal</Text>
-                        <Text style={styles.forYouDetail}>Rate films in your library to get recommendations here.</Text>
-                      </View>
-                      <Ionicons name="arrow-forward" size={15} color={colors.gold} />
-                    </PressScale>
-                  )
-                ) : null}
+                <View style={styles.shortcuts}>
+                  {user ? (
+                    !recommendations || hasPersonalized ? (
+                      <Shortcut
+                        icon="sparkles-outline"
+                        label="Mood Match"
+                        accessibilityLabel="Open Mood Match"
+                        onPress={() => router.push('/for-you')}
+                      />
+                    ) : (
+                      <Shortcut
+                        icon="options-outline"
+                        label="Set up taste"
+                        accessibilityLabel="Set up recommendations by rating films in your library"
+                        onPress={() => router.push('/onboarding')}
+                      />
+                    )
+                  ) : null}
+                  <Shortcut
+                    icon="calendar-outline"
+                    label="Calendar"
+                    accessibilityLabel="Release calendar"
+                    onPress={() => router.push('/calendar')}
+                  />
+                  <Shortcut
+                    icon="shuffle-outline"
+                    label="Shuffle"
+                    accessibilityLabel="Shuffle a title"
+                    accessibilityHint="Opens a random title from the current results"
+                    disabled={!canShuffle}
+                    onPress={() => {
+                      const pick = results[Math.floor(Math.random() * results.length)];
+                      router.push(`/${pick.mediaType}/${pick.id}`);
+                    }}
+                  />
+                </View>
 
                 <View style={styles.filters}>
-                  <Text accessibilityRole="header" style={discoveryStyles.eyebrow}>Browse titles</Text>
-                  <View style={styles.sortRow}>
-                    {SORTS.filter((item) => item.key !== 'for_you' || hasPersonalized).map((item) => (
-                      <Chip
-                        key={item.key}
-                        label={item.label}
-                        active={effectiveSort === item.key}
-                        style={styles.chip}
-                        haptic
-                        onPress={() => {
-                          sortTouched.current = true;
-                          setGenre(undefined);
-                          setSort(item.key);
-                        }}
-                      />
-                    ))}
-                  </View>
-                  <Text accessibilityRole="header" style={styles.filterLabel}>
-                    {activeGenre ? `Genre · ${activeGenre}` : 'Genre'}
-                  </Text>
+                  <SegmentedTabs
+                    tabs={SORTS.filter((item) => item.key !== 'for_you' || hasPersonalized)}
+                    active={effectiveSort}
+                    onChange={(key) => {
+                      sortTouched.current = true;
+                      setGenre(undefined);
+                      setSort(key);
+                    }}
+                  />
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
@@ -619,7 +573,7 @@ function DiscoverContent() {
               count={columns * 2}
             />
           ) : (
-            <View style={styles.emptyPanel}>
+            <View>
               {error ? (
                 <EmptyState
                   icon="cloud-offline-outline"
@@ -693,6 +647,31 @@ function DiscoverContent() {
   );
 }
 
+function Shortcut({ icon, label, accessibilityLabel, accessibilityHint, disabled, onPress }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: !!disabled }}
+      haptic="selection"
+      disabled={disabled}
+      onPress={onPress}
+      containerStyle={styles.shortcutWrap}
+      style={[styles.shortcut, disabled && styles.shortcutDisabled]}>
+      <Ionicons name={icon} size={20} color={colors.gold} />
+      <Text style={styles.shortcutText} numberOfLines={2}>{label}</Text>
+    </PressScale>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   list: { width: '100%', maxWidth: 1100, alignSelf: 'center' },
@@ -704,59 +683,21 @@ const styles = StyleSheet.create({
     height: GRID_ROW_GAP,
   },
   headerWrap: { gap: spacing.lg, paddingBottom: GRID_ROW_GAP },
-  shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  shortcutWrap: { flexGrow: 1, flexBasis: 132 },
+  shortcuts: { flexDirection: 'row', gap: spacing.sm },
+  shortcutWrap: { flex: 1, minWidth: 0 },
   shortcut: {
-    minHeight: touchTarget,
-    flexDirection: 'row',
-    alignItems: 'center',
+    minHeight: 72,
+    justifyContent: 'space-between',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
-  },
-  shortcutText: { flex: 1, minWidth: 0, color: colors.text, fontFamily: fonts.semibold, fontSize: 12.5 },
-  shortcutDisabled: { opacity: 0.45 },
-  clearSearch: { width: touchTarget, minHeight: touchTarget, alignItems: 'center', justifyContent: 'center' },
-  forYouCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
     padding: spacing.md,
-    minHeight: touchTarget,
     borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
   },
-  forYouIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.goldTint,
-  },
-  forYouText: { flex: 1, minWidth: 0, gap: 2 },
-  forYouTitle: { color: colors.text, fontFamily: fonts.semibold, fontSize: 14 },
-  forYouDetail: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 17 },
-  filters: {
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  filterLabel: { color: colors.textSecondary, fontFamily: fonts.semibold, fontSize: 12 },
+  shortcutText: { color: colors.text, fontFamily: fonts.semibold, fontSize: 13 },
+  shortcutDisabled: { opacity: 0.45 },
+  clearSearch: { width: touchTarget, minHeight: touchTarget, alignItems: 'center', justifyContent: 'center' },
+  filters: { gap: spacing.md },
   chip: { minHeight: touchTarget },
-  sortRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
   genreRow: { gap: spacing.sm },
   collectionsWrap: { gap: spacing.xs },
   collectionsHeader: {
@@ -786,8 +727,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 2,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   collectionTitle: {
     color: colors.text,
@@ -798,26 +737,18 @@ const styles = StyleSheet.create({
   collectionMeta: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   resultsHeader: { gap: spacing.xs },
   resultTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 25, lineHeight: 28 },
   searchMetaText: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
   searchMetaQuery: { color: colors.text, fontFamily: fonts.semibold },
-  emptyPanel: {
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.panel,
-  },
   offlineBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
     backgroundColor: colors.goldWash,
   },
   offlineText: { flex: 1, minWidth: 0, color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12 },
@@ -830,7 +761,7 @@ const styles = StyleSheet.create({
   moreErrorText: {
     color: colors.danger,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     textAlign: 'center',
   },
   loadMoreWrap: {
@@ -847,14 +778,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: radius.pill,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
     justifyContent: 'center',
   },
   loadMoreText: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   footerSpace: {
     height: 20,

@@ -224,7 +224,6 @@ function NotificationsInbox({ signedIn, authLoading }: { signedIn: boolean; auth
               ) : null}
             </View>
             <View style={styles.heading}>
-              <Text style={styles.eyebrow}>Inbox</Text>
               <Text accessibilityRole="header" style={styles.title}>Notifications</Text>
               <Text style={styles.subtitle}>Review tags and release reminders.</Text>
             </View>
@@ -379,17 +378,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   heading: { gap: spacing.sm, paddingVertical: spacing.xl },
-  eyebrow: {
-    color: colors.gold,
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
   title: { color: colors.text, fontFamily: fonts.display, fontSize: 42, lineHeight: 44 },
   subtitle: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
   clear: {
@@ -400,20 +390,17 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
+    backgroundColor: colors.panelRaised,
   },
   clearText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   disabled: { opacity: 0.55 },
   card: {
     backgroundColor: colors.panel,
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   row: {
     flexDirection: 'row',
@@ -435,7 +422,7 @@ const styles = StyleSheet.create({
   movie: {
     color: colors.gold,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   meta: {
     color: colors.textSecondary,
@@ -446,7 +433,7 @@ const styles = StyleSheet.create({
   time: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
   unread: {
@@ -476,7 +463,7 @@ const styles = StyleSheet.create({
   tagAcceptText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   tagDecline: {
     paddingHorizontal: spacing.lg,
@@ -490,7 +477,7 @@ const styles = StyleSheet.create({
   tagDeclineText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   separator: { height: spacing.sm },
   skeletonList: { paddingVertical: 8 },

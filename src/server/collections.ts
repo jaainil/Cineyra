@@ -1,5 +1,5 @@
 import { DEFAULT_COUNTRY_CODE } from '@/constants/countries';
-import { findMovies } from '@/server/tmdb';
+import { findMovies, getFilmSeries } from '@/server/tmdb';
 import type { CollectionPreview, MovieSummary } from '@/types/movie';
 
 type CollectionDef = {
@@ -165,7 +165,24 @@ export async function getCollections(
   return results;
 }
 
+/** Curated lists have word ids; a numeric id is a TMDB film series. */
 export async function getCollection(id: string, country: string = DEFAULT_COUNTRY_CODE) {
+  if (/^[1-9]\d{0,9}$/.test(id)) {
+    const series = await getFilmSeries(Number(id));
+    return series && {
+      collection: {
+        id,
+        title: series.name,
+        subtitle: '',
+        description: series.overview,
+        colors: ['#29272B', '#0C0C0D'] as [string, string],
+        icon: 'film-outline',
+        count: series.movies.length,
+      },
+      movies: series.movies,
+    };
+  }
+
   const def = COLLECTIONS.find((collection) => collection.id === id);
   if (!def) return null;
 

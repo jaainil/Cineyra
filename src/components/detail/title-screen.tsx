@@ -4,32 +4,42 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  FlatList,
+  Linking,
   ScrollView,
   Share,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import Animated, { Keyframe, css, useReducedMotion } from 'react-native-reanimated';
+import Animated, {
+  Extrapolation,
+  css,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DetailBackButton, DetailUnavailable, detailStyles } from '@/components/detail/detail-layout';
 import { EpisodesSection } from '@/components/detail/episodes-section';
 import { ReviewsSection, useReviewsSectionState } from '@/components/detail/reviews-section';
+import { WatchedToast } from '@/components/detail/watched-toast';
 import { Avatar } from '@/components/ui/avatar';
 import { CommunityPulse } from '@/components/ui/community-pulse';
-import { GlassSurface } from '@/components/ui/glass-surface';
+import { HeroArtwork } from '@/components/ui/hero-artwork';
 import { MovieRail } from '@/components/ui/movie-rail';
 import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
-import { StarRating } from '@/components/ui/rating';
 import { Skeleton } from '@/components/ui/skeleton';
-import { CSS_EASE_OUT, EASE_OUT } from '@/constants/motion';
+import { Swap } from '@/components/ui/swap';
+import { CSS_EASE_OUT, transitions } from '@/constants/motion';
 import { colors, fonts, backdropUrl, posterUrl, radius, touchTarget } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
+import { useLoadReveal } from '@/hooks/use-load-reveal';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { availableReminderOptions, useReleaseReminder } from '@/lib/release-reminder';
 import { useAuth } from '@/lib/auth-context';
@@ -37,14 +47,24 @@ import { createEpisodeStore } from '@/lib/episode-store';
 import { compactNumber, countryName, formatDate, formatRuntime, formatUsd, releaseYear } from '@/lib/format';
 import { useLibraryActions, useLibraryEntry, useLibrarySelector } from '@/lib/library-context';
 import { offlineDetail } from '@/lib/offline';
+import { providerLink } from '@/lib/provider-link';
 import { getReleaseStatus } from '@/lib/release';
+import type { Verdict } from '@/lib/verdict';
 import type {
   CastMember, CollectionInfo, CommunityStats, CrewMember, Genre, MediaKind, MovieDetail, MovieSummary,
   ProductionCompany, ProductionCountry, Review, WatchProvider,
 } from '@/types/movie';
 import type { Episode, EpisodeInfo, Network, ShowDetail } from '@/types/tv';
 
+/** What helps someone decide comes first; reference details come last. */
+const SECTION_ORDER = [
+  'episode-tracker', 'episodes', 'providers', 'cast', 'community', 'crew',
+  'collection', 'facts', 'networks', 'companies', 'similar',
+];
+
 const NO_EPISODES: Episode[] = [];
+// High enough that the community charts, not just the card's heading, are on screen.
+const VIEWABILITY = { viewAreaCoveragePercentThreshold: 40 };
 const NO_SEASONS: ShowDetail['seasons'] = [];
 
 type Detail = {
@@ -66,7 +86,6 @@ type Detail = {
   crew: CrewMember[];
   productionCompanies: ProductionCompany[];
   providers: WatchProvider[];
-  streamingLink: string | null;
   trailerKey: string | null;
   similar: MovieSummary[];
   community?: CommunityStats | null;
@@ -87,16 +106,6 @@ type Detail = {
   inProduction?: boolean;
   networks?: Network[];
 };
-
-const TOAST_ENTER = new Keyframe({
-  0: { transform: [{ translateY: 26 }] },
-  100: { transform: [{ translateY: 0 }], easing: EASE_OUT },
-}).duration(260);
-
-const TOAST_EXIT = new Keyframe({
-  0: { transform: [{ translateY: 0 }] },
-  100: { transform: [{ translateY: 26 }], easing: EASE_OUT },
-}).duration(200);
 
 const heartPop = css.create({
   heart: {
@@ -141,11 +150,26 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 }) {
   const movieId = id;
   const insets = useSafeAreaInsets();
-  const { width, fontScale } = useLayoutDimensions();
+  const { width, height } = useLayoutDimensions();
   const wide = width >= 720;
-  const stackIdentity = !wide && fontScale >= 1.4;
   const hasId = Number.isSafeInteger(movieId) && movieId > 0;
-  const heroHeight = Math.min(470, Math.max(240, width * (wide ? 0.46 : 0.68)));
+  const heroHeight = wide
+    ? Math.min(620, Math.max(480, width * 0.42))
+    : Math.min(600, Math.max(420, height * 0.62));
+  const barHeight = insets.top + 60;
+  const reducedMotion = useReducedMotion();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y;
+  });
+  // The bar turns solid and names the title once the hero has scrolled away.
+  const barFill = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [heroHeight * 0.35, heroHeight * 0.7], [0, 1], Extrapolation.CLAMP),
+  }));
+  const barTitle = useAnimatedStyle(() => {
+    const shown = interpolate(scrollY.value, [heroHeight * 0.8, heroHeight], [0, 1], Extrapolation.CLAMP);
+    return { opacity: shown, transform: [{ translateY: reducedMotion ? 0 : (1 - shown) * 10 }] };
+  });
   const { user, isLoading: authLoading } = useAuth();
   const {
     toggleWatchlist, toggleWatched, toggleFavorite, refreshIfStale, refresh: refreshLibrary,
@@ -217,7 +241,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const seasonEpisodes = episodesQuery.data?.episodes ?? NO_EPISODES;
   const [actionError, setActionError] = useState('');
   const [reviewPrompt, setReviewPrompt] = useState(false);
-  const reducedMotion = useReducedMotion();
+  const [pulseSeen, setPulseSeen] = useState(false);
+  const contentEntering = useLoadReveal(!detail);
 
   const manuallyWatched = entry?.tvManuallyWatched ?? (entry?.status === 'watched');
   const titleStatus = entry?.status;
@@ -229,6 +254,11 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     void episodeStore?.load();
     void refreshIfStale();
   }, `${mediaType}:${movieId}`);
+
+  // Stable for the list's lifetime, as FlatList requires.
+  const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: { key: string }[] }) => {
+    if (viewableItems.some((item) => item.key === 'community')) setPulseSeen(true);
+  }, []);
 
   function requireAuth() {
     if (!user) {
@@ -249,12 +279,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
       triggerHaptic('error');
     }
   }
-
-  useEffect(() => {
-    if (!reviewPrompt) return;
-    const timer = setTimeout(() => setReviewPrompt(false), 7000);
-    return () => clearTimeout(timer);
-  }, [reviewPrompt]);
 
   async function onWatched() {
     if (!detail || unreleased || actionsLoading || libraryUnavailable || !requireAuth()) return;
@@ -279,7 +303,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     }
   }
 
-  function openReview() {
+  function openReview(verdict?: Verdict) {
     if (!detail || actionsLoading || reviewUnavailable || !requireAuth()) return;
     router.push({
       pathname: '/write-review',
@@ -298,7 +322,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
           .join('|'),
         genreRatings: JSON.stringify(myReview?.genreRatings ?? {}),
         vibes: myReview?.vibes?.join('|') ?? '',
-        verdict: myReview?.verdict ?? '',
+        verdict: verdict ?? myReview?.verdict ?? '',
         tagged: JSON.stringify(myReview?.tagged ?? []),
       },
     });
@@ -310,6 +334,12 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     void WebBrowser.openBrowserAsync(
       `https://www.youtube.com/watch?v=${encodeURIComponent(detail.trailerKey)}`
     );
+  }
+
+  // Handed to the system, not the in-app browser, so an installed app can take it.
+  function openProvider(provider: WatchProvider) {
+    if (!detail) return;
+    void Linking.openURL(providerLink(provider, detail.title)).catch(() => {});
   }
 
   async function share() {
@@ -345,34 +375,37 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
     return (
       <View style={detailStyles.root}>
-        <View style={[styles.hero, { height: heroHeight }]}>
-          <View style={[detailStyles.frame, styles.heroButtons, { paddingTop: insets.top + 8 }]}>
-            <DetailBackButton fallback="/discover" />
-          </View>
-        </View>
         <View
           accessible
           accessibilityLabel={isMovie ? 'Loading film details' : 'Loading series details'}
           accessibilityState={{ busy: true }}
-          style={[detailStyles.frame, styles.main]}>
-          <View style={[styles.titleBlock, wide && styles.titleBlockWide, stackIdentity && styles.titleBlockStacked]}>
-            <Skeleton
-              width={wide ? 136 : 84}
-              height={wide ? 204 : 126}
-              radius={radius.lg}
-            />
-            <View style={[styles.loadingTitle, stackIdentity && styles.titleTextStacked]}>
-              <Skeleton width={80} height={10} />
-              <Skeleton width="85%" height={wide ? 46 : 30} />
-              <Skeleton width="60%" height={12} />
+          style={[styles.hero, { minHeight: heroHeight }]}>
+          <View style={[detailStyles.frame, styles.heroContent, wide && styles.heroContentWide]}>
+            <View style={styles.identity}>
+            <Skeleton width={wide ? 168 : 120} height={wide ? 252 : 180} radius={radius.lg} />
+            <View style={styles.titleText}>
+              <Skeleton width="80%" height={wide ? 62 : 46} />
+              <Skeleton width="55%" height={14} />
+              <Skeleton width="40%" height={30} />
+            </View>
             </View>
           </View>
-          <View style={styles.actions}>
-            <Skeleton width="30%" height={48} radius={radius.md} />
-            <Skeleton width="30%" height={48} radius={radius.md} />
-            <Skeleton width="30%" height={48} radius={radius.md} />
+        </View>
+        <View style={[detailStyles.frame, styles.main]}>
+          <View style={styles.actionRow}>
+            {[0, 1, 2].map((item) => (
+              <View key={item} style={[styles.action, wide && styles.actionWide]}>
+                <Skeleton width={54} height={54} radius={27} />
+                <Skeleton width={56} height={12} />
+              </View>
+            ))}
           </View>
-          <Skeleton width="100%" height={78} radius={radius.lg} />
+          <Skeleton width="100%" height={96} radius={radius.lg} />
+        </View>
+        <View style={[styles.bar, { paddingTop: insets.top + 8 }]}>
+          <View style={[detailStyles.frame, styles.barRow]}>
+            <DetailBackButton fallback="/discover" overlay />
+          </View>
         </View>
       </View>
     );
@@ -380,7 +413,12 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
 
   const backdrop = backdropUrl(detail.backdropPath, wide ? 'w1280' : 'w780');
   const poster = posterUrl(detail.posterPath, 'w500');
-  const streamingLink = detail.streamingLink;
+  const artwork = backdrop ?? posterUrl(detail.posterPath, 'w780');
+  const announced = !detail.releaseDate && ['Planned', 'In Production', 'Post Production'].includes(detail.status);
+  const releaseNote = release.kind === 'upcoming'
+    ? `Releases in ${release.days} ${release.days === 1 ? 'day' : 'days'}`
+    : release.kind === 'new' ? 'New release'
+    : announced ? 'Announced · Date to be confirmed' : null;
   const runtime = formatRuntime(detail.runtime);
   const year = releaseYear(detail.releaseDate);
   const genres = detail.genres.slice(0, 3).map((genre) => genre.name).join(' · ');
@@ -399,19 +437,29 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
       : [];
   const community = detail.community;
   const communityCount = community?.ratingCount ?? 0;
-  const communityReviewCount = community?.reviewCount ?? 0;
   const communityRating = community?.averageRating ?? 0;
   const originCountries = (detail.originCountry ?? [])
     .map((code) => countryName(code))
     .filter(Boolean)
     .join(', ');
-  const productionCountries = detail.productionCountries ?? [];
+  const producedIn = (detail.productionCountries ?? []).map((country) => country.name).join(', ');
   const episodeLength = detail.episodeRunTime?.length
     ? detail.episodeRunTime.map((minutes) => formatRuntime(minutes)).filter(Boolean).join(' · ')
     : null;
   const collectionArtwork = detail.collection
-    ? posterUrl(detail.collection.backdropPath ?? detail.collection.posterPath, 'w342')
+    ? posterUrl(detail.collection.backdropPath ?? detail.collection.posterPath, 'w780')
     : null;
+
+  const scores = communityCount || detail.voteCount > 0 ? (
+    <View style={styles.scores}>
+      {communityCount ? (
+        <Score value={communityRating} source="Cineyra" count={communityCount} lead />
+      ) : null}
+      {detail.voteCount > 0 ? (
+        <Score value={detail.voteAverage} source="TMDB" count={detail.voteCount} lead={!communityCount} />
+      ) : null}
+    </View>
+  ) : null;
 
   // Keep the hero/actions in the header; mount lower sections only as the
   // list window approaches them rather than mounting all artwork on entry.
@@ -419,29 +467,33 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     { key: 'collection', visible: Boolean(isMovie && detail.collection), render: () => isMovie && detail.collection ? (
             <View style={styles.section}>
               <Text accessibilityRole="header" style={detailStyles.sectionTitle}>Part of the collection</Text>
-              <View style={styles.collectionCard}>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel={`${detail.collection.name}. View all films`}
+                haptic="selection"
+                scaleTo={0.985}
+                onPress={() => router.push(`/collection/${detail.collection?.id}`)}
+                style={styles.collectionCard}>
                 {collectionArtwork ? (
                   <Image
                     source={{ uri: collectionArtwork }}
-                    style={styles.collectionArt}
+                    style={StyleSheet.absoluteFill}
                     contentFit="cover"
                     cachePolicy="memory-disk"
                     transition={200}
                     recyclingKey={`collection:${detail.id}:${detail.collection.id}`}
                   />
-                ) : (
-                  <View style={[styles.collectionArt, styles.collectionFallback]}>
-                    <Ionicons name="albums-outline" size={18} color={colors.textFaint} />
-                  </View>
-                )}
-                <View style={styles.collectionText}>
-                  <Text style={styles.collectionName} numberOfLines={2}>
-                    {detail.collection.name}
-                  </Text>
-                  <Text style={styles.collectionMeta}>Film collection</Text>
+                ) : null}
+                <LinearGradient
+                  colors={['rgba(12,12,13,0.10)', 'rgba(12,12,13,0.88)']}
+                  style={StyleSheet.absoluteFill}
+                />
+                <Text style={styles.collectionName} numberOfLines={2}>{detail.collection.name}</Text>
+                <View style={styles.collectionAction}>
+                  <Text style={styles.collectionActionText}>View all films</Text>
+                  <Ionicons name="chevron-forward" size={14} color={colors.gold} />
                 </View>
-                <Ionicons name="film-outline" size={15} color={colors.textFaint} />
-              </View>
+              </PressScale>
             </View>
           ) : null },
     { key: 'networks', visible: Boolean(!isMovie && detail.networks?.length), render: () => !isMovie && detail.networks?.length ? (
@@ -450,7 +502,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.networkRow}>
+                style={styles.rail}
+                contentContainerStyle={[styles.railContent, styles.networkRow]}>
                 {detail.networks.map((network) => (
                   <View key={network.id} style={styles.network}>
                     {network.logoPath ? (
@@ -505,17 +558,23 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
         onRetry={episodesQuery.refresh}
       />
     ) },
-    { key: 'providers', visible: Boolean(detail.providers.length || streamingLink), render: () => (
+    { key: 'providers', visible: Boolean(detail.providers.length), render: () => (
             <View style={styles.section}>
               <Text accessibilityRole="header" style={detailStyles.sectionTitle}>Where to watch</Text>
-              <View style={[detailStyles.panel, styles.providerPanel]}>
-              {detail.providers.length ? (
+              <View style={styles.providerPanel}>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.providerRow}>
+                style={styles.rail}
+                contentContainerStyle={[styles.railContent, styles.providerRow]}>
                 {detail.providers.map((provider) => (
-                  <View key={provider.id} style={styles.provider}>
+                  <PressScale
+                    key={provider.id}
+                    accessibilityRole="link"
+                    accessibilityLabel={`${provider.url ? 'Watch' : 'Find'} ${detail.title} on ${provider.name}`}
+                    haptic="selection"
+                    onPress={() => openProvider(provider)}
+                    style={styles.provider}>
                     {provider.logoPath ? (
                       <Image
                         source={{ uri: posterUrl(provider.logoPath, 'w185') ?? '' }}
@@ -532,21 +591,10 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                     <Text style={styles.providerName} numberOfLines={2}>
                       {provider.name}
                     </Text>
-                  </View>
+                  </PressScale>
                 ))}
               </ScrollView>
-              ) : null}
-              {streamingLink ? (
-                <PressScale
-                  accessibilityRole="link"
-                  accessibilityLabel="View watch options on TMDB"
-                  haptic="selection"
-                  onPress={() => void WebBrowser.openBrowserAsync(streamingLink)}
-                  style={styles.providerLink}>
-                  <Text style={styles.watchOptionsText}>View watch options on TMDB</Text>
-                  <Ionicons name="open-outline" size={16} color={colors.gold} />
-                </PressScale>
-              ) : null}
+              <Text style={styles.providerCredit}>Availability by JustWatch</Text>
               </View>
             </View>
           ) },
@@ -576,16 +624,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             </>
           )}
           <Fact label="Origin" value={originCountries} />
+          {producedIn !== originCountries ? <Fact label="Produced in" value={producedIn} /> : null}
         </View>
-        {productionCountries.length ? (
-          <View style={styles.countryRow}>
-            {productionCountries.map((country) => (
-              <View key={country.code} style={styles.countryChip}>
-                <Text style={styles.countryText}>{country.name}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
       </View>
     ) },
     { key: 'cast', visible: Boolean(detail.cast.length), render: () => detail.cast.length ? (
@@ -594,7 +634,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.castRow}>
+                style={styles.rail}
+                contentContainerStyle={[styles.railContent, styles.castRow]}>
                 {detail.cast.slice(0, 14).map((person) => (
                   <PressScale
                     key={`${person.id}-${person.order}`}
@@ -632,7 +673,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.crewRow}>
+                style={styles.rail}
+                contentContainerStyle={[styles.railContent, styles.crewRow]}>
                 {keyCrew.map((person) => (
                   <PressScale
                     key={`${person.id}-${person.job}`}
@@ -670,7 +712,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.companyRow}>
+                style={styles.rail}
+                contentContainerStyle={[styles.railContent, styles.companyRow]}>
                 {detail.productionCompanies.map((company) => (
                   <PressScale
                     key={company.id}
@@ -702,14 +745,14 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             </View>
           ) : null },
     { key: 'community', visible: true, render: () => (<View style={styles.communitySection}>
-            <CommunityPulse stats={community} />
+            <CommunityPulse stats={community} visible={pulseSeen} />
             <ReviewsSection
               reviews={reviews}
               state={reviewsSectionState}
               loading={reviewsQuery.isLoading}
               error={reviewsQuery.error}
               onRetry={reviewsQuery.refresh}
-              onWrite={openReview}
+              onWrite={() => openReview()}
               noun={noun}
               canWrite={!unreleased}
               writePending={actionsLoading}
@@ -726,12 +769,18 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               />
             </View>
           ) : null },
-  ].filter((section) => section.visible);
+  ]
+    .filter((section) => section.visible)
+    .sort((a, b) => SECTION_ORDER.indexOf(a.key) - SECTION_ORDER.indexOf(b.key));
 
   return (
-    <View style={detailStyles.root}>
-      <FlatList
+    <Animated.View key="loaded" entering={contentEntering} style={detailStyles.root}>
+      <Animated.FlatList
         data={detailSections}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={VIEWABILITY}
         keyExtractor={(section) => section.key}
         renderItem={({ item }) => <View style={[detailStyles.frame, styles.detailRow]}>{item.render()}</View>}
         initialNumToRender={1}
@@ -741,188 +790,157 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
         contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={<>
-        <View style={[styles.hero, { height: backdrop ? heroHeight : insets.top + (wide ? 190 : 144) }]}>
-          {backdrop ? (
+        <View style={[styles.hero, { minHeight: artwork ? heroHeight : barHeight + 160 }]}>
+          <HeroArtwork
+            scrollY={scrollY}
+            height={artwork ? heroHeight : barHeight + 160}
+            overlay={
+              <LinearGradient
+                colors={['rgba(12,12,13,0.10)', 'rgba(12,12,13,0.06)', 'rgba(12,12,13,0.74)', colors.ink]}
+                locations={[0, 0.3, 0.68, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+            }>
+          {artwork ? (
             <Image
-              source={{ uri: backdrop }}
-              style={StyleSheet.absoluteFill}
+              source={{ uri: artwork }}
+              style={backdrop ? StyleSheet.absoluteFill : styles.blurredArt}
               contentFit="cover"
-              contentPosition="center"
+              contentPosition={backdrop ? 'center' : 'top center'}
+              // A poster has its title printed on it; soften it behind ours.
+              blurRadius={backdrop ? 0 : 24}
               cachePolicy="memory-disk"
-              recyclingKey={`backdrop:${mediaType}:${detail.id}:${backdrop}`}
+              recyclingKey={`backdrop:${mediaType}:${detail.id}:${artwork}`}
               transition={reducedMotion ? 0 : 180}
             />
           ) : null}
-          <LinearGradient
-            colors={[colors.overlay, 'transparent', 'transparent', colors.ink]}
-            locations={[0, 0.26, 0.42, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={[detailStyles.frame, styles.heroButtons, { paddingTop: insets.top + 8 }]}>
-            <DetailBackButton />
-            <View style={styles.heroRight}>
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel="Share"
-                haptic="selection"
-                onPress={() => void share()}
-                style={detailStyles.iconButton}>
-                <Ionicons name="share-outline" size={17} color={colors.text} />
-              </PressScale>
-              {actionsLoading ? (
-                <View style={detailStyles.iconButton}>
-                  <Skeleton width={17} height={14} />
-                </View>
-              ) : libraryUnavailable ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Retry loading your library"
-                  onPress={() => void refreshLibrary()}
-                  style={detailStyles.iconButton}>
-                  <Ionicons name="refresh-outline" size={17} color={colors.text} />
-                </PressScale>
-              ) : (
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel={entry?.favorite ? 'Remove from favourites' : 'Add to favourites'}
-                accessibilityState={{ selected: !!entry?.favorite }}
-                haptic="selection"
-                onPress={() => void onFavorite()}
-                style={[detailStyles.iconButton, entry?.favorite && styles.glassButtonActive]}>
-                <Animated.View
-                  style={[
-                    !reducedMotion && heartPop.heart,
-                    entry?.favorite && !reducedMotion && styles.heartLiked,
-                  ]}>
-                  <Ionicons
-                    name={entry?.favorite ? 'heart' : 'heart-outline'}
-                    size={17}
-                    color={entry?.favorite ? colors.crimson : colors.text}
+          </HeroArtwork>
+          <View
+            style={[
+              detailStyles.frame, styles.heroContent, wide && styles.heroContentWide,
+              { paddingTop: barHeight + 40 },
+            ]}>
+            <View style={styles.identity}>
+              <View style={[styles.posterWrap, wide && styles.posterWrapWide]}>
+                {poster ? (
+                  <Image
+                    source={{ uri: poster }}
+                    style={styles.poster}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    recyclingKey={`poster:${mediaType}:${detail.id}:${poster}`}
+                    transition={reducedMotion ? 0 : 200}
                   />
-                </Animated.View>
-              </PressScale>
-              )}
+                ) : (
+                  <View style={[styles.poster, styles.posterFallback]}>
+                    <Ionicons name={isMovie ? 'film-outline' : 'tv-outline'} size={26} color={colors.textFaint} />
+                  </View>
+                )}
+              </View>
+            <View style={styles.titleText}>
+              {releaseNote ? (
+                <View style={styles.releaseNote}>
+                  <View style={styles.releaseDot} />
+                  <Text style={styles.releaseNoteText}>{releaseNote}</Text>
+                </View>
+              ) : null}
+              <Text accessibilityRole="header" style={[
+                detailStyles.heading, styles.title,
+                detail.title.length > 26 && styles.titleLong, wide && styles.titleWide,
+              ]}>
+                {detail.title}
+              </Text>
+              <Text style={styles.meta}>
+                {[isMovie ? 'Film' : 'Series', year !== '—' ? year : null, metaRuntime].filter(Boolean).join(' · ')}
+              </Text>
+              {genres ? <Text style={styles.meta}>{genres}</Text> : null}
+              {wide ? scores : null}
             </View>
+            </View>
+            {wide ? null : scores}
           </View>
         </View>
 
         <View style={[detailStyles.frame, styles.main]}>
-          <View style={[styles.titleBlock, wide && styles.titleBlockWide, stackIdentity && styles.titleBlockStacked]}>
-            <View style={[styles.posterWrap, wide && styles.posterWrapWide]}>
-              {poster ? (
-                <Image
-                  source={{ uri: poster }}
-                  style={styles.poster}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  recyclingKey={`poster:${mediaType}:${detail.id}:${poster}`}
-                  transition={reducedMotion ? 0 : 200}
-                />
+          <View style={[styles.actions, wide && styles.actionsWide]}>
+            {detail.trailerKey ? (
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Watch trailer"
+                onPress={openTrailer}
+                style={styles.trailer}>
+                <Ionicons name="play" size={18} color={colors.ink} />
+                <Text style={styles.trailerText}>Watch trailer</Text>
+              </PressScale>
+            ) : null}
+            <View style={styles.actionRow}>
+              <ActionButton
+                wide={wide}
+                icon={libraryUnavailable ? 'refresh-outline' : titleStatus === 'watchlist' ? 'bookmark' : 'bookmark-outline'}
+                label={libraryUnavailable ? 'Retry library' : 'Watchlist'}
+                active={!libraryUnavailable && titleStatus === 'watchlist'}
+                disabled={!libraryUnavailable && titleStatus === 'watched'}
+                pending={actionsLoading}
+                onPress={() => void (libraryUnavailable ? refreshLibrary() : onWatchlist())}
+              />
+              {unreleased ? (
+                scheduledRelease.kind === 'upcoming' ? (
+                  <ActionButton
+                wide={wide}
+                    icon={releaseReminder.loadFailed ? 'refresh-outline' : releaseReminder.reminder ? 'notifications' : 'notifications-outline'}
+                    label={releaseReminder.loadFailed ? 'Retry reminder' : releaseReminder.reminder ? 'Reminder set' : 'Remind me'}
+                    active={!!releaseReminder.reminder}
+                    disabled={releaseReminder.busy}
+                    pending={actionsLoading}
+                    onPress={() => {
+                      if (!requireAuth()) return;
+                      if (releaseReminder.loadFailed) {
+                        releaseReminder.refresh();
+                        return;
+                      }
+                      const lead =
+                        releaseReminder.reminder?.leadDays ?? reminderOptions[0]?.days ?? 0;
+                      void releaseReminder.setLeadDays(lead);
+                    }}
+                  />
+                ) : null
               ) : (
-                <View style={[styles.poster, styles.posterFallback]}>
-                  <Ionicons name={isMovie ? 'film-outline' : 'tv-outline'} size={26} color={colors.textFaint} />
-                </View>
+                <>
+                  <ActionButton
+                wide={wide}
+                    icon={!libraryUnavailable && manuallyWatched ? 'checkmark-circle' : 'checkmark-circle-outline'}
+                    label={isMovie ? 'Watched' : 'Whole show'}
+                    active={!libraryUnavailable && manuallyWatched}
+                    disabled={libraryUnavailable}
+                    pending={actionsLoading}
+                    onPress={() => void onWatched()}
+                  />
+                  <ActionButton
+                wide={wide}
+                    icon={reviewUnavailable ? 'refresh-outline' : myReview ? 'document-text' : 'create-outline'}
+                    label={reviewUnavailable ? 'Retry reviews' : myReview ? 'Edit review' : 'Review'}
+                    active={!!myReview}
+                    pending={actionsLoading}
+                    onPress={reviewUnavailable ? reviewsQuery.refresh : () => openReview()}
+                  />
+                </>
               )}
             </View>
-
-            <View style={[styles.titleText, stackIdentity && styles.titleTextStacked]}>
-              <Text style={detailStyles.eyebrow}>{isMovie ? 'Film' : 'TV series'}</Text>
-              <Text accessibilityRole="header" style={[detailStyles.heading, styles.title, wide && styles.titleWide]}>
-                {detail.title}
-              </Text>
-              {year !== '—' || metaRuntime || detail.voteCount > 0 ? (
-                <View style={styles.metaRow}>
-                  {year !== '—' || metaRuntime ? (
-                    <Text style={styles.meta}>
-                      {[year !== '—' ? year : null, metaRuntime].filter(Boolean).join(' · ')}
-                    </Text>
-                  ) : null}
-                  {detail.voteCount > 0 ? (
-                    <View style={styles.scoreRow}>
-                      <Ionicons name="star" size={12} color={colors.gold} />
-                      <Text style={styles.score}>TMDB {detail.voteAverage.toFixed(1)}</Text>
-                      <Text style={styles.votes}>({compactNumber(detail.voteCount)})</Text>
-                    </View>
-                  ) : null}
-                </View>
-              ) : null}
-              {genres ? <Text style={styles.genres}>{genres}</Text> : null}
-            </View>
-          </View>
-
-          <View style={[styles.actions, styles.titleActions]}>
-            {detail.trailerKey ? (
-              <ActionButton icon="play-outline" label="Watch trailer" primary onPress={openTrailer} />
-            ) : null}
-            <ActionButton
-              icon={libraryUnavailable ? 'refresh-outline' : titleStatus === 'watchlist' ? 'bookmark' : 'bookmark-outline'}
-              label={libraryUnavailable ? 'Retry library' : 'Watchlist'}
-              active={!libraryUnavailable && titleStatus === 'watchlist'}
-              disabled={!libraryUnavailable && titleStatus === 'watched'}
-              pending={actionsLoading}
-              onPress={() => void (libraryUnavailable ? refreshLibrary() : onWatchlist())}
-            />
-            {unreleased ? (
-              scheduledRelease.kind === 'upcoming' ? (
-                <ActionButton
-                  icon={releaseReminder.loadFailed ? 'refresh-outline' : releaseReminder.reminder ? 'notifications' : 'notifications-outline'}
-                  label={releaseReminder.loadFailed ? 'Retry reminder' : releaseReminder.reminder ? 'Reminder set' : 'Remind me'}
-                  active={!!releaseReminder.reminder}
-                  disabled={releaseReminder.busy}
-                  pending={actionsLoading}
-                  onPress={() => {
-                    if (!requireAuth()) return;
-                    if (releaseReminder.loadFailed) {
-                      releaseReminder.refresh();
-                      return;
-                    }
-                    const lead =
-                      releaseReminder.reminder?.leadDays ?? reminderOptions[0]?.days ?? 0;
-                    void releaseReminder.setLeadDays(lead);
-                  }}
-                />
-              ) : null
-            ) : (
-              <>
-                <ActionButton
-                  icon={!libraryUnavailable && manuallyWatched ? 'checkmark-circle' : 'checkmark-circle-outline'}
-                  label={isMovie ? 'Watched' : 'Whole show'}
-                  active={!libraryUnavailable && manuallyWatched}
-                  disabled={libraryUnavailable}
-                  pending={actionsLoading}
-                  onPress={() => void onWatched()}
-                />
-                <ActionButton
-                  icon={reviewUnavailable ? 'refresh-outline' : myReview ? 'document-text' : 'create-outline'}
-                  label={reviewUnavailable ? 'Retry reviews' : myReview ? 'Edit review' : 'Review'}
-                  active={!!myReview}
-                  pending={actionsLoading}
-                  onPress={reviewUnavailable ? reviewsQuery.refresh : openReview}
-                />
-              </>
-            )}
           </View>
           {actionError ? (
             <Text accessibilityLiveRegion="polite" style={styles.actionErrorText}>{actionError}</Text>
           ) : null}
 
-          {release.kind === 'upcoming' ? (
-            <View style={styles.releaseBanner}>
-              <Ionicons name="calendar-outline" size={14} color={colors.gold} />
-              <Text style={styles.releaseBannerText}>
-                Scheduled release in {release.days} {release.days === 1 ? 'day' : 'days'}
-              </Text>
-            </View>
-          ) : release.kind === 'new' ? (
-            <View style={styles.releaseBanner}>
-              <Ionicons name="sparkles" size={14} color={colors.gold} />
-              <Text style={styles.releaseBannerText}>New release</Text>
-            </View>
-          ) : !detail.releaseDate && ['Planned', 'In Production', 'Post Production'].includes(detail.status) ? (
-            <View style={styles.releaseBanner}>
-              <Text style={styles.releaseBannerText}>Announced · Release date to be confirmed</Text>
-            </View>
-          ) : null}
+          <View style={styles.story}>
+            {detail.tagline ? <Text style={styles.tagline}>{detail.tagline}</Text> : null}
+            <Text style={styles.overview}>{detail.overview || 'No synopsis available yet.'}</Text>
+            {!isMovie && creators.length ? (
+              <CreditLinks prefix="Created by" people={creators} />
+            ) : directors.length ? (
+              <CreditLinks prefix="Directed by" people={directors} />
+            ) : null}
+          </View>
+
           {scheduledRelease.kind === 'upcoming' ? (
             <View style={styles.section}>
               <Text accessibilityRole="header" style={detailStyles.sectionTitle}>Release reminder</Text>
@@ -945,9 +963,10 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                         else void releaseReminder.setLeadDays(option.days);
                       }}
                       style={[styles.reminderChip, active && styles.reminderChipActive]}>
-                      <Text style={[styles.reminderText, active && styles.reminderTextActive]}>
+                      <Animated.Text
+                        style={[styles.reminderText, transitions.label, active && styles.reminderTextActive]}>
                         {option.label}
-                      </Text>
+                      </Animated.Text>
                     </PressScale>
                   );
                 })}
@@ -961,85 +980,90 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               </Text>
             </View>
           ) : null}
-
-          <View style={[styles.storyLayout, wide && styles.storyLayoutWide]}>
-            <View style={[styles.section, wide && styles.story]}>
-              <Text accessibilityRole="header" style={detailStyles.sectionTitle}>Story</Text>
-              {detail.tagline ? <Text style={styles.tagline}>“{detail.tagline}”</Text> : null}
-              <Text style={detailStyles.body}>{detail.overview || 'No synopsis available yet.'}</Text>
-              {!isMovie && creators.length ? (
-                <CreditLinks prefix="Created by" people={creators} />
-              ) : directors.length ? (
-                <CreditLinks prefix="Directed by" people={directors} />
-              ) : null}
-            </View>
-            <View style={[detailStyles.panel, styles.communityCard, wide && styles.communityCardWide]}>
-              <View style={styles.communityLeft}>
-                <Text style={styles.communityLabel}>Community</Text>
-                <View style={styles.communityScoreRow}>
-                  <Text style={styles.communityScore}>
-                    {communityCount ? communityRating.toFixed(1) : '—'}
-                  </Text>
-                  {communityCount ? <Text style={styles.communityOutOf}>/10</Text> : null}
-                </View>
-              </View>
-              <View style={styles.communityRight}>
-                {communityCount ? <StarRating value={communityRating} size={14} /> : null}
-                <Text style={styles.communityMeta}>
-                  {communityCount
-                    ? `${communityCount} ${communityCount === 1 ? 'rating' : 'ratings'} · ${communityReviewCount} ${communityReviewCount === 1 ? 'review' : 'reviews'}`
-                    : 'No ratings yet'}
-                </Text>
-              </View>
-            </View>
-          </View>
-
         </View>
         </>}
       />
 
-      {reviewPrompt ? (
-        <Animated.View
-          entering={reducedMotion ? undefined : TOAST_ENTER}
-          exiting={reducedMotion ? undefined : TOAST_EXIT}
-          style={[styles.reviewToastWrap, { bottom: Math.max(insets.bottom, 16) }]}>
-          <GlassSurface
-            glassEffectStyle="regular"
-            tintColor="rgba(18,18,23,0.55)"
-            fallbackTint="rgba(18,18,23,0.94)"
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            style={styles.reviewToast}>
-            <View style={styles.reviewToastIcon}>
-              <Ionicons name="sparkles" size={16} color={colors.gold} />
-            </View>
-            <View style={styles.reviewToastText}>
-              <Text style={styles.reviewToastTitle}>Marked as watched</Text>
-              <Text style={styles.reviewToastBody}>Would you like to review it?</Text>
-            </View>
-            <PressScale
-              accessibilityRole="button"
-              accessibilityLabel="Write a review"
-              haptic="selection"
-              hitSlop={4}
-              onPress={() => {
-                setReviewPrompt(false);
-                openReview();
-              }}
-              style={styles.reviewToastAction}>
-              <Text style={styles.reviewToastActionText}>Review</Text>
-            </PressScale>
-            <PressScale
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss"
-              onPress={() => setReviewPrompt(false)}
-              style={styles.inlineAction}>
-              <Ionicons name="close" size={17} color={colors.textFaint} />
-            </PressScale>
-          </GlassSurface>
+      <View pointerEvents="box-none" style={[styles.bar, { paddingTop: insets.top + 8 }]}>
+        <LinearGradient
+          pointerEvents="none"
+          colors={['rgba(12,12,13,0.56)', 'rgba(12,12,13,0)']}
+          style={[styles.barLayer, { height: barHeight + 32 }]}
+        />
+        <Animated.View pointerEvents="none" style={[styles.barLayer, { height: barHeight + 16 }, barFill]}>
+          <LinearGradient
+            colors={[colors.ink, colors.ink, 'rgba(12,12,13,0)']}
+            locations={[0, 0.78, 1]}
+            style={StyleSheet.absoluteFill}
+          />
         </Animated.View>
+        <View pointerEvents="box-none" style={[detailStyles.frame, styles.barRow]}>
+          <DetailBackButton overlay />
+          <Animated.View
+            pointerEvents="none"
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[styles.barTitleWrap, barTitle]}>
+            <Text style={styles.barTitle} numberOfLines={1}>{detail.title}</Text>
+          </Animated.View>
+          <View style={styles.barActions}>
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Share"
+                haptic="selection"
+                onPress={() => void share()}
+                style={styles.barButton}>
+                <Ionicons name="share-outline" size={17} color={colors.text} />
+              </PressScale>
+              {actionsLoading ? (
+                <View style={styles.barButton}>
+                  <Skeleton width={17} height={14} />
+                </View>
+              ) : libraryUnavailable ? (
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading your library"
+                  onPress={() => void refreshLibrary()}
+                  style={styles.barButton}>
+                  <Ionicons name="refresh-outline" size={17} color={colors.text} />
+                </PressScale>
+              ) : (
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel={entry?.favorite ? 'Remove from favourites' : 'Add to favourites'}
+                accessibilityState={{ selected: !!entry?.favorite }}
+                haptic="selection"
+                onPress={() => void onFavorite()}
+                style={[styles.barButton, entry?.favorite && styles.glassButtonActive]}>
+                <Animated.View
+                  style={[
+                    !reducedMotion && heartPop.heart,
+                    entry?.favorite && !reducedMotion && styles.heartLiked,
+                  ]}>
+                  <Ionicons
+                    name={entry?.favorite ? 'heart' : 'heart-outline'}
+                    size={17}
+                    color={entry?.favorite ? colors.danger : colors.text}
+                  />
+                </Animated.View>
+              </PressScale>
+              )}
+          </View>
+        </View>
+      </View>
+
+      {reviewPrompt ? (
+        <WatchedToast
+          poster={posterUrl(detail.posterPath, 'w185')}
+          onDismiss={() => setReviewPrompt(false)}
+          onVerdict={(verdict) => {
+            setReviewPrompt(false);
+            openReview(verdict);
+          }}
+        />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -1065,6 +1089,26 @@ function CreditLinks({
           <Text style={styles.personLink}>{person.name}</Text>
         </PressScale>
       ))}
+    </View>
+  );
+}
+
+function Score({ value, source, count, lead }: {
+  value: number;
+  source: string;
+  count: number;
+  lead?: boolean;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${source} score ${value.toFixed(1)} out of 10, ${count} ${count === 1 ? 'rating' : 'ratings'}`}
+      style={styles.score}>
+      <Text style={[styles.scoreValue, lead && styles.scoreValueLead]}>{value.toFixed(1)}</Text>
+      <View>
+        <Text style={styles.scoreSource}>{source}</Text>
+        <Text style={styles.scoreCount}>{compactNumber(count)} {count === 1 ? 'rating' : 'ratings'}</Text>
+      </View>
     </View>
   );
 }
@@ -1099,7 +1143,7 @@ function ActionButton({
   icon,
   label,
   active,
-  primary,
+  wide,
   disabled,
   pending,
   onPress,
@@ -1107,17 +1151,18 @@ function ActionButton({
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   active?: boolean;
-  primary?: boolean;
+  wide: boolean;
   disabled?: boolean;
   pending?: boolean;
   onPress: () => void;
 }) {
+  const container = [styles.actionWrap, wide && styles.actionWide];
   if (pending) {
     return (
-      <View style={styles.actionButtonWrap} accessibilityLabel={`Loading ${label.toLowerCase()}`}>
-        <View style={styles.actionButton}>
-          <Skeleton width={17} height={14} />
-          <Skeleton width={50} height={12} />
+      <View style={container} accessibilityLabel={`Loading ${label.toLowerCase()}`}>
+        <View style={styles.action}>
+          <View style={styles.actionIcon}><Skeleton width={20} height={16} /></View>
+          <View style={styles.actionLabelSlot}><Skeleton width={56} height={12} /></View>
         </View>
       </View>
     );
@@ -1130,46 +1175,53 @@ function ActionButton({
       haptic="light"
       disabled={disabled}
       onPress={onPress}
-      containerStyle={styles.actionButtonWrap}
-      style={[
-        styles.actionButton,
-        active && styles.actionButtonActive,
-        primary && styles.actionButtonPrimary,
-        disabled && styles.actionButtonDisabled,
-      ]}>
-      <Ionicons name={icon} size={17} color={primary ? colors.ink : active ? colors.gold : colors.text} />
-      <Text style={[styles.actionLabel, active && styles.actionLabelActive, primary && styles.actionLabelPrimary]}>{label}</Text>
+      containerStyle={container}
+      style={[styles.action, disabled && styles.actionDisabled]}>
+      <Animated.View style={[styles.actionIcon, transitions.surface, active && styles.actionIconActive]}>
+        <Swap id={icon}>
+          <Ionicons name={icon} size={22} color={active ? colors.ink : colors.text} />
+        </Swap>
+      </Animated.View>
+      <View style={styles.actionLabelSlot}>
+        <Text style={[styles.actionLabel, active && styles.actionLabelActive]} numberOfLines={1}>{label}</Text>
+      </View>
     </PressScale>
   );
 }
 
 const styles = StyleSheet.create({
-  detailRow: { marginTop: 32 },
-  hero: { backgroundColor: colors.panel, overflow: 'hidden' },
-  heroButtons: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  detailRow: { marginTop: 48 },
+  rail: { marginHorizontal: -20 },
+  railContent: { paddingHorizontal: 20 },
+  hero: { backgroundColor: colors.panelInset, justifyContent: 'flex-end' },
+  // Oversized so the blur's faded edges fall outside the hero.
+  blurredArt: { position: 'absolute', top: -40, bottom: -40, left: -40, right: -40 },
+  heroContent: { paddingBottom: 24, gap: 12 },
+  heroContentWide: { paddingBottom: 32 },
+  identity: { flexDirection: 'row', alignItems: 'flex-end', columnGap: 18 },
+  bar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, paddingBottom: 8 },
+  barLayer: { position: 'absolute', top: 0, left: 0, right: 0 },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  barTitleWrap: { flex: 1, minWidth: 0 },
+  barTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 21, lineHeight: 26 },
+  barActions: { flexDirection: 'row', gap: 8 },
+  barButton: {
+    width: touchTarget,
+    height: touchTarget,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(12,12,13,0.40)',
   },
-  heroRight: { flexDirection: 'row', gap: 8 },
-  loadingTitle: { flex: 1, gap: 10, paddingTop: 56 },
-  glassButtonActive: {
-    backgroundColor: 'rgba(228,87,61,0.14)',
-    borderColor: 'rgba(228,87,61,0.45)',
-  },
+  glassButtonActive: { backgroundColor: colors.panelRaised },
   heartLiked: {
     transform: [{ scale: 1.18 }],
   },
-  main: { marginTop: -50, gap: 24 },
-  titleBlock: {
-    flexDirection: 'row',
-    gap: 16,
-    alignItems: 'flex-start',
-  },
-  titleBlockWide: { gap: 28 },
-  titleBlockStacked: { flexDirection: 'column', alignItems: 'stretch' },
+  main: { paddingTop: 4, gap: 28 },
+  posterWrapWide: { width: 168, height: 252, marginRight: 12 },
   posterWrap: {
-    width: 84,
-    height: 126,
+    width: 120,
+    height: 180,
     borderRadius: radius.lg,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
@@ -1180,48 +1232,20 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 10 },
   },
-  posterWrapWide: { width: 136, height: 204 },
   poster: { width: '100%', height: '100%' },
   posterFallback: { alignItems: 'center', justifyContent: 'center' },
-  titleText: { flex: 1, gap: 5, minWidth: 0, paddingTop: 44 },
-  titleTextStacked: { flex: 0, paddingTop: 0 },
-  title: { fontSize: 40, lineHeight: 42 },
-  titleWide: { fontSize: 62, lineHeight: 64 },
-  genres: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    columnGap: 12,
-    rowGap: 4,
-    flexWrap: 'wrap',
-  },
-  meta: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
-  score: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 12,
-  },
-  votes: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11.5,
-  },
-  director: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 12,
-  },
+  titleText: { flex: 1, minWidth: 0, gap: 6 },
+  title: { fontSize: 42, lineHeight: 46, letterSpacing: -0.6 },
+  titleLong: { fontSize: 32, lineHeight: 36, letterSpacing: -0.3 },
+  titleWide: { fontSize: 72, lineHeight: 78 },
+  meta: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20 },
+  scores: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 8, marginTop: 10 },
+  score: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  scoreValue: { color: colors.text, fontFamily: fonts.display, fontSize: 38, lineHeight: 42 },
+  scoreValueLead: { color: colors.gold },
+  scoreSource: { color: colors.text, fontFamily: fonts.semibold, fontSize: 13, lineHeight: 17 },
+  scoreCount: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 16 },
+  director: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 14 },
   directorRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1233,128 +1257,65 @@ const styles = StyleSheet.create({
     minHeight: touchTarget,
     justifyContent: 'center',
   },
-  tagline: {
-    color: colors.textSecondary,
-    fontFamily: fonts.displayItalic,
-    fontSize: 23,
-    lineHeight: 27,
-  },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  titleActions: { paddingBottom: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  actionButtonWrap: { flexGrow: 1, flexBasis: 126, maxWidth: '100%' },
-  actionButton: {
-    flexGrow: 1,
+  tagline: { color: colors.text, fontFamily: fonts.displayItalic, fontSize: 27, lineHeight: 32 },
+  overview: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 16, lineHeight: 26 },
+  actions: { gap: 22 },
+  actionsWide: { flexDirection: 'row', alignItems: 'center', gap: 32 },
+  trailer: {
     flexDirection: 'row',
-    minHeight: 48,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  actionButtonActive: { backgroundColor: colors.goldTint, borderColor: colors.goldBorder },
-  actionButtonPrimary: { backgroundColor: colors.gold, borderColor: colors.gold },
-  actionLabel: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 12.5,
-    flexShrink: 1,
-    textAlign: 'center',
-  },
-  actionLabelActive: { color: colors.gold },
-  actionLabelPrimary: { color: colors.ink, fontFamily: fonts.bold },
-  actionButtonDisabled: { opacity: 0.5 },
-  section: { gap: 12 },
-  storyLayout: { gap: 20 },
-  storyLayoutWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 32 },
-  story: { flex: 1, minWidth: 0 },
-  factGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  fact: {
-    flexBasis: 132,
-    flexGrow: 1,
-    gap: 4,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: radius.md,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  factLabel: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 11,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  factValue: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 12.5,
-    lineHeight: 16,
-  },
-  countryRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  countryChip: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    gap: 9,
+    minHeight: 54,
+    paddingHorizontal: 32,
     borderRadius: radius.pill,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    backgroundColor: colors.gold,
   },
-  countryText: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-  },
-  collectionCard: {
-    flexDirection: 'row',
+  trailerText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 15 },
+  actionRow: { flexDirection: 'row' },
+  actionWrap: { flex: 1, minWidth: 0 },
+  actionWide: { flex: 0, flexBasis: 'auto', width: 104 },
+  action: { flexGrow: 1, alignItems: 'center', gap: 8 },
+  actionIcon: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     alignItems: 'center',
-    gap: 12,
-    padding: 10,
-    borderRadius: radius.lg,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  collectionArt: {
-    width: 64,
-    height: 64,
-    borderRadius: radius.sm,
+    justifyContent: 'center',
     backgroundColor: colors.panelRaised,
   },
-  collectionFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
+  actionIconActive: { backgroundColor: colors.text },
+  actionLabelSlot: { minHeight: 18, justifyContent: 'center' },
+  actionLabel: { color: colors.textSecondary, fontFamily: fonts.medium, fontSize: 13, lineHeight: 18 },
+  actionLabelActive: { color: colors.text, fontFamily: fonts.semibold },
+  actionDisabled: { opacity: 0.45 },
+  section: { gap: 16 },
+  story: { gap: 12, maxWidth: 720 },
+  factGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 48 },
+  fact: {
+    flexBasis: 300,
+    flexGrow: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 24,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
   },
-  collectionText: {
-    flex: 1,
-    gap: 3,
+  factLabel: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
+  factValue: { flexShrink: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, textAlign: 'right' },
+  collectionCard: {
+    minHeight: 150,
+    justifyContent: 'flex-end',
+    padding: 18,
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: colors.panelRaised,
   },
-  collectionName: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13,
-    lineHeight: 17,
-  },
-  collectionMeta: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 12,
-  },
-  networkRow: { gap: 12, paddingRight: 20 },
+  collectionName: { color: colors.text, fontFamily: fonts.display, fontSize: 27, lineHeight: 31 },
+  collectionAction: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  collectionActionText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18 },
+  networkRow: { gap: 12 },
   network: { width: 78, gap: 6, alignItems: 'center' },
   networkLogoWrap: {
     width: 68,
@@ -1372,7 +1333,7 @@ const styles = StyleSheet.create({
   networkName: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
     textAlign: 'center',
     lineHeight: 15,
   },
@@ -1380,24 +1341,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 12,
-    borderRadius: radius.md,
+    padding: 14,
+    borderRadius: radius.lg,
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   episodeCalloutBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
     backgroundColor: colors.goldTint,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
   },
   episodeCalloutBadgeText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 0.2,
   },
   episodeCalloutBody: { flex: 1, minWidth: 0, gap: 3 },
@@ -1412,23 +1369,18 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 12,
   },
-  releaseBanner: {
+  releaseNote: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: radius.sm,
-    backgroundColor: colors.goldWash,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
+    gap: 7,
+    minHeight: 28,
+    paddingHorizontal: 11,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(12,12,13,0.50)',
   },
-  releaseBannerText: {
-    color: colors.gold,
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-    flexShrink: 1,
-  },
+  releaseDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.gold },
+  releaseNoteText: { color: colors.text, fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16 },
   reminderRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1437,81 +1389,28 @@ const styles = StyleSheet.create({
   reminderChip: {
     minHeight: touchTarget,
     paddingHorizontal: 12,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
-  reminderChipActive: { backgroundColor: colors.goldTint, borderColor: colors.goldBorder },
+  reminderChipActive: { backgroundColor: colors.text },
   reminderText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
     fontSize: 12,
   },
-  reminderTextActive: { color: colors.gold, fontFamily: fonts.semibold },
+  reminderTextActive: { color: colors.ink, fontFamily: fonts.bold },
   reminderHint: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
   },
-  communityCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    padding: 16,
-  },
-  communityCardWide: { width: 244 },
-  communityLeft: { gap: 3, flexShrink: 1 },
-  communityLabel: {
-    color: colors.textSecondary,
-    fontFamily: fonts.semibold,
-    fontSize: 11,
-    letterSpacing: 0.9,
-    textTransform: 'uppercase',
-  },
-  communityScoreRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
-  communityScore: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 36,
-    lineHeight: 38,
-  },
-  communityOutOf: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-  },
-  communityRight: { alignItems: 'flex-end', gap: 5, flexShrink: 1 },
-  communityMeta: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 11.5,
-    lineHeight: 16,
-    textAlign: 'right',
-  },
-  providerPanel: { gap: 12, padding: 14 },
+  providerPanel: { gap: 14 },
   providerRow: { gap: 14 },
-  provider: { width: 76, gap: 8, alignItems: 'center' },
-  providerLink: {
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: touchTarget,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.panelRaised,
-    borderRadius: radius.md,
-  },
-  providerLogo: {
-    width: 50,
-    height: 50,
-    borderRadius: 14,
-    backgroundColor: colors.panel,
-  },
+  provider: { width: 76, gap: 8 },
+  providerCredit: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 12, lineHeight: 16 },
+  providerLogo: { width: 60, height: 60, borderRadius: 16, backgroundColor: colors.panel },
   providerFallback: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1519,18 +1418,12 @@ const styles = StyleSheet.create({
   providerName: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 15,
-    textAlign: 'center',
   },
-  castRow: { gap: 16 },
-  castCard: { width: 90, gap: 6, alignItems: 'center' },
-  castImage: {
-    width: 82,
-    height: 104,
-    borderRadius: radius.md,
-    backgroundColor: colors.panel,
-  },
+  castRow: { gap: 14 },
+  castCard: { width: 112, gap: 4 },
+  castImage: { width: 112, height: 150, marginBottom: 5, borderRadius: radius.lg, backgroundColor: colors.panel },
   castFallback: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1538,23 +1431,17 @@ const styles = StyleSheet.create({
   castName: {
     color: colors.text,
     fontFamily: fonts.medium,
-    fontSize: 12.5,
-    textAlign: 'center',
+    fontSize: 13,
     lineHeight: 17,
   },
   castRole: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
-    textAlign: 'center',
+    fontSize: 12,
   },
-  personLink: {
-    color: colors.gold,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-  },
+  personLink: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 14 },
   crewRow: { gap: 14 },
-  crewCard: { width: 88, gap: 6, alignItems: 'center' },
+  crewCard: { width: 88, gap: 6 },
   crewImage: {
     width: 64,
     height: 64,
@@ -1564,17 +1451,15 @@ const styles = StyleSheet.create({
   crewName: {
     color: colors.text,
     fontFamily: fonts.medium,
-    fontSize: 12.5,
-    textAlign: 'center',
+    fontSize: 13,
     lineHeight: 17,
   },
   crewRole: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 11,
-    textAlign: 'center',
+    fontSize: 12,
   },
-  companyRow: { gap: 12, paddingRight: 20 },
+  companyRow: { gap: 12 },
   companyCard: { width: 96, gap: 6 },
   companyLogoWrap: {
     width: 96,
@@ -1590,79 +1475,15 @@ const styles = StyleSheet.create({
   companyName: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 15,
   },
-  communitySection: { gap: 24 },
-  reviewToastWrap: {
-    position: 'absolute',
-    alignSelf: 'center',
-    width: '92%',
-    maxWidth: 460,
-  },
-  reviewToast: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: radius.lg,
-    backgroundColor: colors.panelRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(233,182,76,0.35)',
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
-  reviewToastIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(233,182,76,0.12)',
-  },
-  reviewToastText: { flex: 1, gap: 2 },
-  reviewToastTitle: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 13.5,
-  },
-  reviewToastBody: {
-    color: colors.textFaint,
-    fontFamily: fonts.body,
-    fontSize: 12,
-  },
-  reviewToastAction: {
-    paddingHorizontal: 12,
-    minHeight: touchTarget,
-    borderRadius: radius.md,
-    backgroundColor: colors.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reviewToastActionText: {
-    color: colors.ink,
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-  },
+  communitySection: { gap: 40 },
   similarWrap: { marginHorizontal: -20 },
-  watchOptionsText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12.5, flexShrink: 1 },
-  inlineAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    minWidth: touchTarget,
-    minHeight: touchTarget,
-    paddingHorizontal: 8,
-  },
   actionErrorText: {
     color: colors.danger,
     fontFamily: fonts.body,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 18,
   },
 });

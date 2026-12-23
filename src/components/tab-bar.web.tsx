@@ -121,9 +121,7 @@ const styles = StyleSheet.create({
     maxWidth: 520,
     paddingHorizontal: spacing.xs,
     borderRadius: radius.xl,
-    backgroundColor: '#19181A',
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
+    backgroundColor: colors.panelRaised,
     boxShadow: '0 10px 32px rgba(0,0,0,0.55)',
   },
   tab: {
@@ -141,19 +139,15 @@ const styles = StyleSheet.create({
     width: 42,
     height: 28,
     borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.panelRaised,
   },
-  iconActive: {
-    backgroundColor: colors.goldTint,
-    borderColor: colors.goldBorder,
-  },
+  iconActive: { backgroundColor: colors.goldTintStrong },
   label: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10.5,
+    fontSize: 11,
     textAlign: 'center',
   },
   labelActive: {
