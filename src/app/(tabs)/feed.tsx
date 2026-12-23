@@ -465,7 +465,7 @@ function FeedContent() {
               actionLabel="Retry"
               onAction={() => void onRefresh()}
             />
-          ) : loadingMore || moreError ? null : (
+          ) : loadingMore || moreError ? undefined : (
             <EmptyState
               icon="chatbubble-ellipses-outline"
               title="The Reel is quiet"

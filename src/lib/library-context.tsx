@@ -163,7 +163,6 @@ export function LibraryProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     const session = createSession(scope);
     operations.current = session;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
     const unsubscribe = subscribeToApiMutations((path, result) => {
       if (operations.current !== session || session.scope !== scope) return;

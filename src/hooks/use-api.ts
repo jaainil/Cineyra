@@ -46,7 +46,7 @@ export function useApi<T>(
   }, [path, enabled, refresh]);
 
   const activeRead = useRef<{ resource: string; controller: AbortController } | null>(null);
-  const updateData = useCallback((update: (current: T) => T) => {
+  function updateData(update: (current: T) => T) {
     if (!resource) return;
     // A read started before the write can contain older server state.
     const read = activeRead.current;
@@ -57,7 +57,7 @@ export function useApi<T>(
     setState((previous) => previous.resource === resource && previous.data !== null
       ? { ...previous, data: update(previous.data), error: null }
       : previous);
-  }, [resource, flushWaiters]);
+  }
 
   useEffect(() => flushWaiters, [resource, flushWaiters]);
 

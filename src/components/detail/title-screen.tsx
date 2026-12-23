@@ -230,16 +230,18 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   );
   const seasonEpisodes = episodesQuery.data?.episodes ?? NO_EPISODES;
   const seasonNumber = selectedSeason?.number;
-  const today = new Date().toISOString().slice(0, 10);
+  // A screen lives for one viewing session; the calendar day is fixed at mount.
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const titleReleaseDate = detail?.releaseDate ?? null;
   const airedEpisodes = useMemo(() => {
     const aired = new Set<number>();
-    if (!detail?.releaseDate || detail.releaseDate <= today) {
+    if (!titleReleaseDate || titleReleaseDate <= today) {
       for (const episode of seasonEpisodes) {
         if (episode.airDate && episode.airDate <= today) aired.add(episode.number);
       }
     }
     return aired;
-  }, [detail?.releaseDate, seasonEpisodes, today]);
+  }, [titleReleaseDate, seasonEpisodes, today]);
   const [pendingLogs, setPendingLogs] = useState<PendingEpisodeLog[]>([]);
   const episodeQueue = useRef<{ session: number; done: Promise<void>; last: PendingEpisodeLog } | null>(null);
   const viewerId = user?.id;
