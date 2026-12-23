@@ -430,18 +430,7 @@ function DiscoverContent() {
             {!searchActive ? (
               <>
                 {user ? (
-                  !recommendations ? (
-                    <View style={styles.forYouCard}>
-                      <View style={styles.forYouIcon}>
-                        <ActivityIndicator size="small" color={colors.gold} />
-                      </View>
-                      <View style={styles.forYouText}>
-                        <Text accessibilityLiveRegion="polite" style={styles.forYouDetail}>
-                          Finding recommendations from your ratings…
-                        </Text>
-                      </View>
-                    </View>
-                  ) : hasPersonalized ? (
+                  !recommendations || hasPersonalized ? (
                     <PressScale
                       accessibilityRole="button"
                       accessibilityLabel="Open Mood Match"
@@ -454,9 +443,9 @@ function DiscoverContent() {
                       <View style={styles.forYouText}>
                         <Text style={styles.forYouTitle}>Mood Match</Text>
                         <Text style={styles.forYouDetail}>
-                          {recommendations.tasteDna?.genres.length
+                          {recommendations?.tasteDna?.genres.length
                             ? `Because you love ${recommendations.tasteDna.genres.slice(0, 3).map((bar) => bar.label).join(' · ')}`
-                            : 'Ranked by your Taste DNA'}
+                            : 'Find films for the mood you’re in.'}
                         </Text>
                       </View>
                       <Ionicons name="arrow-forward" size={16} color={colors.gold} />
@@ -483,7 +472,7 @@ function DiscoverContent() {
                 <View style={styles.filters}>
                   <Text accessibilityRole="header" style={discoveryStyles.eyebrow}>Browse titles</Text>
                   <View style={styles.sortRow}>
-                    {SORTS.filter((item) => item.key !== 'for_you' || user).map((item) => (
+                    {SORTS.filter((item) => item.key !== 'for_you' || hasPersonalized).map((item) => (
                       <Chip
                         key={item.key}
                         label={item.label}
@@ -586,7 +575,9 @@ function DiscoverContent() {
               <Text accessibilityLiveRegion="polite" style={styles.searchMetaText}>
                 {searchActive ? (
                   <>
-                    {isGridLoading ? 'Searching…' : search.data?.fuzzy ? 'Closest matches for' : `${results.length} results for`}{' '}
+                    {isGridLoading ? 'Searching…' : error && !search.data
+                      ? results.length ? 'Offline matches for' : 'Search unavailable for'
+                      : search.data?.fuzzy ? 'Closest matches for' : `${results.length} results for`}{' '}
                     <Text style={styles.searchMetaQuery}>“{searchTerm}”</Text>
                   </>
                 ) : isGridLoading ? 'Loading titles…' : showForYou

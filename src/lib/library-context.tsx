@@ -12,6 +12,7 @@ import {
 import { api, subscribeToApiMutations } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { LibraryEntry, MediaKind, MovieSummary } from '@/types/movie';
+import type { EpisodeProgressUpdate } from '@/types/tv';
 
 type ActionResult =
   | { ok: true; entry: LibraryEntry | null }
@@ -28,6 +29,7 @@ export function libraryKey(mediaType: MediaKind, id: number) {
 type LibraryContextValue = {
   entries: Record<string, LibraryEntry>;
   isLoading: boolean;
+  hasLoaded: boolean;
   /** Last library sync failure (null when the last sync succeeded). */
   loadError: string | null;
   getEntry: (movieId: number) => LibraryEntry | undefined;
@@ -45,7 +47,11 @@ const LibraryContext = createContext<LibraryContextValue | null>(null);
 const emptyEntries: Record<string, LibraryEntry> = {};
 const LIBRARY_FRESH_MS = 60_000;
 type LibraryScope = { userId: string | undefined };
-type LibraryRequest = { controller: AbortController; done: Promise<void> };
+type LibraryRequest = {
+  controller: AbortController;
+  done: Promise<void>;
+  patches?: Map<string, LibraryEntry | null>;
+};
 type LibrarySession = {
   scope: LibraryScope | null;
   request: LibraryRequest | null;
@@ -66,11 +72,13 @@ export function LibraryProvider({ children }: PropsWithChildren) {
     scope,
     entries: emptyEntries,
     isLoading: !!userId,
+    hasLoaded: false,
     loadError: null as string | null,
   });
   const current = snapshot.scope === scope ? snapshot : null;
   const entries = current?.entries ?? emptyEntries;
   const isLoading = current?.isLoading ?? !!userId;
+  const hasLoaded = current?.hasLoaded ?? false;
   const loadError = current?.loadError ?? null;
 
   const refresh = useCallback(async () => {
@@ -79,6 +87,7 @@ export function LibraryProvider({ children }: PropsWithChildren) {
     if (session.request) return session.request.done;
 
     const controller = new AbortController();
+    const requestedRevision = session.revision;
     const request: LibraryRequest = { controller, done: Promise.resolve() };
     session.request = request;
     const isCurrent = () => operations.current === session
@@ -88,6 +97,7 @@ export function LibraryProvider({ children }: PropsWithChildren) {
       scope,
       entries: previous.scope === scope ? previous.entries : emptyEntries,
       isLoading: true,
+      hasLoaded: previous.scope === scope && previous.hasLoaded,
       loadError: null,
     }));
 
@@ -100,14 +110,14 @@ export function LibraryProvider({ children }: PropsWithChildren) {
         do {
           const query: string = cursor
             ? `/api/library?limit=200&cursor=${encodeURIComponent(cursor)}`
-            : `/api/library?limit=200&sync=1${session.revision ? '&revision=' + encodeURIComponent(session.revision) : ''}`;
+            : `/api/library?limit=200&sync=1${requestedRevision ? '&revision=' + encodeURIComponent(requestedRevision) : ''}`;
           const data: { entries: LibraryEntry[]; nextCursor?: string | null; revision?: string; unchanged?: boolean } =
             await api(query, { signal: controller.signal });
           if (!isCurrent()) return;
 
           if (pages === 0) {
             revision = typeof data.revision === 'string' ? data.revision : null;
-            if (data.unchanged && revision && revision === session.revision) {
+            if (data.unchanged && revision && revision === requestedRevision) {
               session.lastSyncedAt = Date.now();
               setSnapshot((previous) => previous.scope === scope
                 ? { ...previous, isLoading: false, loadError: null } : previous);
@@ -120,9 +130,15 @@ export function LibraryProvider({ children }: PropsWithChildren) {
         } while (cursor && pages < 100);
         if (!isCurrent()) return;
         if (cursor) throw new Error('Your library is too large to finish syncing in one pass.');
-        session.revision = revision;
+        if (request.patches) {
+          for (const [key, entry] of request.patches) {
+            if (entry) map[key] = entry;
+            else delete map[key];
+          }
+        }
+        session.revision = request.patches ? null : revision;
         session.lastSyncedAt = Date.now();
-        setSnapshot({ scope, entries: map, isLoading: false, loadError: null });
+        setSnapshot({ scope, entries: map, isLoading: false, hasLoaded: true, loadError: null });
       } catch (error) {
         if (!isCurrent()) return;
         session.lastSyncedAt = 0;
@@ -151,6 +167,21 @@ export function LibraryProvider({ children }: PropsWithChildren) {
     void refresh();
     const unsubscribe = subscribeToApiMutations((path, result) => {
       if (operations.current !== session || session.scope !== scope) return;
+      if (path === '/api/tv/progress' && result && typeof result === 'object' && 'entry' in result) {
+        const { showId, entry } = result as EpisodeProgressUpdate;
+        const key = libraryKey('tv', showId);
+        const request = session.request;
+        if (request) (request.patches ??= new Map()).set(key, entry);
+        setSnapshot((previous) => {
+          if (previous.scope !== scope || (!entry && !previous.entries[key])) return previous;
+          const entries = { ...previous.entries };
+          if (entry) entries[key] = entry;
+          else delete entries[key];
+          return { ...previous, entries };
+        });
+        session.revision = null;
+        return;
+      }
       const affectsEntries = path === '/api/tv/progress' || path === '/api/reviews'
         || /^\/api\/reviews\/[^/]+$/.test(path) && path !== '/api/reviews/like'
         || path === '/api/account/backfill'
@@ -302,6 +333,7 @@ export function LibraryProvider({ children }: PropsWithChildren) {
     () => ({
       entries,
       isLoading,
+      hasLoaded,
       loadError,
       getEntry,
       getEntryFor,
@@ -313,7 +345,7 @@ export function LibraryProvider({ children }: PropsWithChildren) {
       rate,
       toggleFavorite,
     }),
-    [entries, isLoading, loadError, getEntry, getEntryFor, refresh, refreshIfStale, toggleWatchlist, toggleWatched, addToLibrary, rate, toggleFavorite]
+    [entries, isLoading, hasLoaded, loadError, getEntry, getEntryFor, refresh, refreshIfStale, toggleWatchlist, toggleWatched, addToLibrary, rate, toggleFavorite]
   );
 
   return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;

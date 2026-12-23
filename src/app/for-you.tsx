@@ -20,6 +20,7 @@ import { RecommendationFeedbackSheet } from '@/components/ui/recommendation-feed
 import { colors, fonts, radius, spacing, touchTarget } from '@/constants/tokens';
 import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useAccountData } from '@/lib/account-data';
+import { useAuth } from '@/lib/auth-context';
 import type { FeedbackAction } from '@/lib/recommendation-feedback';
 import {
   getContextualRecommendations,
@@ -51,20 +52,51 @@ const COMPANIES: { key: RecommendationCompany | null; label: string }[] = [
 
 export default function ForYouScreen() {
   const insets = useSafeAreaInsets();
+  const { user, isLoading } = useAuth();
+  if (user) return <ForYouContent key={user.id} />;
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top + spacing.sm, paddingHorizontal: spacing.lg }]}>
+      <View style={styles.topBar}>
+        <DiscoveryBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      </View>
+      {isLoading ? (
+        <View style={[styles.stateBox, styles.loadingBox]}>
+          <ActivityIndicator color={colors.gold} />
+          <Text accessibilityLiveRegion="polite" style={styles.stateText}>Checking your session…</Text>
+        </View>
+      ) : (
+        <EmptyState
+          icon="sparkles-outline"
+          title="Sign in to use Mood Match"
+          body="Find films for your mood with recommendations tailored to you."
+          actionLabel="Sign in"
+          onAction={() => router.push('/sign-in')}
+        />
+      )}
+    </View>
+  );
+}
+
+function ForYouContent() {
+  const insets = useSafeAreaInsets();
   const { width } = useLayoutDimensions();
-  const { recommendations } = useAccountData();
+  const { profile, profileLoading, recommendations } = useAccountData();
   const [moods, setMoods] = useState<string[]>([]);
   const [duration, setDuration] = useState('any');
   const [company, setCompany] = useState<RecommendationCompany | null>('solo');
-  const [exploration, setExploration] = useState(
-    recommendations?.taste?.discoveryLevel ?? 25
-  );
+  const [chosenExploration, setExploration] = useState<number>();
+  const savedExploration = profile?.taste?.discoveryLevel ?? recommendations?.taste?.discoveryLevel;
+  const waitingForExploration = chosenExploration == null && savedExploration == null && profileLoading;
+  const exploration = chosenExploration ?? savedExploration ?? 25;
   const [result, setResult] = useState<ContextualRecommendation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [feedbackMovie, setFeedbackMovie] = useState<RecommendationMovie | null>(null);
+  const [feedback, setFeedback] = useState<{
+    movie: RecommendationMovie;
+    lineup: ContextualRecommendation;
+  } | null>(null);
   const [feedbackError, setFeedbackError] = useState('');
-  const explorationTouched = useRef(false);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const started = useRef(false);
 
@@ -75,20 +107,18 @@ export default function ForYouScreen() {
   const cardWidth = available / columns;
   const selectedDuration = DURATIONS.find((item) => item.key === duration) ?? DURATIONS[0];
 
-  async function search(next?: Partial<RecommendationContext>) {
+  async function search() {
     setLoading(true);
     setError('');
     const context: RecommendationContext = {
-      moods: next?.moods ?? moods,
-      maxRuntime: next?.maxRuntime ?? selectedDuration.maxRuntime,
-      company: next?.company ?? company,
-      exploration: next?.exploration ?? exploration,
+      moods,
+      maxRuntime: selectedDuration.maxRuntime,
+      company,
+      exploration,
     };
     try {
-      const raw = await getContextualRecommendations(context);
-      // The API cast in lib/api does not validate shapes; never let a
-      // malformed payload crash the screen (items may be missing).
-      const data = { ...raw, items: Array.isArray(raw?.items) ? raw.items : [] };
+      const data = await getContextualRecommendations(context);
+      if (!Array.isArray(data?.items)) throw new Error('Could not build your lineup.');
       setResult(data);
       void logContextualImpressions(data).catch(() => undefined);
     } catch (err) {
@@ -99,36 +129,28 @@ export default function ForYouScreen() {
   }
 
   useEffect(() => {
-    if (started.current) return;
+    if (started.current || waitingForExploration) return;
     started.current = true;
     void search();
-    // First lineup uses the defaults above; later changes are explicit.
+    // After initial defaults settle, later searches are explicit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Cold entry: account data arrives after mount; adopt the saved discovery
-  // level until the user touches the control themselves.
-  const savedDiscoveryLevel = recommendations?.taste?.discoveryLevel;
-  useEffect(() => {
-    if (!explorationTouched.current && typeof savedDiscoveryLevel === 'number') {
-      setExploration(savedDiscoveryLevel);
-    }
-  }, [savedDiscoveryLevel]);
+  }, [waitingForExploration]);
 
   async function sendFeedback(action: FeedbackAction) {
-    if (!feedbackMovie || feedbackBusy) return;
+    if (!feedback || feedbackBusy) return;
+    const { movie, lineup } = feedback;
     setFeedbackBusy(true);
     setFeedbackError('');
     try {
-      await submitRecommendationFeedback(feedbackMovie.id, action, {
+      await submitRecommendationFeedback(movie.id, action, {
         surface: 'mood-match',
-        context: { moods, company, exploration, maxRuntime: selectedDuration.maxRuntime },
+        context: lineup.context,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setResult((current) => current
-        ? { ...current, items: current.items.filter((movie) => movie.id !== feedbackMovie.id) }
+      setResult((current) => current?.requestId === lineup.requestId
+        ? { ...current, items: current.items.filter((item) => item.id !== movie.id) }
         : current);
-      setFeedbackMovie(null);
+      setFeedback(null);
     } catch (error) {
       // Keep the sheet open so the action can be retried — and say why.
       setFeedbackError(
@@ -251,18 +273,17 @@ export default function ForYouScreen() {
               <View style={styles.group}>
                 <View style={styles.exploreHeader}>
                   <Text accessibilityRole="header" style={styles.groupLabel}>Discovery level</Text>
-                  <Text accessibilityLiveRegion="polite" style={styles.exploreValue}>{exploration}% new</Text>
+                  <Text accessibilityLiveRegion="polite" style={styles.exploreValue}>
+                    {waitingForExploration ? 'Loading your preference…' : `${exploration}% new`}
+                  </Text>
                 </View>
                 <View style={styles.chipWrap}>
                   {[0, 25, 50, 75, 100].map((value) => (
                     <Chip
                       key={value}
                       label={value === 0 ? 'Comfort' : value === 100 ? 'Surprise' : `${value}%`}
-                      active={exploration === value}
-                      onPress={() => {
-                        explorationTouched.current = true;
-                        setExploration(value);
-                      }}
+                      active={!waitingForExploration && exploration === value}
+                      onPress={() => setExploration(value)}
                       style={styles.chip}
                     />
                   ))}
@@ -307,7 +328,7 @@ export default function ForYouScreen() {
               <View style={styles.resultsHeader}>
                 <Text style={discoveryStyles.eyebrow}>{loading || error ? 'Previous lineup' : 'The lineup'}</Text>
                 <Text accessibilityRole="header" style={discoveryStyles.heading}>
-                  {result.items.length} {result.items.length === 1 ? 'film' : 'films'} for this mood
+                  {result.items.length} {result.items.length === 1 ? 'film' : 'films'} in this lineup
                 </Text>
                 <Text accessibilityLiveRegion="polite" style={styles.resultsHint}>
                   {loading ? 'Finding films for this mood…' : 'Tap ··· on a film to see more or less like it'}
@@ -321,7 +342,7 @@ export default function ForYouScreen() {
             movie={item}
             width={cardWidth}
             reason={item.reason}
-            onFeedback={() => setFeedbackMovie(item)}
+            onFeedback={result ? () => setFeedback({ movie: item, lineup: result }) : undefined}
             onPress={() => router.push(`/movie/${item.id}`)}
           />
         )}
@@ -329,13 +350,15 @@ export default function ForYouScreen() {
           loading ? (
             <View style={[styles.stateBox, styles.loadingBox]}>
               <ActivityIndicator color={colors.gold} />
-              <Text accessibilityLiveRegion="polite" style={styles.stateText}>Finding films for this mood…</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.stateText}>
+                {waitingForExploration ? 'Loading your taste preferences…' : 'Finding films for this mood…'}
+              </Text>
             </View>
           ) : error ? undefined : (
             <View style={styles.stateBox}>
               <EmptyState
                 icon="film-outline"
-                title="No matches yet"
+                title="No matches for the last search"
                 body="Try a different mood, a longer runtime or more discovery."
                 compact
               />
@@ -359,10 +382,10 @@ export default function ForYouScreen() {
       />
 
       <RecommendationFeedbackSheet
-        movie={feedbackMovie}
+        movie={feedback?.movie ?? null}
         busy={feedbackBusy}
         error={feedbackError || undefined}
-        onClose={() => { setFeedbackMovie(null); setFeedbackError(''); }}
+        onClose={() => { setFeedback(null); setFeedbackError(''); }}
         onSelect={(action) => void sendFeedback(action)}
       />
     </View>

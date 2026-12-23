@@ -388,7 +388,8 @@ export async function getMovieReviews(movieId: number, viewerId: string | null, 
       on e.user_id = r.user_id and e.movie_id = r.movie_id and e.media_type = r.media_type
     where r.movie_id = ${movieId} and r.media_type = ${mediaType}
       and public.can_view_community_review(r.user_id, ${viewerId}::uuid, r.status)
-    order by r.created_at desc
+    -- The owner must still be able to edit a review older than the public page.
+    order by case when r.user_id = ${viewerId}::uuid then 0 else 1 end, r.created_at desc, r.id desc
     limit 50
   `;
   return (rows as Row[]).map((row) => mapReview(row, viewerId));

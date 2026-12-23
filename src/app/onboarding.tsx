@@ -122,7 +122,7 @@ const progressMotion = css.create({
 });
 
 export default function OnboardingScreen() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const params = useLocalSearchParams<{ edit?: string }>();
   const isEdit = params.edit === '1';
   const steps = isEdit ? STEPS : FIRST_RUN_STEPS;
@@ -165,16 +165,26 @@ export default function OnboardingScreen() {
   }, [stepKey]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const debounced = useDebouncedValue(query.trim(), 350);
+  const directorTerm = query.trim();
+  const debouncedDirectorTerm = useDebouncedValue(directorTerm, 350);
+  const searchingDirectors = directorTerm.length >= 2;
+  const directorDebouncing = searchingDirectors && directorTerm !== debouncedDirectorTerm;
   const peopleQuery = useApi<{ people: PersonSearchResult[] }>(
-    stepKey === 'directors' && debounced.length >= 2
-      ? `/api/people/search?query=${encodeURIComponent(debounced)}`
+    stepKey === 'directors' && searchingDirectors && !directorDebouncing
+      ? `/api/people/search?query=${encodeURIComponent(debouncedDirectorTerm)}`
       : null
   );
-  const filmTerm = useDebouncedValue(filmQuery.trim(), 350);
-  const filmResults = useApi<SearchResults>(stepKey === 'films' && filmTerm.length >= 2
-    ? `/api/movies/search?query=${encodeURIComponent(filmTerm)}` : null);
-  const starterChoices = filmTerm.length >= 2
+  const filmTerm = filmQuery.trim();
+  const debouncedFilmTerm = useDebouncedValue(filmTerm, 350);
+  const searchingFilms = filmTerm.length >= 2;
+  const filmDebouncing = searchingFilms && filmTerm !== debouncedFilmTerm;
+  const filmResults = useApi<SearchResults>(
+    stepKey === 'films' && searchingFilms && !filmDebouncing
+      ? `/api/movies/search?query=${encodeURIComponent(debouncedFilmTerm)}`
+      : null
+  );
+  const filmLoading = filmDebouncing || filmResults.isLoading;
+  const starterChoices = filmLoading ? [] : searchingFilms
     ? filmResults.data?.results ?? offlineSearch(filmTerm)
     : offlineHome.popular;
   const preferencesQuery = useApi<{ preferences: TasteProfile | null }>(
@@ -411,7 +421,7 @@ export default function OnboardingScreen() {
   }
 
   async function finish() {
-    if (busy) return;
+    if (busy || authLoading) return;
     if (!user) {
       router.dismissTo('/sign-in');
       return;
@@ -481,6 +491,7 @@ export default function OnboardingScreen() {
   const title = TITLES[stepKey];
   const subtitle = SUBTITLES[stepKey];
   const isFinalStep = step === steps.length - 1;
+  const nextBusy = busy || (isFinalStep && authLoading);
   const hasEmptySelection =
     (stepKey === 'industries' && !industries.length) ||
     (stepKey === 'languages' && !languages.length) ||
@@ -870,7 +881,7 @@ export default function OnboardingScreen() {
                   </View>
                 ) : null}
 
-                {debounced.length < 2 ? (
+                {!searchingDirectors ? (
                   <View style={styles.suggestionBlock}>
                     <Text style={styles.suggestionLabel}>Popular picks</Text>
                     <View style={styles.suggestionWrap}>
@@ -890,9 +901,9 @@ export default function OnboardingScreen() {
                   </View>
                 ) : null}
 
-                {debounced.length >= 2 ? (
+                {searchingDirectors ? (
                   <View style={styles.resultList}>
-                    {peopleQuery.isLoading ? (
+                    {directorDebouncing || peopleQuery.isLoading ? (
                       <ActivityIndicator color={colors.gold} style={styles.peopleLoading} />
                     ) : peopleQuery.data?.people.length ? (
                       peopleQuery.data.people.map((person) => {
@@ -940,6 +951,10 @@ export default function OnboardingScreen() {
                           </PressScale>
                         );
                       })
+                    ) : peopleQuery.error ? (
+                      <Text accessibilityLiveRegion="polite" style={styles.emptyPeople}>
+                        Couldn’t search for people. {peopleQuery.error}
+                      </Text>
                     ) : (
                       <Text style={styles.emptyPeople}>
                         No people found. Try another spelling.
@@ -983,7 +998,7 @@ export default function OnboardingScreen() {
                     ))}
                   </View>
                 )}
-                {filmResults.isLoading ? (
+                {filmLoading ? (
                   <ActivityIndicator color={colors.gold} style={styles.peopleLoading} />
                 ) : (
                   <View style={styles.resultList}>
@@ -1007,7 +1022,15 @@ export default function OnboardingScreen() {
                         </PressScale>
                       );
                     })}
-                    {!starterChoices.length && <Text style={styles.emptyPeople}>No films found. Try another title.</Text>}
+                    {filmResults.error ? (
+                      <Text accessibilityLiveRegion="polite" style={styles.emptyPeople}>
+                        {starterChoices.length
+                          ? 'Showing offline matches. Online search is unavailable.'
+                          : 'Couldn’t search for films. Try again in a moment.'}
+                      </Text>
+                    ) : !starterChoices.length ? (
+                      <Text style={styles.emptyPeople}>No films found. Try another title.</Text>
+                    ) : null}
                   </View>
                 )}
               </View>
@@ -1052,9 +1075,9 @@ export default function OnboardingScreen() {
             <PressScale
               accessibilityRole="button"
               accessibilityLabel={nextLabel}
-              accessibilityState={{ busy, disabled: busy }}
+              accessibilityState={{ busy: nextBusy, disabled: nextBusy }}
               haptic="selection"
-              disabled={busy}
+              disabled={nextBusy}
               onPress={() => {
                 if (!isFinalStep) {
                   setStepDirection(1);
@@ -1064,8 +1087,8 @@ export default function OnboardingScreen() {
                 }
               }}
               containerStyle={styles.ctaWrap}
-              style={[styles.cta, busy && styles.ctaDisabled]}>
-              {busy ? (
+              style={[styles.cta, nextBusy && styles.ctaDisabled]}>
+              {nextBusy ? (
                 <ActivityIndicator color={colors.ink} />
               ) : (
                 <>

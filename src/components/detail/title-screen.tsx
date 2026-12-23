@@ -4,9 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   ScrollView,
   Share,
@@ -34,6 +33,7 @@ import { useApi } from '@/hooks/use-api';
 import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { availableReminderOptions, useReleaseReminder } from '@/lib/release-reminder';
+import { authSessionVersion } from '@/lib/auth-client';
 import { useAuth } from '@/lib/auth-context';
 import { compactNumber, countryName, formatDate, formatRuntime, formatUsd, releaseYear } from '@/lib/format';
 import { useLibrary } from '@/lib/library-context';
@@ -43,7 +43,16 @@ import type {
   CastMember, CollectionInfo, CommunityStats, CrewMember, Genre, MediaKind, MovieDetail, MovieSummary,
   ProductionCompany, ProductionCountry, Review, WatchProvider,
 } from '@/types/movie';
-import type { Episode, EpisodeInfo, Network, ShowDetail, ShowProgress } from '@/types/tv';
+import type { Episode, EpisodeInfo, EpisodeProgressUpdate, Network, ShowDetail, ShowProgress } from '@/types/tv';
+
+type PendingEpisodeLog = {
+  userId: string;
+  season: number;
+  episodes: number[];
+  watchedAt: string | null;
+};
+
+const NO_EPISODES: Episode[] = [];
 
 type Detail = {
   id: number;
@@ -155,8 +164,11 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const stackIdentity = !wide && fontScale >= 1.4;
   const hasId = Number.isSafeInteger(movieId) && movieId > 0;
   const heroHeight = Math.min(470, Math.max(240, width * (wide ? 0.46 : 0.68)));
-  const { user } = useAuth();
-  const { getEntryFor, toggleWatchlist, toggleWatched, toggleFavorite, refresh, refreshIfStale } = useLibrary();
+  const { user, isLoading: authLoading } = useAuth();
+  const {
+    getEntryFor, toggleWatchlist, toggleWatched, toggleFavorite, refreshIfStale,
+    hasLoaded: libraryLoaded, loadError: libraryError, refresh: refreshLibrary,
+  } = useLibrary();
   const isMovie = mediaType === 'movie';
 
   const movieQuery = useApi<MovieDetail>(
@@ -194,7 +206,19 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const reviews = reviewsQuery.data?.reviews ?? [];
   const myReview = reviews.find((review) => review.isMine);
   const reviewsSectionState = useReviewsSectionState();
-  const releaseReminder = useReleaseReminder(mediaType, movieId, !!user);
+  const release = getReleaseStatus(detail?.releaseDate);
+  const isAnnounced = detail && !detail.releaseDate
+    && ['Planned', 'In Production', 'Post Production'].includes(detail.status);
+  const unreleased = release.kind === 'upcoming' || !!isAnnounced;
+  const scheduledRelease = detail ? getReleaseStatus(nextReleaseDate(detail)) : release;
+  const releaseReminder = useReleaseReminder(mediaType, movieId, !!user && scheduledRelease.kind === 'upcoming');
+  const libraryUnavailable = !!user && !libraryLoaded && !!libraryError;
+  const actionsLoading = authLoading || (!!user && (
+    (!libraryLoaded && !libraryError)
+    || (!unreleased && reviewsQuery.isLoading)
+    || (unreleased && releaseReminder.loading)
+  ));
+  const reviewUnavailable = !!user && !reviewsQuery.data && !!reviewsQuery.error;
   const selectedSeason =
     detail?.seasons?.find((item) => item.number === season) ??
     detail?.seasons?.find((item) => item.number > 0) ??
@@ -204,13 +228,38 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
       ? `/api/tv/${movieId}?season=${selectedSeason.number}`
       : null
   );
-  const seasonEpisodes = episodesQuery.data?.episodes ?? [];
-  const seasonLogs = useMemo(
-    () => new Map(progressQuery.data?.episodes
-      .filter((item) => item.season === selectedSeason?.number)
-      .map((item) => [item.episode, item] as const)),
-    [progressQuery.data?.episodes, selectedSeason?.number]
-  );
+  const seasonEpisodes = episodesQuery.data?.episodes ?? NO_EPISODES;
+  const seasonNumber = selectedSeason?.number;
+  const today = new Date().toISOString().slice(0, 10);
+  const airedEpisodes = useMemo(() => {
+    const aired = new Set<number>();
+    if (!detail?.releaseDate || detail.releaseDate <= today) {
+      for (const episode of seasonEpisodes) {
+        if (episode.airDate && episode.airDate <= today) aired.add(episode.number);
+      }
+    }
+    return aired;
+  }, [detail?.releaseDate, seasonEpisodes, today]);
+  const [pendingLogs, setPendingLogs] = useState<PendingEpisodeLog[]>([]);
+  const episodeQueue = useRef<{ session: number; done: Promise<void>; last: PendingEpisodeLog } | null>(null);
+  const viewerId = user?.id;
+  const seasonLogs = useMemo(() => {
+    const logs = new Map<number, string>();
+    for (const item of progressQuery.data?.episodes ?? []) {
+      if (item.season === seasonNumber && airedEpisodes.has(item.episode)) {
+        logs.set(item.episode, item.watchedAt);
+      }
+    }
+    for (const pending of pendingLogs) {
+      if (pending.userId !== viewerId || pending.season !== seasonNumber) continue;
+      for (const number of pending.episodes) {
+        if (!airedEpisodes.has(number)) continue;
+        if (!pending.watchedAt) logs.delete(number);
+        else if (!logs.has(number)) logs.set(number, pending.watchedAt);
+      }
+    }
+    return logs;
+  }, [airedEpisodes, pendingLogs, progressQuery.data?.episodes, seasonNumber, viewerId]);
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
   const episodesExpanded =
     selectedSeason !== undefined && expandedSeason === selectedSeason.number;
@@ -219,14 +268,20 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     episodesExpanded || !episodesCollapsible
       ? seasonEpisodes
       : seasonEpisodes.slice(0, EPISODE_PREVIEW_COUNT);
-  const [episodeBusy, setEpisodeBusy] = useState(false);
+  const episodeBusy = pendingLogs.some((pending) => pending.userId === viewerId);
   const [episodeError, setEpisodeError] = useState('');
-  const [actionBusy, setActionBusy] = useState(false);
+  const [titleSaving, setActionBusy] = useState(false);
+  const actionBusy = titleSaving || episodeBusy;
+  const [watchedPreview, setWatchedPreview] = useState<boolean | null>(null);
   const [actionError, setActionError] = useState('');
   const [reviewPrompt, setReviewPrompt] = useState(false);
   const reducedMotion = useReducedMotion();
 
-  const manuallyWatched = entry?.tvManuallyWatched ?? (entry?.status === 'watched');
+  const manuallyWatched = watchedPreview ?? entry?.tvManuallyWatched ?? (entry?.status === 'watched');
+  const titleStatus = isMovie && watchedPreview !== null
+    ? (watchedPreview ? 'watched' : 'watchlist')
+    : entry?.status;
+  const canLogEpisodes = !titleSaving && (!user || progressQuery.data !== null);
 
   useRefreshOnFocus(() => {
     reviewsQuery.refresh();
@@ -236,31 +291,54 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     void refreshIfStale();
   }, `${mediaType}:${movieId}`);
 
-  async function logEpisodes(watched: boolean, episode?: number, wholeSeason = false) {
-    if (!user) {
+  function logEpisodes(watched: boolean, episode?: number) {
+    if (!canLogEpisodes || seasonNumber === undefined) return;
+    if (episode === undefined ? !airedEpisodes.size : !airedEpisodes.has(episode)) return;
+    if (!viewerId) {
       router.push('/sign-in');
       return;
     }
+    const pending = {
+      userId: viewerId,
+      season: seasonNumber,
+      episodes: episode === undefined ? [...airedEpisodes] : [episode],
+      watchedAt: watched ? new Date().toISOString() : null,
+    };
     setEpisodeError('');
-    setEpisodeBusy(true);
-    try {
-      progressQuery.setData(await api<ShowProgress>('/api/tv/progress', {
-        method: 'POST',
-        body: {
-          id: movieId,
-          watched,
-          episode,
-          season: episode || wholeSeason ? selectedSeason?.number : undefined,
-        },
-      }));
-      void refresh();
-      if (watched) triggerHaptic('success');
-    } catch (cause) {
-      setEpisodeError(cause instanceof Error ? cause.message : 'Unable to update progress.');
-      triggerHaptic('error');
-    } finally {
-      setEpisodeBusy(false);
-    }
+    setPendingLogs((logs) => [...logs, pending]);
+
+    // Accept taps immediately, but save in tap order so a slow mark cannot
+    // overwrite a later unmark, including across seasons.
+    const session = authSessionVersion();
+    const previous = episodeQueue.current?.session === session ? episodeQueue.current.done : undefined;
+    const done = (async () => {
+      await previous;
+      try {
+        if (authSessionVersion() !== session) return;
+        const result = await api<EpisodeProgressUpdate | ShowProgress>('/api/tv/progress', {
+          method: 'POST',
+          body: { id: movieId, watched, episode, season: seasonNumber, response: 'episode-update' },
+        });
+        progressQuery.updateData((current) => 'entry' in result ? {
+          ...current,
+          episodes: [
+            ...current.episodes.filter((log) => log.season !== seasonNumber
+              || (episode !== undefined && log.episode !== episode)),
+            ...result.episodes,
+          ],
+        } : result);
+        if (watched && !previous) triggerHaptic('success');
+      } catch (cause) {
+        if (authSessionVersion() === session) {
+          setEpisodeError(cause instanceof Error ? cause.message : 'Unable to update progress.');
+          triggerHaptic('error');
+        }
+      } finally {
+        setPendingLogs((logs) => logs.filter((log) => log !== pending));
+        if (episodeQueue.current?.last === pending) episodeQueue.current = null;
+      }
+    })();
+    episodeQueue.current = { session, done, last: pending };
   }
 
   function requireAuth() {
@@ -291,11 +369,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   }, [reviewPrompt]);
 
   async function onWatched() {
-    if (!detail || actionBusy || !requireAuth()) return;
+    if (!detail || actionBusy || actionsLoading || libraryUnavailable || !requireAuth()) return;
     const wasWatched = manuallyWatched;
     setActionBusy(true);
+    setWatchedPreview(!wasWatched);
     setActionError('');
     const result = await toggleWatched(detail);
+    setWatchedPreview(null);
     setActionBusy(false);
     if (!result.ok) {
       if (!result.needsAuth) {
@@ -307,7 +387,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (wasWatched) {
       setReviewPrompt(false);
-    } else if (!myReview) {
+    } else if (!myReview && !reviewUnavailable) {
       setReviewPrompt(true);
     }
   }
@@ -326,7 +406,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   }
 
   function openReview() {
-    if (!detail || !requireAuth()) return;
+    if (!detail || actionsLoading || reviewUnavailable || !requireAuth()) return;
     router.push({
       pathname: '/write-review',
       params: {
@@ -335,7 +415,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
         title: detail.title,
         posterPath: detail.posterPath ?? '',
         releaseDate: detail.releaseDate ?? '',
-        watchedOn: entry?.watchedAt ? entry.watchedAt.slice(0, 10) : '',
+        watchedOn: (myReview?.watchedAt ?? entry?.watchedAt)?.slice(0, 10) ?? '',
         rating: String(myReview?.rating ?? 0),
         initialBody: myReview?.body ?? '',
         genres: detail.genres
@@ -439,11 +519,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     : detail.numberOfSeasons
       ? `${detail.numberOfSeasons} ${detail.numberOfSeasons === 1 ? 'season' : 'seasons'}`
       : null;
-  const release = getReleaseStatus(detail.releaseDate);
-  const isAnnounced =
-    !detail.releaseDate && ['Planned', 'In Production', 'Post Production'].includes(detail.status);
-  const unreleased = release.kind === 'upcoming' || isAnnounced;
-  const scheduledRelease = getReleaseStatus(nextReleaseDate(detail));
   const reminderOptions =
     scheduledRelease.kind === 'upcoming' && scheduledRelease.days !== null
       ? availableReminderOptions(scheduledRelease.days, releaseReminder.reminder?.leadDays)
@@ -573,11 +648,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                         ) : (
                           <Ionicons name="tv-outline" size={22} color={colors.textFaint} />
                         )}
-                        {active ? (
-                          <View style={styles.seasonSelectedMark}>
-                            <Ionicons name="checkmark" size={13} color={colors.ink} />
-                          </View>
-                        ) : null}
                       </Animated.View>
                       <Text
                         style={[styles.seasonName, active && styles.seasonNameActive]}
@@ -593,31 +663,35 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 <View style={styles.seasonProgressCopy}>
                   <Text accessibilityRole="header" style={styles.seasonProgressTitle}>{selectedSeason.title}</Text>
                   <Text style={styles.episodeHint}>
-                    {!user
-                      ? 'Sign in to track episodes.'
-                      : progressQuery.isLoading
-                        ? 'Loading watch progress…'
-                        : progressQuery.error
-                          ? 'Watch progress unavailable.'
-                          : `${seasonLogs.size} of ${selectedSeason.count} episodes watched`}
+                    {!airedEpisodes.size && (unreleased || episodesQuery.data)
+                      ? 'No episodes have aired yet.'
+                      : episodesQuery.isLoading
+                        ? 'Loading episodes…'
+                        : episodesQuery.error && !episodesQuery.data
+                          ? 'Episode details unavailable.'
+                          : !user
+                            ? 'Sign in to track episodes.'
+                            : progressQuery.isLoading
+                              ? 'Loading watch progress…'
+                              : progressQuery.error
+                                ? 'Watch progress unavailable.'
+                                : `${seasonLogs.size} of ${airedEpisodes.size} aired episodes watched`}
                   </Text>
                 </View>
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Mark aired episodes watched"
-                  accessibilityState={{ busy: episodeBusy, disabled: episodeBusy }}
-                  haptic="light"
-                  disabled={episodeBusy}
-                  onPress={() => void logEpisodes(true, undefined, true)}
-                  containerStyle={styles.episodeActionWrap}
-                  style={[styles.episodeAction, episodeBusy && styles.actionButtonDisabled]}>
-                  {episodeBusy
-                    ? <ActivityIndicator size="small" color={colors.gold} />
-                    : <Ionicons name="checkmark-done-outline" size={17} color={colors.gold} />}
-                  <Text style={styles.episodeActionText}>
-                    {episodeBusy ? 'Saving…' : 'Mark aired episodes watched'}
-                  </Text>
-                </PressScale>
+                {airedEpisodes.size > 0 ? (
+                  <PressScale
+                    accessibilityRole="button"
+                    accessibilityLabel="Mark aired episodes watched"
+                    accessibilityState={{ disabled: !canLogEpisodes || airedEpisodes.size === seasonLogs.size }}
+                    haptic="light"
+                    disabled={!canLogEpisodes || airedEpisodes.size === seasonLogs.size}
+                    onPress={() => logEpisodes(true)}
+                    containerStyle={styles.episodeActionWrap}
+                    style={styles.episodeAction}>
+                    <Ionicons name="checkmark-done-outline" size={17} color={colors.gold} />
+                    <Text style={styles.episodeActionText}>Mark aired episodes watched</Text>
+                  </PressScale>
+                ) : null}
               </View>
 
               {episodeError ? (
@@ -674,26 +748,28 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               ) : null}
               {visibleEpisodes.length ? (
                 <>
-                  {user ? (
+                  {user && airedEpisodes.size > 0 ? (
                     <Text style={styles.episodeHint}>
                       Select an aired episode to log it.
                     </Text>
                   ) : null}
                   <View style={[detailStyles.panel, styles.episodeList]}>
                     {visibleEpisodes.map((episode, index) => {
-                      const log = seasonLogs.get(episode.number);
-                      const waiting = !episode.airDate || getReleaseStatus(episode.airDate).kind === 'upcoming';
+                      const watchedAt = seasonLogs.get(episode.number);
+                      const waiting = !airedEpisodes.has(episode.number);
                       return (
                         <PressScale
                           key={episode.number}
-                          accessibilityRole="checkbox"
+                          accessibilityRole={waiting ? undefined : 'checkbox'}
                           accessibilityLabel={`Episode ${episode.number}: ${episode.title}${
-                            log ? ', watched' : waiting ? ', not aired yet' : ''
+                            waiting ? ', not aired yet' : watchedAt ? ', watched' : ''
                           }`}
-                          accessibilityState={{ checked: !!log, disabled: waiting || episodeBusy }}
-                          disabled={waiting || episodeBusy}
+                          accessibilityState={waiting ? undefined : {
+                            checked: !!watchedAt, disabled: !canLogEpisodes,
+                          }}
+                          disabled={waiting || !canLogEpisodes}
                           haptic="selection"
-                          onPress={() => void logEpisodes(!log, episode.number)}
+                          onPress={waiting ? undefined : () => logEpisodes(!watchedAt, episode.number)}
                           style={[
                             styles.episodeRow,
                             index > 0 && styles.episodeDivider,
@@ -702,17 +778,17 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                           <View style={styles.episodeText}>
                             <Text style={styles.episodeTitle}>{episode.title}</Text>
                             <Text style={styles.episodeMeta}>
-                              {log
-                                ? `Watched ${formatDate(log.watchedAt.slice(0, 10))}`
+                              {watchedAt
+                                ? `Watched ${formatDate(watchedAt.slice(0, 10))}`
                                 : episode.airDate
                                   ? `${waiting ? 'Airs ' : ''}${formatDate(episode.airDate)}`
                                   : 'Air date to be announced'}
                             </Text>
                           </View>
                           <Ionicons
-                            name={log ? 'checkmark-circle' : waiting ? 'time-outline' : 'ellipse-outline'}
+                            name={watchedAt ? 'checkmark-circle' : waiting ? 'time-outline' : 'ellipse-outline'}
                             size={22}
-                            color={log ? colors.gold : colors.textSecondary}
+                            color={watchedAt ? colors.gold : colors.textSecondary}
                           />
                         </PressScale>
                       );
@@ -970,6 +1046,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               onWrite={openReview}
               noun={noun}
               canWrite={!unreleased}
+              writePending={actionsLoading}
+              writeUnavailable={reviewUnavailable}
             />
           </View>) },
     { key: 'similar', visible: Boolean(detail.similar.length), render: () => detail.similar.length ? (
@@ -1025,6 +1103,19 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 style={detailStyles.iconButton}>
                 <Ionicons name="share-outline" size={17} color={colors.text} />
               </PressScale>
+              {actionsLoading ? (
+                <View style={detailStyles.iconButton}>
+                  <Skeleton width={17} height={14} />
+                </View>
+              ) : libraryUnavailable ? (
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading your library"
+                  onPress={() => void refreshLibrary()}
+                  style={detailStyles.iconButton}>
+                  <Ionicons name="refresh-outline" size={17} color={colors.text} />
+                </PressScale>
+              ) : (
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel={entry?.favorite ? 'Remove from favourites' : 'Add to favourites'}
@@ -1045,6 +1136,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   />
                 </Animated.View>
               </PressScale>
+              )}
             </View>
           </View>
         </View>
@@ -1098,21 +1190,27 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               <ActionButton icon="play-outline" label="Watch trailer" primary onPress={openTrailer} />
             ) : null}
             <ActionButton
-              icon={entry?.status === 'watchlist' ? 'bookmark' : 'bookmark-outline'}
-              label="Watchlist"
-              active={entry?.status === 'watchlist'}
-              disabled={entry?.status === 'watched' || actionBusy}
-              onPress={() => void onWatchlist()}
+              icon={libraryUnavailable ? 'refresh-outline' : titleStatus === 'watchlist' ? 'bookmark' : 'bookmark-outline'}
+              label={libraryUnavailable ? 'Retry library' : 'Watchlist'}
+              active={!libraryUnavailable && titleStatus === 'watchlist'}
+              disabled={!libraryUnavailable && (titleStatus === 'watched' || actionBusy)}
+              pending={actionsLoading}
+              onPress={() => void (libraryUnavailable ? refreshLibrary() : onWatchlist())}
             />
             {unreleased ? (
               scheduledRelease.kind === 'upcoming' ? (
                 <ActionButton
-                  icon={releaseReminder.reminder ? 'notifications' : 'notifications-outline'}
-                  label={releaseReminder.reminder ? 'Reminder set' : 'Remind me'}
+                  icon={releaseReminder.loadFailed ? 'refresh-outline' : releaseReminder.reminder ? 'notifications' : 'notifications-outline'}
+                  label={releaseReminder.loadFailed ? 'Retry reminder' : releaseReminder.reminder ? 'Reminder set' : 'Remind me'}
                   active={!!releaseReminder.reminder}
                   disabled={releaseReminder.busy}
+                  pending={actionsLoading}
                   onPress={() => {
                     if (!requireAuth()) return;
+                    if (releaseReminder.loadFailed) {
+                      releaseReminder.refresh();
+                      return;
+                    }
                     const lead =
                       releaseReminder.reminder?.leadDays ?? reminderOptions[0]?.days ?? 0;
                     void releaseReminder.setLeadDays(lead);
@@ -1122,17 +1220,19 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
             ) : (
               <>
                 <ActionButton
-                  icon={manuallyWatched ? 'checkmark-circle' : 'checkmark-circle-outline'}
+                  icon={!libraryUnavailable && manuallyWatched ? 'checkmark-circle' : 'checkmark-circle-outline'}
                   label={isMovie ? 'Watched' : 'Whole show'}
-                  active={manuallyWatched}
-                  disabled={actionBusy}
+                  active={!libraryUnavailable && manuallyWatched}
+                  disabled={actionBusy || libraryUnavailable}
+                  pending={actionsLoading}
                   onPress={() => void onWatched()}
                 />
                 <ActionButton
-                  icon={myReview ? 'document-text' : 'create-outline'}
-                  label={myReview ? 'Edit review' : 'Review'}
+                  icon={reviewUnavailable ? 'refresh-outline' : myReview ? 'document-text' : 'create-outline'}
+                  label={reviewUnavailable ? 'Retry reviews' : myReview ? 'Edit review' : 'Review'}
                   active={!!myReview}
-                  onPress={openReview}
+                  pending={actionsLoading}
+                  onPress={reviewUnavailable ? reviewsQuery.refresh : openReview}
                 />
               </>
             )}
@@ -1168,12 +1268,16 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                     <PressScale
                       key={option.days}
                       accessibilityRole="button"
-                      accessibilityState={{ selected: active, disabled: releaseReminder.busy }}
-                      disabled={releaseReminder.busy}
+                      accessibilityState={{
+                        selected: active,
+                        disabled: authLoading || releaseReminder.loading || releaseReminder.busy,
+                      }}
+                      disabled={authLoading || releaseReminder.loading || releaseReminder.busy}
                       haptic="selection"
                       onPress={() => {
                         if (!requireAuth()) return;
-                        void releaseReminder.setLeadDays(option.days);
+                        if (releaseReminder.loadFailed) releaseReminder.refresh();
+                        else void releaseReminder.setLeadDays(option.days);
                       }}
                       style={[styles.reminderChip, active && styles.reminderChipActive]}>
                       <Text style={[styles.reminderText, active && styles.reminderTextActive]}>
@@ -1184,7 +1288,9 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                 })}
               </View>
               <Text accessibilityLiveRegion="polite" style={styles.reminderHint}>
-                {releaseReminder.error || (releaseReminder.reminder
+                {releaseReminder.loading ? 'Loading your reminder…'
+                  : releaseReminder.loadFailed ? 'Couldn’t load your reminder. Tap an option to retry.'
+                  : releaseReminder.error || (releaseReminder.reminder
                   ? 'Tap the selected option again to remove this reminder.'
                   : 'Get an in-app alert, and a device alert in the native app.')}
               </Text>
@@ -1330,6 +1436,7 @@ function ActionButton({
   active,
   primary,
   disabled,
+  pending,
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
@@ -1337,8 +1444,19 @@ function ActionButton({
   active?: boolean;
   primary?: boolean;
   disabled?: boolean;
+  pending?: boolean;
   onPress: () => void;
 }) {
+  if (pending) {
+    return (
+      <View style={styles.actionButtonWrap} accessibilityLabel={`Loading ${label.toLowerCase()}`}>
+        <View style={styles.actionButton}>
+          <Skeleton width={17} height={14} />
+          <Skeleton width={50} height={12} />
+        </View>
+      </View>
+    );
+  }
   return (
     <PressScale
       accessibilityRole="button"
@@ -1879,17 +1997,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   seasonPosterActive: { borderColor: colors.gold },
-  seasonSelectedMark: {
-    position: 'absolute',
-    bottom: 6,
-    right: 6,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.gold,
-  },
   seasonName: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,

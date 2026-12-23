@@ -104,8 +104,9 @@ export default function CollectionsScreen() {
 
           {query.isLoading ? (
             <View
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
+              accessible
+              accessibilityLabel="Loading collections"
+              accessibilityState={{ busy: true }}
               style={styles.loading}>
               {[0, 1, 2].map((index) => (
                 <Skeleton key={index} width="100%" height={156} radius={radius.lg} />

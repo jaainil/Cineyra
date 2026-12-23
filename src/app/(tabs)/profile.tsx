@@ -45,7 +45,7 @@ import { useTabScrollToTop } from '@/lib/tab-scroll';
 import type { Review, TasteDnaBar } from '@/types/movie';
 
 export default function ProfileScreen() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, isLoading: authLoading } = useAuth();
   const insets = useSafeAreaInsets();
   const { refresh: refreshLibrary } = useLibrary();
   const { profile, profileLoading, profileError, recommendations, refreshProfile } = useAccountData();
@@ -95,6 +95,19 @@ export default function ProfileScreen() {
       .slice(0, 4)
       .join(' · ');
   }, [profile]);
+
+  if (authLoading || (!profile && profileLoading)) {
+    return (
+      <View style={[styles.root, styles.loadingGate]} accessibilityLabel="Loading profile">
+        <Skeleton width="55%" height={11} />
+        <Skeleton width={72} height={72} radius={36} />
+        <Skeleton width="45%" height={20} />
+        <Skeleton width="35%" height={12} />
+        <Skeleton width="100%" height={72} radius={radius.lg} />
+        <Skeleton width="100%" height={72} radius={radius.lg} />
+      </View>
+    );
+  }
 
   if (!user) {
     return (
@@ -172,19 +185,6 @@ export default function ProfileScreen() {
   const memberSince = joinedDate && !Number.isNaN(joinedDate.getTime())
     ? joinedDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
     : '';
-
-  if (!profile && profileLoading) {
-    return (
-      <View style={[styles.root, styles.loadingGate]}>
-        <Skeleton width="55%" height={11} />
-        <Skeleton width={72} height={72} radius={36} />
-        <Skeleton width="45%" height={20} />
-        <Skeleton width="35%" height={12} />
-        <Skeleton width="100%" height={72} radius={radius.lg} />
-        <Skeleton width="100%" height={72} radius={radius.lg} />
-      </View>
-    );
-  }
 
   if (!profile && profileError) {
     return (

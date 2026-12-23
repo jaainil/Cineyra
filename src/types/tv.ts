@@ -1,5 +1,5 @@
 import type {
-  CastMember, CommunityStats, CrewMember, Genre, ProductionCompany, ProductionCountry,
+  CastMember, CommunityStats, CrewMember, Genre, LibraryEntry, ProductionCompany, ProductionCountry,
   WatchProvider,
 } from '@/types/movie';
 
@@ -83,6 +83,13 @@ export type ShowProgress = {
   episodes: { showId: number; season: number; episode: number; watchedAt: string }[];
   /** Offset for the next page of episodes, or null when this is the last page. */
   nextOffset?: number | null;
+};
+
+export type EpisodeProgressUpdate = {
+  showId: number;
+  entry: LibraryEntry | null;
+  /** Current logs for the episode or season addressed by the mutation. */
+  episodes: ShowProgress['episodes'];
 };
 
 /** The freshest thing a series has to offer right now. */

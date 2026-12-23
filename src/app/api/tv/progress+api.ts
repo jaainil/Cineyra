@@ -1,5 +1,7 @@
 import { getUserId, unauthorized } from '@/server/auth';
 import { parseJsonBody } from '@/server/body';
+import { mapEntry } from '@/server/community';
+import { getSql } from '@/server/db';
 import { apiError } from '@/server/log';
 import { getSeason, getShow } from '@/server/tmdb';
 import { enforceRateLimit } from '@/server/rate-limit';
@@ -10,9 +12,31 @@ import {
   saveTvProgress,
 } from '@/server/tv-progress';
 import { readBoundedInt, readWatchDate } from '@/server/validation';
+import type { EpisodeProgressUpdate } from '@/types/tv';
 
 const DEFAULT_PROGRESS_LIMIT = 500;
 const MAX_PROGRESS_LIMIT = 2000;
+
+async function getEpisodeUpdate(
+  userId: string, showId: number, season: number, episode?: number,
+): Promise<EpisodeProgressUpdate> {
+  const sql = getSql();
+  const [entries, episodes] = await sql.transaction([
+    sql`select id, movie_id, media_type, title, poster_path, release_date, status, rating,
+               favorite, watched_at, updated_at, runtime_minutes, tv_manually_watched
+        from public.entries
+        where user_id = ${userId}::uuid and movie_id = ${showId} and media_type = 'tv'`,
+    sql`select show_id as "showId", season, episode, watched_at as "watchedAt"
+        from public.tv_episodes_watched
+        where user_id = ${userId}::uuid and show_id = ${showId} and season = ${season}
+          and (${episode ?? null}::int is null or episode = ${episode ?? null}::int)`,
+  ]);
+  return {
+    showId,
+    entry: entries[0] ? mapEntry(entries[0]) : null,
+    episodes: episodes as EpisodeProgressUpdate['episodes'],
+  };
+}
 
 export async function GET(request: Request) {
   const userId = await getUserId(request);
@@ -118,8 +142,10 @@ export async function POST(request: Request) {
     } else {
       await deleteTvEntry(userId, id);
     }
-    const page = await getTvProgressPage(userId, { showId: id, limit: MAX_PROGRESS_LIMIT });
-    return Response.json(page, { headers: { 'Cache-Control': 'no-store' } });
+    const result = isSeason && body.response === 'episode-update'
+      ? await getEpisodeUpdate(userId, id, season, episode)
+      : await getTvProgressPage(userId, { showId: id, limit: MAX_PROGRESS_LIMIT });
+    return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return apiError(request, 'tv.progress.write', error);
   }

@@ -457,6 +457,31 @@ describe('P1 database integrity', () => {
     expect(preserved.watchedAt).toBe(nextWatchedAt);
   });
 
+  it('includes the viewer’s old review when newer public reviews fill the page', async () => {
+    await saveReview(viewer, {
+      movieId: 304, title: 'Popular film', rating: 8, body: 'The viewer’s original review.',
+    });
+    await db.query(`update public.reviews set created_at = '2000-01-01' where movie_id = 304`);
+    await db.exec(`
+      insert into neon_auth."user" (id, name, email)
+      select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+             'Reviewer ' || n, n || '@example.test'
+      from generate_series(1001, 1050) n;
+
+      insert into public.profiles (id, username, display_name)
+      select id, 'paged_' || right(id::text, 4), name
+      from neon_auth."user" where name like 'Reviewer %';
+
+      insert into public.reviews (user_id, movie_id, title, rating, body)
+      select id, 304, 'Popular film', 9, 'A newer review.'
+      from public.profiles where username like 'paged_%';
+    `);
+
+    expect((await getMovieReviews(304, viewer)).find(({ isMine }) => isMine)?.body)
+      .toBe('The viewer’s original review.');
+    expect((await getMovieReviews(304, null)).some(({ author }) => author.id === viewer)).toBe(false);
+  });
+
   it('preserves stored posters and release dates when later saves omit them', async () => {
     const metadataUser = '00000000-0000-4000-8000-000000000205';
     await createFixtureUser(metadataUser, 'Metadata fixture');

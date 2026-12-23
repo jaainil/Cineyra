@@ -46,8 +46,12 @@ function NotificationsSkeleton() {
 }
 
 export default function NotificationsScreen() {
-  const insets = useSafeAreaInsets();
   const { user, isLoading: authLoading } = useAuth();
+  return <NotificationsInbox key={authLoading ? 'loading' : `viewer:${user?.id ?? ''}`} signedIn={!!user} authLoading={authLoading} />;
+}
+
+function NotificationsInbox({ signedIn, authLoading }: { signedIn: boolean; authLoading: boolean }) {
+  const insets = useSafeAreaInsets();
   const { refresh: refreshLibrary } = useLibrary();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,11 +63,8 @@ export default function NotificationsScreen() {
   const [loadError, setLoadError] = useState('');
 
   const load = useCallback(async () => {
-    if (!user) {
-      setNotifications([]);
-      setLoading(false);
-      return;
-    }
+    if (authLoading || !signedIn) return;
+    setLoading(true);
     try {
       const result = await api<{ notifications: AppNotification[] }>('/api/notifications');
       setNotifications(result.notifications);
@@ -83,7 +84,7 @@ export default function NotificationsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [authLoading, signedIn]);
 
   // Unlike the tab screens, notifications has no useApi mount fetch: this
   // focus effect is its only initial load, so it must run on first focus too.
@@ -203,7 +204,7 @@ export default function NotificationsScreen() {
                 style={styles.back}>
                 <Ionicons name="arrow-back" size={18} color={colors.text} />
               </PressScale>
-              {user && notifications.length > 0 ? (
+              {signedIn && notifications.length > 0 ? (
                 <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Clear all notifications"
@@ -331,9 +332,9 @@ export default function NotificationsScreen() {
         }}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={
-          loading || authLoading ? (
+          authLoading || (signedIn && loading) ? (
             <NotificationsSkeleton />
-          ) : loadError && user ? (
+          ) : loadError && signedIn ? (
             <EmptyState
               icon="cloud-offline-outline"
               title="Couldn’t load notifications"
@@ -344,14 +345,14 @@ export default function NotificationsScreen() {
           ) : (
             <EmptyState
               icon="notifications-outline"
-              title={user ? 'Nothing yet' : 'Sign in to see notifications'}
+              title={signedIn ? 'Nothing yet' : 'Sign in to see notifications'}
               body={
-                user
+                signedIn
                   ? 'When someone tags you in a review or a release reminder arrives, it will show up here.'
                   : 'Notifications are tied to your Cineyra profile.'
               }
-              actionLabel={user ? undefined : 'Sign in'}
-              onAction={user ? undefined : () => router.replace('/sign-in?mode=signin')}
+              actionLabel={signedIn ? undefined : 'Sign in'}
+              onAction={signedIn ? undefined : () => router.replace('/sign-in?mode=signin')}
             />
           )
         }

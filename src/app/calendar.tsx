@@ -118,6 +118,10 @@ export default function CalendarScreen() {
   const monthLabel = `${MONTHS[cursor.getMonth()]} ${cursor.getFullYear()}`;
   const releaseCount = timing === 'announced' ? announced.length : items.length;
   const seasonsUnavailable = filter !== 'movie' && query.data?.seasons === null;
+  const onlySeasonsUnavailable = filter === 'tv' && seasonsUnavailable;
+  const canShowReleases = !!query.data && !onlySeasonsUnavailable;
+  const releaseLabel = (count: number) =>
+    `${count} ${seasonsUnavailable ? (count === 1 ? 'movie release' : 'movie releases') : (count === 1 ? 'release' : 'releases')}`;
 
   function moveMonth(delta: number) {
     const next = new Date(cursor.getFullYear(), cursor.getMonth() + delta, 1);
@@ -187,9 +191,9 @@ export default function CalendarScreen() {
               <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.monthLabel}>{monthLabel}</Text>
               <Text style={styles.monthSub}>
                 {query.isLoading ? 'Loading releases…'
-                  : query.error ? 'Releases unavailable'
-                  : filter === 'tv' && seasonsUnavailable ? 'Season dates unavailable'
-                  : `${releaseCount} notable ${releaseCount === 1 ? 'release' : 'releases'}`}
+                  : !query.data ? 'Releases unavailable'
+                  : onlySeasonsUnavailable ? 'Season dates unavailable'
+                  : `${releaseLabel(releaseCount)}${query.error ? ' · last loaded' : ''}`}
               </Text>
             </View>
             <PressScale
@@ -217,6 +221,21 @@ export default function CalendarScreen() {
               <Chip label="Announced" active={timing === 'announced'} style={styles.chip} haptic onPress={() => setTiming('announced')} />
             </View>
           </View>
+          {query.error ? (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading releases"
+              haptic="selection"
+              onPress={query.refresh}
+              style={[styles.inlineRetry, styles.errorRetry]}>
+              <Ionicons name="alert-circle-outline" size={17} color={colors.danger} />
+              <Text accessibilityLiveRegion="polite" style={styles.inlineRetryText}>
+                {query.data ? 'Couldn’t refresh releases. Showing the last loaded dates. Tap to retry.'
+                  : 'Couldn’t load releases. Tap to retry.'}
+              </Text>
+              <Ionicons name="refresh-outline" size={17} color={colors.danger} />
+            </PressScale>
+          ) : null}
           {seasonsUnavailable && !query.error ? (
             <PressScale
               accessibilityRole="button"
@@ -257,7 +276,7 @@ export default function CalendarScreen() {
                           weekday: 'long',
                           day: 'numeric',
                           month: 'long',
-                        })}${query.isLoading || query.error ? '' : `, ${count} ${count === 1 ? 'release' : 'releases'}`}`}
+                        })}${canShowReleases ? `, ${releaseLabel(count)}` : ''}`}
                         accessibilityState={{ selected: isSelected }}
                         haptic="selection"
                         onPress={() => setSelected(key)}
@@ -321,9 +340,9 @@ export default function CalendarScreen() {
                     month: 'long',
                   })}
             </Text>
-            {!query.isLoading && !query.error && !(filter === 'tv' && seasonsUnavailable) ? (
+            {canShowReleases ? (
               <Text style={styles.dayCount}>
-                {dayReleases.length} {dayReleases.length === 1 ? 'release' : 'releases'}
+                {releaseLabel(dayReleases.length)}
               </Text>
             ) : null}
           </View>
@@ -343,26 +362,14 @@ export default function CalendarScreen() {
                 </View>
               ))}
             </View>
-          ) : query.error ? (
-            <PressScale
-              accessibilityRole="button"
-              accessibilityLabel="Retry loading releases"
-              haptic="selection"
-              onPress={query.refresh}
-              style={[styles.inlineRetry, styles.errorRetry]}>
-              <Ionicons name="alert-circle-outline" size={17} color={colors.danger} />
-              <Text accessibilityLiveRegion="polite" style={styles.inlineRetryText}>
-                Couldn’t load releases. Tap to retry.
-              </Text>
-              <Ionicons name="refresh-outline" size={17} color={colors.danger} />
-            </PressScale>
-          ) : filter === 'tv' && seasonsUnavailable ? null
+          ) : !canShowReleases ? null
           : timing === 'announced' && !announced.length ? (
             <View style={styles.emptyPanel}>
               <EmptyState
                 icon="calendar-outline"
-                title="No announcements"
-                body="No undated announcements found for this selection."
+                title={seasonsUnavailable ? 'No movie announcements' : 'No announcements'}
+                body={seasonsUnavailable ? 'No undated movie announcements found for this selection.'
+                  : 'No undated announcements found for this selection.'}
                 compact
               />
             </View>
@@ -428,8 +435,9 @@ export default function CalendarScreen() {
             <View style={styles.emptyPanel}>
               <EmptyState
                 icon="calendar-outline"
-                title={releaseCount ? 'A quiet day' : 'No releases in this view'}
-                body="No notable releases on this day."
+                title={seasonsUnavailable ? 'No movie releases on this day'
+                  : releaseCount ? 'A quiet day' : 'No releases in this view'}
+                body={seasonsUnavailable ? 'Season dates couldn’t be loaded.' : 'No notable releases on this day.'}
                 compact
               />
             </View>

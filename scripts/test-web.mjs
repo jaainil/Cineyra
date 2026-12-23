@@ -127,6 +127,7 @@ try {
       '/api/notifications': { notifications, count: accepted ? 0 : 1 },
       '/api/profile': { profile },
       '/api/recommendations': { personalized: false, hero: null, rails: [], taste: profile.taste },
+      '/api/reminders': { reminders: [] },
       '/api/settings': { settings },
     };
     return route.fulfill({ json: fixtures[path] ?? {} });
@@ -157,13 +158,166 @@ try {
   await page.goto(`${origin}/library`);
   await page.getByText('Fixture film', { exact: true }).waitFor();
 
+  assert.equal(await page.getByText('Avg rating', { exact: true }).count(), 0);
+  await page.getByRole('tab', { name: 'Watched', exact: true }).waitFor();
+
+  const title = {
+    id: 301, title: 'Episode fixture', releaseDate: '2020-01-01', voteCount: 0,
+    genres: [], crew: [], cast: [], providers: [], similar: [], productionCompanies: [],
+    seasons: [{ number: 1, title: 'Season 1', count: 3, airDate: '2020-01-01' }],
+  };
+  const aired = { airDate: '2020-01-01', runtime: 40 };
+  const future = { airDate: '9999-01-01', runtime: 40 };
+  await page.route(/\/api\/tv\/30[12](\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    const upcoming = url.pathname.endsWith('302');
+    return route.fulfill({ json: url.searchParams.has('season') ? {
+      episodes: [
+        { ...(upcoming ? future : aired), number: 1, title: 'First' },
+        { ...(upcoming ? future : aired), number: 2, title: 'Second' },
+        { ...future, number: 3, title: 'Third' },
+      ],
+    } : {
+      ...title, id: upcoming ? 302 : 301,
+      releaseDate: upcoming ? future.airDate : title.releaseDate,
+    } });
+  });
+  const firstSave = Promise.withResolvers();
+  const writes = [];
+  let libraryReads = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/library') libraryReads++;
+  });
+  await page.route('**/api/tv/progress**', async (route) => {
+    if (route.request().method() === 'GET') {
+      const showId = Number(new URL(route.request().url()).searchParams.get('showId'));
+      // A stale catalog date must not make an old log look watched.
+      const episodes = showId === 302 ? [{ showId, season: 1, episode: 1, watchedAt: time }] : [];
+      return route.fulfill({ json: { shows: [], episodes } });
+    }
+    const { id: showId, season, episode, watched } = route.request().postDataJSON();
+    writes.push([episode, watched]);
+    if (writes.length === 1) await firstSave.promise;
+    if (!watched) return route.fulfill({ status: 400, json: { error: 'Could not unmark episode.' } });
+    return route.fulfill({ json: {
+      showId,
+      entry: { ...entry, id: 301, movieId: showId, mediaType: 'tv', status: 'watched', tvManuallyWatched: false },
+      episodes: [{ showId, season, episode, watchedAt: time }],
+    } });
+  });
+
+  await page.goto(`${origin}/tv/302`);
+  await page.getByText('No episodes have aired yet.', { exact: true }).waitFor();
+  await page.getByText('First', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('checkbox').count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Mark aired episodes watched' }).count(), 0);
+  assert.equal(await page.getByText(/^Watched /).count(), 0);
+
+  await page.goto(`${origin}/tv/301`);
+  const first = page.getByRole('checkbox', { name: /^Episode 1: First/ });
+  const second = page.getByRole('checkbox', { name: /^Episode 2: Second/ });
+  await first.click();
+  await page.getByRole('checkbox', { name: /^Episode 1: First/, checked: true }).waitFor();
+  const readsBeforeSaves = libraryReads;
+  await second.click();
+  await page.getByRole('checkbox', { name: /^Episode 2: Second/, checked: true }).waitFor();
+  await first.click();
+  await page.getByRole('checkbox', { name: /^Episode 1: First/, checked: false }).waitFor();
+  firstSave.resolve();
+  await page.getByText('Could not unmark episode.', { exact: true }).waitFor();
+  assert.equal(await first.getAttribute('aria-checked'), 'true');
+  assert.equal(await second.getAttribute('aria-checked'), 'true');
+  assert.deepEqual(writes, [[1, true], [2, true], [1, false]]);
+  assert.equal(libraryReads, readsBeforeSaves, 'Episode writes do not reload the Library');
+
+  await page.route(/\/api\/movies\/12[23](\?|$)/, (route) => route.fulfill({
+    json: {
+      ...title, title: 'Fixture film', id: Number(new URL(route.request().url()).pathname.split('/').pop()),
+      runtime: 100,
+    },
+  }));
+  const movieSave = Promise.withResolvers();
+  await page.route('**/api/library**', async (route) => {
+    if (route.request().method() === 'GET') return route.fallback();
+    await movieSave.promise;
+    return route.fulfill({ status: 400, json: { error: 'Could not mark film watched.' } });
+  });
+  await page.goto(`${origin}/movie/122`);
+  const watched = page.getByRole('button', { name: 'Watched', exact: true });
+  await watched.click();
+  await page.getByRole('button', { name: 'Watched', exact: true, pressed: true }).waitFor();
+  movieSave.resolve();
+  await page.getByText('Could not mark film watched.', { exact: true }).waitFor();
+  assert.equal(await watched.getAttribute('aria-pressed'), 'false');
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  // Release the independent responses in both orders, holding one back
+  // long enough to assert what the user sees between them.
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const libraryReady = Promise.withResolvers();
+    const reviewsReady = Promise.withResolvers();
+    const movieId = 123;
+    const awaitedLibrary = (route) => route.request().method() === 'GET'
+      ? libraryReady.promise.then(() => route.fulfill({ json: {
+        entries: [{ ...entry, movieId, status: 'watched', favorite: true, watchedAt: time }],
+      } }))
+      : route.fallback();
+    const awaitedReviews = (route) => reviewsReady.promise.then(() => route.fulfill({
+      json: { reviews: [{ ...review, movieId, isMine: true, author: { ...other, id: user.id } }] },
+    }));
+    const reviewUrl = /\/api\/reviews\?movieId=123&/;
+    await page.route('**/api/library**', awaitedLibrary);
+    await page.route(reviewUrl, awaitedReviews);
+    try {
+      await page.goto(`${origin}/movie/123`);
+      await page.getByRole('heading', { name: 'Fixture film', exact: true }).waitFor();
+      const watchSlot = page.getByLabel('Loading watched', { exact: true });
+      const slot = await watchSlot.boundingBox();
+      assert.ok(slot, 'The title renders promptly and reserves its watched action');
+      const libraryFirst = width === 390;
+      const firstResponse = page.waitForResponse((response) => response.url().includes(
+        libraryFirst ? '/api/library?' : '/api/reviews?movieId=123&',
+      ));
+      (libraryFirst ? libraryReady : reviewsReady).resolve();
+      await firstResponse;
+      await watchSlot.waitFor();
+      for (const name of ['Watched', 'Watchlist', 'Review', 'Edit review', 'Add to favourites']) {
+        assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, name);
+      }
+      (libraryFirst ? reviewsReady : libraryReady).resolve();
+      const ready = page.getByRole('button', { name: 'Watched', exact: true, pressed: true });
+      await ready.waitFor();
+      await page.getByRole('button', { name: 'Edit review', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Remove from favourites', exact: true }).waitFor();
+      const actual = await ready.boundingBox();
+      assert.ok(actual && ['x', 'y', 'width', 'height'].every(
+        (dimension) => Math.abs(actual[dimension] - slot[dimension]) <= 1,
+      ), `Watched action stays in place at ${width}px`);
+    } finally {
+      libraryReady.resolve();
+      reviewsReady.resolve();
+      await page.unroute(reviewUrl, awaitedReviews);
+      await page.unroute('**/api/library**', awaitedLibrary);
+    }
+  }
+  await cdp.detach();
+  await page.setViewportSize({ width: 390, height: 844 });
+
   await page.goto(`${origin}/feed`);
   await page.getByRole('button', { name: 'Review options' }).click();
   await page.getByRole('button', { name: 'Report review' }).click();
   await page.getByText('Thanks for the report.', { exact: false }).waitFor();
   assert.equal(reports, 1);
 
+  const settingsRead = (route) => route.fulfill({ status: 503, json: { error: 'Settings offline' } });
+  await page.route('**/api/settings', settingsRead);
   await page.goto(`${origin}/settings`);
+  await page.getByText('Settings offline', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('switch').count(), 0);
+  await page.unroute('**/api/settings', settingsRead);
+  await page.getByRole('button', { name: 'Retry loading privacy settings', exact: true }).click();
   await page.getByText('Release reminders', { exact: true }).waitFor();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Download my data/ }).click();

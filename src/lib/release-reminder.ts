@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Platform } from 'react-native';
 
+import { useApi } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import type { MediaKind } from '@/types/movie';
 
@@ -103,44 +104,34 @@ async function cancelLocalReminder(mediaType: MediaKind, movieId: number) {
 }
 
 export function useReleaseReminder(mediaType: MediaKind, movieId: number, enabled: boolean) {
-  const [reminder, setReminder] = useState<Reminder | null>(null);
+  const query = useApi<{ reminders: Reminder[] }>(enabled ? '/api/reminders' : null);
+  const reminder = query.data?.reminders.find(
+    (item) => item.movieId === movieId && item.mediaType === mediaType,
+  ) ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    if (!enabled) return;
-    try {
-      const result = await api<{ reminders: Reminder[] }>('/api/reminders');
-      setReminder(result.reminders.find(
-        (item) => item.movieId === movieId && item.mediaType === mediaType,
-      ) ?? null);
-    } catch {
-      // The title page still works if reminder state cannot be loaded.
-    }
-  }, [enabled, mediaType, movieId]);
-
-  useEffect(() => {
-    // Loading is asynchronous, so state updates happen after the effect settles.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-  }, [load]);
+  const loadFailed = !!query.error && !query.data;
 
   async function setLeadDays(days: number) {
-    if (busy) return;
+    if (busy || !query.data) return;
     setBusy(true);
     setError('');
     try {
       if (reminder && days === reminder.leadDays) {
         await api(`/api/reminders?movieId=${movieId}&mediaType=${mediaType}`, { method: 'DELETE' });
+        query.updateData(({ reminders }) => ({
+          reminders: reminders.filter((item) => item !== reminder),
+        }));
         await cancelLocalReminder(mediaType, movieId).catch(() => undefined);
-        setReminder(null);
         return;
       }
       const result = await api<{ reminder: Reminder }>('/api/reminders', {
         method: 'POST',
         body: { movieId, mediaType, leadDays: days },
       });
-      setReminder(result.reminder);
+      query.updateData(({ reminders }) => ({
+        reminders: [...reminders.filter((item) => item.movieId !== movieId || item.mediaType !== mediaType), result.reminder],
+      }));
       await scheduleLocalReminder(result.reminder).catch(() => undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update this reminder.');
@@ -149,5 +140,5 @@ export function useReleaseReminder(mediaType: MediaKind, movieId: number, enable
     }
   }
 
-  return { reminder, busy, error, setLeadDays };
+  return { reminder, busy, error, loading: query.isLoading, loadFailed, refresh: query.refresh, setLeadDays };
 }

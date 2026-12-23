@@ -201,6 +201,37 @@ describe('TV progress scoping and pagination', () => {
     expect(outage.headers.get('retry-after')).toBe('5');
   });
 
+  it('returns only the changed episode and its Library entry for the compact response', async () => {
+    await seedTvProgress();
+    tmdb.getSeason.mockResolvedValueOnce([
+      { number: 1, title: 'S2 E1', airDate: '2022-01-01', runtime: 40 },
+      { number: 2, title: 'S2 E2', airDate: '9999-01-01', runtime: 40 },
+    ]);
+    tmdb.getShow.mockResolvedValueOnce({
+      id: 101, title: 'Show 101', posterPath: '/101.jpg', releaseDate: '2020-01-01',
+    });
+    const update = (body: object) => postProgress(new Request('https://example.test/api/tv/progress', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-user': viewer },
+      body: JSON.stringify({ id: 101, response: 'episode-update', ...body }),
+    }));
+
+    const marked = await update({ watched: true, season: 2 });
+    expect(marked.status).toBe(200);
+    expect(await marked.json()).toEqual({
+      showId: 101,
+      entry: expect.objectContaining({ movieId: 101, status: 'watched', tvManuallyWatched: false }),
+      episodes: [expect.objectContaining({ showId: 101, season: 2, episode: 1 })],
+    });
+
+    const removed = await update({ watched: false, season: 2, episode: 1 });
+    expect(await removed.json()).toMatchObject({ entry: { status: 'watched' }, episodes: [] });
+    const last = await update({ watched: false, season: 1 });
+    expect(await last.json()).toMatchObject({
+      entry: { status: 'watchlist', watchedAt: null }, episodes: [],
+    });
+  });
+
   it('accepts a UTC+14 local watch date but never stores a future timestamp', async () => {
     await seedTvProgress();
     const now = new Date('2026-12-16T20:00:00.000Z'); // 01:30 on 17 Dec in IST

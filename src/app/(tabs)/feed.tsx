@@ -103,7 +103,7 @@ export default function FeedScreen() {
 
 function FeedContent() {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const reducedMotion = useReducedMotion();
   const feed = useApi<{ reviews: Review[] }>('/api/reviews?feed=1&limit=30');
   const listRef = useRef<React.ComponentRef<typeof FlatList<Review>>>(null);
@@ -133,7 +133,7 @@ function FeedContent() {
   }, user?.id);
 
   async function onRefresh() {
-    if (refreshingRef.current) return;
+    if (feed.isLoading || refreshingRef.current) return;
     refreshingRef.current = true;
     cancelPage();
     pageOffset.current = 0;
@@ -209,7 +209,7 @@ function FeedContent() {
   }, []);
 
   const loadMore = useCallback(async () => {
-    if (pageRequest.current || refreshingRef.current || reachedEnd || !feed.data) return;
+    if (pageRequest.current || refreshingRef.current || reachedEnd || baseReviews.length < 30) return;
     const controller = new AbortController();
     pageRequest.current = controller;
     setLoadingMore(true);
@@ -243,7 +243,7 @@ function FeedContent() {
         setLoadingMore(false);
       }
     }
-  }, [reachedEnd, feed.data, baseReviews]);
+  }, [reachedEnd, baseReviews]);
 
   return (
     <View style={styles.root}>
@@ -306,14 +306,14 @@ function FeedContent() {
                 ) : null}
                 <PressScale
                   accessibilityRole="button"
-                  accessibilityLabel={refreshing ? 'Refreshing reviews' : 'Refresh reviews'}
-                  accessibilityState={{ busy: refreshing, disabled: refreshing }}
+                  accessibilityLabel={feed.isLoading || refreshing ? 'Loading reviews' : 'Refresh reviews'}
+                  accessibilityState={{ busy: feed.isLoading || refreshing, disabled: feed.isLoading || refreshing }}
                   haptic="selection"
                   hitSlop={4}
-                  disabled={refreshing}
+                  disabled={feed.isLoading || refreshing}
                   onPress={() => void onRefresh()}
                   style={styles.iconButton}>
-                  {refreshing ? (
+                  {feed.isLoading || refreshing ? (
                     <ActivityIndicator size="small" color={colors.gold} />
                   ) : (
                     <Ionicons name="refresh" size={16} color={colors.text} />
@@ -324,6 +324,22 @@ function FeedContent() {
             <Text style={styles.subtitle}>
               Read what others are watching and what they thought of it.
             </Text>
+
+            {feed.error && reviews.length > 0 ? (
+              <View style={styles.moreErrorWrap}>
+                <Text accessibilityLiveRegion="polite" style={styles.moreErrorText}>
+                  Couldn’t refresh reviews. Showing previously loaded reviews.
+                </Text>
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry refreshing reviews"
+                  haptic="selection"
+                  onPress={() => void onRefresh()}
+                  style={styles.retryButton}>
+                  <Text style={styles.retryButtonText}>Try again</Text>
+                </PressScale>
+              </View>
+            ) : null}
 
             {reviews.length > 0 ? (
               <View style={styles.pulseStrip}>
@@ -344,7 +360,7 @@ function FeedContent() {
               </View>
             ) : null}
 
-            {!user ? (
+            {authLoading ? null : !user ? (
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Have something to say? Join the community"
@@ -441,15 +457,15 @@ function FeedContent() {
         ListEmptyComponent={
           feed.isLoading ? (
             <FeedSkeleton />
-          ) : feed.error && !feed.data ? (
+          ) : feed.error ? (
             <EmptyState
               icon="cloud-offline-outline"
               title="Couldn’t load The Reel"
               body={feed.error}
               actionLabel="Retry"
-              onAction={feed.refresh}
+              onAction={() => void onRefresh()}
             />
-          ) : (
+          ) : loadingMore || moreError ? null : (
             <EmptyState
               icon="chatbubble-ellipses-outline"
               title="The Reel is quiet"

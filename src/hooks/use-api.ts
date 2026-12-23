@@ -45,11 +45,27 @@ export function useApi<T>(
     });
   }, [path, enabled, refresh]);
 
+  const activeRead = useRef<{ resource: string; controller: AbortController } | null>(null);
+  const updateData = useCallback((update: (current: T) => T) => {
+    if (!resource) return;
+    // A read started before the write can contain older server state.
+    const read = activeRead.current;
+    if (read?.resource === resource) {
+      read.controller.abort();
+      flushWaiters();
+    }
+    setState((previous) => previous.resource === resource && previous.data !== null
+      ? { ...previous, data: update(previous.data), error: null }
+      : previous);
+  }, [resource, flushWaiters]);
+
   useEffect(() => flushWaiters, [resource, flushWaiters]);
 
   useEffect(() => {
     if (!path || !resource) return;
     const controller = new AbortController();
+    const read = { resource, controller };
+    activeRead.current = read;
 
     api<T>(path, { signal: controller.signal })
       .then((nextData) => {
@@ -70,6 +86,9 @@ export function useApi<T>(
           error: message,
         }));
         flushWaiters();
+      })
+      .finally(() => {
+        if (activeRead.current === read) activeRead.current = null;
       });
 
     return () => controller.abort();
@@ -81,6 +100,7 @@ export function useApi<T>(
     isLoading,
     refresh,
     refreshAndWait,
+    updateData,
     setData: (nextData: T | null) => setState({ key, resource, data: nextData, error: null }),
   };
 }

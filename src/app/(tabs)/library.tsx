@@ -16,8 +16,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LibraryCard } from '@/components/ui/library-card';
 import { PressScale } from '@/components/ui/press-scale';
 import { SegmentedTabs } from '@/components/ui/segmented-tabs';
-import { PosterGridSkeleton } from '@/components/ui/skeleton';
-import { colors, fonts, radius, spacing } from '@/constants/tokens';
+import { PosterGridSkeleton, Skeleton } from '@/components/ui/skeleton';
+import { colors, fonts, spacing } from '@/constants/tokens';
 import { useAuth } from '@/lib/auth-context';
 import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
@@ -54,7 +54,7 @@ export default function LibraryScreen() {
 }
 
 function LibraryContent() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useLayoutDimensions();
   const [containerWidth, setContainerWidth] = useState<number>();
@@ -75,25 +75,16 @@ function LibraryContent() {
   }, user?.id);
 
   const all = useMemo(() => Object.values(entries), [entries]);
-  const scoped = useMemo(
-    () => (kind === 'all' ? all : all.filter((entry) => entry.mediaType === kind)),
-    [all, kind]
-  );
-
-  const { watched, watchlist, favorites, average } = useMemo(() => {
-    const watched = scoped.filter((entry) => entry.status === 'watched');
-    const watchlist = scoped.filter((entry) => entry.status === 'watchlist');
-    const favorites = scoped.filter((entry) => entry.favorite);
-    const rated = watched.filter((entry) => entry.rating !== null);
-    const average = rated.length
-      ? rated.reduce((sum, entry) => sum + (entry.rating ?? 0), 0) / rated.length : 0;
-    return { watched, watchlist, favorites, average };
-  }, [scoped]);
-
-  const list =
-    segment === 'watchlist' ? watchlist : segment === 'watched' ? watched : favorites;
-  const otherKindOnShelf = !list.length && kind !== 'all' && all.some((entry) =>
-    segment === 'favorites' ? entry.favorite : entry.status === segment);
+  const { list, otherKindOnShelf } = useMemo(() => {
+    const list: LibraryEntry[] = [];
+    let hasOtherKind = false;
+    for (const entry of all) {
+      if (!(segment === 'favorites' ? entry.favorite : entry.status === segment)) continue;
+      if (kind === 'all' || entry.mediaType === kind) list.push(entry);
+      else hasOtherKind = true;
+    }
+    return { list, otherKindOnShelf: !list.length && hasOtherKind };
+  }, [all, kind, segment]);
 
   const columns = width > 1000 ? 5 : width > 700 ? 4 : width < 360 ? 2 : 3;
   const horizontalPadding = 20;
@@ -114,7 +105,7 @@ function LibraryContent() {
     }
   }
 
-  if (!user) {
+  if (!authLoading && !user) {
     return (
       <AuthWall
         title="Your watchlist, watched films and ratings."
@@ -165,41 +156,20 @@ function LibraryContent() {
                 <Text style={styles.eyebrow}>Your cinema diary</Text>
                 <Text accessibilityRole="header" style={styles.title}>Library</Text>
               </View>
-              <PressScale
-                accessibilityRole="button"
-                accessibilityLabel="Open your profile"
-                haptic="selection"
-                style={styles.profileButton}
-                onPress={() => router.push('/profile')}>
-                <Avatar name={user.name || user.email} seed={user.id} size={34} />
-              </PressScale>
+              {user ? (
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Open your profile"
+                  haptic="selection"
+                  style={styles.profileButton}
+                  onPress={() => router.push('/profile')}>
+                  <Avatar name={user.name || user.email} seed={user.id} size={34} />
+                </PressScale>
+              ) : (
+                <View style={styles.profileButton}><Skeleton width={34} height={34} radius={17} /></View>
+              )}
             </View>
             <SegmentedTabs tabs={KINDS} active={kind} onChange={setKind} />
-
-            <View style={styles.stats}>
-              <Stat
-                value={watched.length}
-                label="Watched"
-                active={segment === 'watched'}
-                onPress={() => router.setParams({ segment: 'watched' })}
-              />
-              <View style={styles.statDivider} />
-              <Stat
-                value={watchlist.length}
-                label="Watchlist"
-                active={segment === 'watchlist'}
-                onPress={() => router.setParams({ segment: 'watchlist' })}
-              />
-              <View style={styles.statDivider} />
-              <Stat
-                value={favorites.length}
-                label="Favourites"
-                active={segment === 'favorites'}
-                onPress={() => router.setParams({ segment: 'favorites' })}
-              />
-              <View style={styles.statDivider} />
-              <Stat value={average ? average.toFixed(1) : '—'} label="Avg rating" accent />
-            </View>
 
             <SegmentedTabs
               tabs={SEGMENTS}
@@ -212,7 +182,7 @@ function LibraryContent() {
                 {list.length} {list.length === 1 ? 'title' : 'titles'}
                 {isLoading ? ' · syncing' : ''}
               </Text>
-            ) : isLoading && !all.length ? (
+            ) : (authLoading || isLoading) && !all.length ? (
               <PosterGridSkeleton
                 cardWidth={cardWidth}
                 gap={GRID_GAP}
@@ -270,41 +240,6 @@ function LibraryContent() {
   );
 }
 
-function Stat({
-  value,
-  label,
-  accent,
-  active,
-  onPress,
-}: {
-  value: string | number;
-  label: string;
-  accent?: boolean;
-  active?: boolean;
-  onPress?: () => void;
-}) {
-  return (
-    <PressScale
-      onPress={onPress}
-      disabled={!onPress}
-      haptic={onPress ? 'selection' : 'none'}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityState={onPress ? { selected: active } : undefined}
-      containerStyle={styles.statWrap}
-      style={[styles.stat, active && styles.statActive]}>
-      <Text
-        style={[
-          styles.statValue,
-          accent && styles.statValueAccent,
-          active && styles.statValueActive,
-        ]}>
-        {value}
-      </Text>
-      <Text style={[styles.statLabel, active && styles.statLabelActive]}>{label}</Text>
-    </PressScale>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ink },
   content: { paddingHorizontal: 20 },
@@ -336,38 +271,6 @@ const styles = StyleSheet.create({
     fontSize: 42,
     lineHeight: 45,
     letterSpacing: -0.2,
-  },
-  stats: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.panel,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    paddingVertical: 12,
-  },
-  statWrap: { flex: 1 },
-  stat: { alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 48 },
-  statActive: { backgroundColor: colors.goldWash },
-  statValue: {
-    color: colors.text,
-    fontFamily: fonts.display,
-    fontSize: 25,
-    lineHeight: 28,
-    fontVariant: ['tabular-nums'],
-  },
-  statValueAccent: { color: colors.gold },
-  statValueActive: { color: colors.gold },
-  statLabel: {
-    color: colors.textFaint,
-    fontFamily: fonts.medium,
-    fontSize: 10,
-  },
-  statLabelActive: { color: colors.textSecondary },
-  statDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 22,
-    backgroundColor: colors.border,
   },
   count: {
     color: colors.textFaint,

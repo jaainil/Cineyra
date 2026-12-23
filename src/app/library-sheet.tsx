@@ -22,6 +22,7 @@ import { useLibrary } from '@/lib/library-context';
 import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useAccountData } from '@/lib/account-data';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 import type { Review } from '@/types/movie';
 
 type Segment = 'watchlist' | 'watched' | 'favorites';
@@ -95,6 +96,34 @@ function ReviewsSkeleton() {
 }
 
 function ReviewsSheet() {
+  const { user, isLoading: authLoading } = useAuth();
+  if (authLoading) {
+    return <DiscoveryScreen title="Your reviews"><ReviewsSkeleton /></DiscoveryScreen>;
+  }
+  if (!user) {
+    return (
+      <DiscoveryScreen title="Your reviews">
+        <LibrarySignIn />
+      </DiscoveryScreen>
+    );
+  }
+  return <AccountReviews key={user.id} />;
+}
+
+function LibrarySignIn() {
+  return (
+    <EmptyState
+      compact
+      icon="person-outline"
+      title="Sign in to see your library"
+      body="Your saved titles and reviews are tied to your Cineyra profile."
+      actionLabel="Sign in"
+      onAction={() => router.replace('/sign-in?mode=signin')}
+    />
+  );
+}
+
+function AccountReviews() {
   const { profile, profileLoading, profileError, refreshProfile } = useAccountData();
   const [more, setMore] = useState<Review[]>([]);
   const [loading, setLoading] = useState(false);
@@ -175,15 +204,17 @@ function MoviesSheet({ requested }: { requested: string }) {
 
   const insets = useSafeAreaInsets();
   const { width } = useLayoutDimensions();
+  const { user, isLoading: authLoading } = useAuth();
   const { entries, refresh, isLoading, loadError } = useLibrary();
   const [refreshing, setRefreshing] = useState(false);
 
-  const all = useMemo(() => Object.values(entries), [entries]);
   const list = useMemo(() => {
+    if (authLoading || !user) return [];
+    const all = Object.values(entries);
     if (segment === 'watched') return all.filter((entry) => entry.status === 'watched');
     if (segment === 'favorites') return all.filter((entry) => entry.favorite);
     return all.filter((entry) => entry.status === 'watchlist');
-  }, [all, segment]);
+  }, [authLoading, entries, segment, user]);
 
   const columns = width > 1000 ? 5 : width > 700 ? 4 : width < 360 ? 2 : 3;
   const cardWidth =
@@ -246,14 +277,16 @@ function MoviesSheet({ requested }: { requested: string }) {
             <LibraryCard entry={item} width={cardWidth} />
           )}
           ListEmptyComponent={
-            isLoading && !all.length ? (
+            authLoading || isLoading ? (
               <PosterGridSkeleton
                 cardWidth={cardWidth}
                 gap={GRID_GAP}
                 rowGap={GRID_ROW_GAP}
                 count={columns * 2}
               />
-            ) : loadError && !all.length ? (
+            ) : !user ? (
+              <LibrarySignIn />
+            ) : loadError ? (
               <EmptyState
                 compact
                 icon="cloud-offline-outline"

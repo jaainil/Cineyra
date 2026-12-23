@@ -37,6 +37,8 @@ type ReviewsSectionProps = {
   onWrite: () => void;
   noun: string;
   canWrite?: boolean;
+  writePending?: boolean;
+  writeUnavailable?: boolean;
 };
 
 export function ReviewsSection({
@@ -47,6 +49,8 @@ export function ReviewsSection({
   onWrite,
   noun,
   canWrite = true,
+  writePending = false,
+  writeUnavailable = false,
   state,
 }: ReviewsSectionProps) {
   const localState = useReviewsSectionState();
@@ -110,7 +114,12 @@ export function ReviewsSection({
           </Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
         </View>
-        {canWrite ? (
+        {canWrite && writePending ? (
+          <View style={styles.writeButton}>
+            <Skeleton width={14} height={12} />
+            <Skeleton width={70} height={12} />
+          </View>
+        ) : canWrite && !writeUnavailable ? (
           <PressScale
             accessibilityRole="button"
             accessibilityLabel={myReview ? 'Edit your review' : 'Write a review'}
@@ -394,6 +403,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     minHeight: touchTarget,
+    minWidth: 120,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: radius.md,

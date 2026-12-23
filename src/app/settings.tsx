@@ -25,21 +25,12 @@ import { useAuth } from '@/lib/auth-context';
 import { saveAccountExport } from '@/lib/save-account-export';
 import type { BlockedUser, UserSettings } from '@/types/movie';
 
-const DEFAULT_SETTINGS: UserSettings = {
-  profileVisibility: 'public',
-  allowTagging: true,
-  showWatchTime: true,
-  emailNotifications: true,
-  taggingNotifications: true,
-  releaseReminders: true,
-};
-
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { user, signOut, isLoading: authLoading } = useAuth();
   const settingsQuery = useApi<{ settings: UserSettings }>(user ? '/api/settings' : null);
   const blocksQuery = useApi<{ users: BlockedUser[] }>(user ? '/api/blocks' : null);
-  const settings = settingsQuery.data?.settings ?? DEFAULT_SETTINGS;
+  const settings = settingsQuery.data?.settings;
   const [saving, setSaving] = useState(false);
   const [exportError, setExportError] = useState('');
   const [settingsError, setSettingsError] = useState('');
@@ -57,7 +48,7 @@ export default function SettingsScreen() {
   };
 
   async function update(patch: Partial<UserSettings>) {
-    if (settingsWrite.current || !settingsQuery.data) return;
+    if (settingsWrite.current || !settings) return;
     settingsWrite.current = true;
     setSavingSettings(true);
     setSettingsError('');
@@ -257,65 +248,69 @@ export default function SettingsScreen() {
           </View>
         ) : null}
 
-        <Section title="Privacy">
-          <ToggleRow
-            icon="globe-outline"
-            label="Public profile"
-            hint="Anyone can see your profile and reviews"
-            value={settings.profileVisibility === 'public'}
-            disabled={savingSettings || !settingsQuery.data}
-            onValueChange={(value) =>
-              void update({ profileVisibility: value ? 'public' : 'private' })
-            }
-          />
-          <Divider />
-          <ToggleRow
-            icon="pricetag-outline"
-            label="Allow tagging"
-            hint="People can invite you to review a film"
-            value={settings.allowTagging}
-            disabled={savingSettings || !settingsQuery.data}
-            onValueChange={(value) => void update({ allowTagging: value })}
-          />
-          <Divider />
-          <ToggleRow
-            icon="time-outline"
-            label="Show watch time"
-            hint="Display your total watch time on your profile"
-            value={settings.showWatchTime}
-            disabled={savingSettings || !settingsQuery.data}
-            onValueChange={(value) => void update({ showWatchTime: value })}
-          />
-        </Section>
+        {settings ? (
+          <>
+            <Section title="Privacy">
+              <ToggleRow
+                icon="globe-outline"
+                label="Public profile"
+                hint="Anyone can see your profile and reviews"
+                value={settings.profileVisibility === 'public'}
+                disabled={savingSettings}
+                onValueChange={(value) =>
+                  void update({ profileVisibility: value ? 'public' : 'private' })
+                }
+              />
+              <Divider />
+              <ToggleRow
+                icon="pricetag-outline"
+                label="Allow tagging"
+                hint="People can invite you to review a film"
+                value={settings.allowTagging}
+                disabled={savingSettings}
+                onValueChange={(value) => void update({ allowTagging: value })}
+              />
+              <Divider />
+              <ToggleRow
+                icon="time-outline"
+                label="Show watch time"
+                hint="Display your total watch time on your profile"
+                value={settings.showWatchTime}
+                disabled={savingSettings}
+                onValueChange={(value) => void update({ showWatchTime: value })}
+              />
+            </Section>
 
-        <Section title="Notifications">
-          <ToggleRow
-            icon="chatbubble-ellipses-outline"
-            label="Tag notifications"
-            hint="In-app alerts when someone tags you in a review"
-            value={settings.taggingNotifications}
-            disabled={savingSettings || !settingsQuery.data}
-            onValueChange={(value) => void update({ taggingNotifications: value })}
-          />
-          <Divider />
-          <ToggleRow
-            icon="notifications-outline"
-            label="Release reminders"
-            hint="In-app alerts before titles you follow are released"
-            value={settings.releaseReminders}
-            disabled={savingSettings || !settingsQuery.data}
-            onValueChange={(value) => void update({ releaseReminders: value })}
-          />
-          <Divider />
-          <ToggleRow
-            icon="mail-outline"
-            label="Email notifications"
-            hint="Account and security emails only"
-            value={settings.emailNotifications}
-            disabled={savingSettings || !settingsQuery.data}
-            onValueChange={(value) => void update({ emailNotifications: value })}
-          />
-        </Section>
+            <Section title="Notifications">
+              <ToggleRow
+                icon="chatbubble-ellipses-outline"
+                label="Tag notifications"
+                hint="In-app alerts when someone tags you in a review"
+                value={settings.taggingNotifications}
+                disabled={savingSettings}
+                onValueChange={(value) => void update({ taggingNotifications: value })}
+              />
+              <Divider />
+              <ToggleRow
+                icon="notifications-outline"
+                label="Release reminders"
+                hint="In-app alerts before titles you follow are released"
+                value={settings.releaseReminders}
+                disabled={savingSettings}
+                onValueChange={(value) => void update({ releaseReminders: value })}
+              />
+              <Divider />
+              <ToggleRow
+                icon="mail-outline"
+                label="Email notifications"
+                hint="Account and security emails only"
+                value={settings.emailNotifications}
+                disabled={savingSettings}
+                onValueChange={(value) => void update({ emailNotifications: value })}
+              />
+            </Section>
+          </>
+        ) : null}
 
         <Section title="Blocked people">
           {unblockError ? <View style={styles.insetFeedback}><AuthFeedback message={unblockError} /></View> : null}

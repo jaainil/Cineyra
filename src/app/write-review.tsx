@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -18,6 +18,7 @@ import { Chip } from '@/components/ui/chip';
 import { PressScale } from '@/components/ui/press-scale';
 import { RatingBar } from '@/components/ui/rating';
 import { colors, fonts, posterUrl, radius, spacing } from '@/constants/tokens';
+import { useApi, useDebouncedValue } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { confirmAction } from '@/lib/confirm';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -66,7 +67,7 @@ function readTagged(value: string): ReviewAuthor[] {
 
 export default function WriteReviewScreen() {
   const params = useLocalSearchParams();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const { refresh: refreshLibrary } = useLibrary();
 
   const movieId = Number(param(params.movieId));
@@ -105,8 +106,15 @@ export default function WriteReviewScreen() {
   const [initialTagged] = useState<ReviewAuthor[]>(() => readTagged(param(params.tagged)));
   const [tagged, setTagged] = useState(initialTagged);
   const [tagQuery, setTagQuery] = useState('');
-  const [tagResults, setTagResults] = useState<ReviewAuthor[]>([]);
-  const [tagSearching, setTagSearching] = useState(false);
+  const tagTerm = tagQuery.trim();
+  const debouncedTagTerm = useDebouncedValue(tagTerm, 250);
+  const hasTagSearch = tagTerm.length >= 2;
+  const tagSearch = useApi<{ users: ReviewAuthor[] }>(
+    hasTagSearch && tagTerm === debouncedTagTerm
+      ? `/api/users/search?query=${encodeURIComponent(debouncedTagTerm)}`
+      : null
+  );
+  const tagSearching = hasTagSearch && (tagTerm !== debouncedTagTerm || tagSearch.isLoading);
 
   const isDirty =
     rating !== initialRating ||
@@ -142,41 +150,7 @@ export default function WriteReviewScreen() {
   const watchDateValid = isValidWatchDate(trimmedWatchDate);
   const canPublish = Number.isInteger(movieId) && movieId > 0 && !!title &&
     Number.isInteger(rating) && rating >= 1 && rating <= 10 && body.trim().length >= 10 &&
-    watchDateValid && !publishing;
-
-  useEffect(() => {
-    const query = tagQuery.trim();
-    if (query.length < 2) return;
-
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void api<{ users: ReviewAuthor[] }>(`/api/users/search?query=${encodeURIComponent(query)}`)
-        .then((result) => {
-          if (!cancelled) setTagResults(result.users);
-        })
-        .catch(() => {
-          if (!cancelled) setTagResults([]);
-        })
-        .finally(() => {
-          if (!cancelled) setTagSearching(false);
-        });
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [tagQuery]);
-
-  function changeTagQuery(value: string) {
-    setTagQuery(value);
-    if (value.trim().length < 2) {
-      setTagResults([]);
-      setTagSearching(false);
-    } else {
-      setTagSearching(true);
-    }
-  }
+    watchDateValid && !publishing && !authLoading;
 
   function toggleVerdict(next: Verdict) {
     void Haptics.selectionAsync();
@@ -188,8 +162,6 @@ export default function WriteReviewScreen() {
     void Haptics.selectionAsync();
     setTagged((current) => [...current, person]);
     setTagQuery('');
-    setTagResults([]);
-    setTagSearching(false);
   }
 
   function removeTag(id: string) {
@@ -198,11 +170,11 @@ export default function WriteReviewScreen() {
   }
 
   async function publish() {
+    if (!canPublish) return;
     if (!user) {
       router.push('/sign-in');
       return;
     }
-    if (!canPublish) return;
     setPublishing(true);
     setPublishError('');
 
@@ -240,7 +212,7 @@ export default function WriteReviewScreen() {
     }
   }
 
-  const visibleResults = tagResults.filter(
+  const visibleResults = tagSearch.data?.users.filter(
     (person) => !tagged.some((item) => item.id === person.id)
   );
   const vibeCapReached = vibes.length >= 3;
@@ -509,7 +481,7 @@ export default function WriteReviewScreen() {
                 <TextInput
                   accessibilityLabel="Search people to tag"
                   value={tagQuery}
-                  onChangeText={changeTagQuery}
+                  onChangeText={setTagQuery}
                   onFocus={() => setFocusedField('people')}
                   onBlur={() => setFocusedField(null)}
                   placeholder="Search by name or @username"
@@ -522,7 +494,7 @@ export default function WriteReviewScreen() {
                 {tagSearching ? <ActivityIndicator size="small" color={colors.gold} /> : null}
               </View>
 
-              {visibleResults.length ? (
+              {visibleResults?.length ? (
                 <View style={styles.tagResults}>
                   {visibleResults.map((person) => (
                     <PressScale
@@ -549,7 +521,11 @@ export default function WriteReviewScreen() {
                     </PressScale>
                   ))}
                 </View>
-              ) : tagQuery.trim().length >= 2 && !tagSearching ? (
+              ) : !tagSearching && tagSearch.error ? (
+                <Text accessibilityLiveRegion="polite" style={[styles.hint, styles.hintError]}>
+                  Couldn’t search for people. {tagSearch.error}
+                </Text>
+              ) : !tagSearching && tagSearch.data?.users.length === 0 ? (
                 <Text style={styles.hint}>No people found for that name.</Text>
               ) : tagged.length >= 10 ? (
                 <Text style={styles.hint}>You can tag up to 10 people.</Text>

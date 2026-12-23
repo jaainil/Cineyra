@@ -23,6 +23,7 @@ import { MovieRail } from '@/components/ui/movie-rail';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Chip } from '@/components/ui/chip';
 import { PressScale } from '@/components/ui/press-scale';
+import { Skeleton } from '@/components/ui/skeleton';
 import { DEFAULT_COUNTRY_CODE, countryLabel } from '@/constants/countries';
 import { OTT_PROVIDERS, type OttProvider } from '@/constants/providers';
 import { colors, fonts, backdropUrl, posterUrl, radius, spacing, typeSize } from '@/constants/tokens';
@@ -85,7 +86,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { height, width } = useLayoutDimensions();
   const { user, isLoading: authLoading } = useAuth();
-  const { entries, getEntry, toggleWatchlist, refresh: refreshLibrary } = useLibrary();
+  const { entries, getEntry, toggleWatchlist, refresh: refreshLibrary, hasLoaded, loadError } = useLibrary();
 
   const { profile, recommendations, refreshRecommendations } = useAccountData();
   const selectedCountry = profile?.taste?.country ?? recommendations?.taste?.country;
@@ -143,6 +144,8 @@ export default function HomeScreen() {
   const entry = user && hero ? getEntry(hero.id) : undefined;
   const inWatchlist = entry?.status === 'watchlist';
   const isWatched = entry?.status === 'watched';
+  const libraryPending = authLoading || (!!user && !hasLoaded && !loadError);
+  const libraryUnavailable = !!user && !hasLoaded && !!loadError;
   const taste = profile?.taste ?? recommendations?.taste;
   const showTasteSetup = !personalized && !!(profile || recommendations) && !taste?.onboardingCompleted;
   const watchlist = useMemo(
@@ -373,7 +376,7 @@ export default function HomeScreen() {
     ? 'New release'
     : heroRelease.kind === 'upcoming' && heroRelease.days !== null ? countdownLabel(heroRelease.days) : null;
   const saved = inWatchlist || isWatched;
-  const watchlistLabel = actionBusy ? 'Updating…' : isWatched ? 'Watched' : inWatchlist ? 'Saved' : 'Save';
+  const watchlistLabel = libraryUnavailable ? 'Retry' : actionBusy ? 'Updating…' : isWatched ? 'Watched' : inWatchlist ? 'Saved' : 'Save';
   const heroYear = hero.releaseDate ? releaseYear(hero.releaseDate) : null;
   const heroScore = hero.voteAverage > 0;
   const trendingMovies = heroIsTrendingLead ? data.trending.slice(1) : data.trending;
@@ -407,23 +410,30 @@ export default function HomeScreen() {
       <Ionicons name="arrow-forward" size={16} color={colors.ink} />
     </PressScale>
   );
-  const watchlistButton = (
+  const watchlistButton = libraryPending ? (
+    <View style={[styles.heroButton, styles.heroButtonSecondary, styles.heroWatchlist]}>
+      <Skeleton width={16} height={14} />
+      <Skeleton width={45} height={12} />
+    </View>
+  ) : (
     <PressScale
       accessibilityRole="button"
       accessibilityLabel={
-        isWatched ? 'Watched, view details' : inWatchlist ? 'Remove from watchlist' : 'Save to watchlist'
+        libraryUnavailable ? 'Retry loading your library'
+          : isWatched ? 'Watched, view details' : inWatchlist ? 'Remove from watchlist' : 'Save to watchlist'
       }
       accessibilityHint={user ? undefined : 'Opens sign-up to start a watchlist'}
       accessibilityState={{ disabled: actionBusy, busy: actionBusy }}
       haptic="light"
-      onPress={() => void onWatchlist()}
+      onPress={() => void (libraryUnavailable ? refreshLibrary() : onWatchlist())}
       disabled={actionBusy}
       style={[
         styles.heroButton,
         styles.heroButtonSecondary,
+        styles.heroWatchlist,
         actionBusy && styles.pressed,
       ]}>
-      <Ionicons name={saved ? 'checkmark' : 'bookmark-outline'} size={16} color={colors.gold} />
+      <Ionicons name={libraryUnavailable ? 'refresh-outline' : saved ? 'checkmark' : 'bookmark-outline'} size={16} color={colors.gold} />
       <Text style={styles.heroButtonText}>{watchlistLabel}</Text>
     </PressScale>
   );
@@ -824,7 +834,7 @@ export default function HomeScreen() {
 
                 <View style={styles.actions}>
                   {detailsButton}
-                  {user || !authLoading ? watchlistButton : null}
+                  {watchlistButton}
                 </View>
                 {actionError ? (
                   <Text accessibilityLiveRegion="polite" style={styles.actionErrorText}>
@@ -1166,6 +1176,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderStrong,
   },
+  heroWatchlist: { minWidth: 120 },
   heroButtonText: {
     color: colors.text,
     fontFamily: fonts.semibold,
