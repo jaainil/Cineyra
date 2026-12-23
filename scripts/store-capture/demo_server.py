@@ -15,7 +15,7 @@ import json
 import math
 import random
 import re
-from functools import lru_cache
+from concurrent.futures import ProcessPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -62,6 +62,18 @@ RAW = [
     ("Last Show", "tv", 6, 8.0, [35, 18], "lanterns", (110, 42, 52), (18, 8, 12), (255, 208, 120)),
     ("Harbour Lights", "tv", 8, 7.8, [80, 18], "city", (30, 82, 108), (8, 16, 26), (255, 188, 96)),
     ("Small Hours", "tv", -3, 8.2, [53, 18], "road", (86, 66, 128), (16, 10, 26), (238, 196, 255)),
+    ("Blue Hour Diner", "movie", -170, 7.8, [18, 35], "window", (40, 84, 140), (8, 16, 34), (255, 176, 120)),
+    ("Kite Season", "movie", -190, 8.2, [10751, 18], "lanterns", (72, 150, 170), (18, 40, 58), (255, 122, 92)),
+    ("Marigold Lane", "movie", -210, 8.0, [10749, 35], "trees", (236, 156, 64), (66, 28, 20), (255, 236, 170)),
+    ("Far Signal", "movie", -240, 7.6, [878, 53], "planet", (54, 110, 128), (8, 16, 30), (180, 240, 224)),
+    ("Two Umbrellas", "movie", -260, 8.1, [10749, 18], "rain", (128, 60, 100), (28, 10, 30), (255, 190, 200)),
+    ("Rooftop Cinema", "movie", -280, 8.5, [35, 10749], "city", (222, 104, 88), (40, 14, 36), (255, 220, 140)),
+    ("Harvest Moon", "movie", -9, 8.7, [18, 14], "moon", (170, 74, 40), (32, 12, 16), (255, 206, 128)),
+    ("North Of Monday", "movie", -330, 7.9, [12, 35], "peaks", (120, 104, 190), (28, 20, 56), (255, 214, 220)),
+    ("Tide Table", "movie", -360, 7.7, [9648, 18], "sea", (70, 150, 150), (10, 34, 48), (255, 240, 200)),
+    ("Ghat Road", "movie", -390, 8.0, [53, 80], "road", (196, 70, 70), (30, 10, 20), (255, 196, 150)),
+    ("Paper Boats", "movie", 4, 0.0, [10751, 18], "sea", (96, 120, 190), (16, 22, 52), (255, 226, 170)),
+    ("The Last Reel", "movie", 4, 0.0, [18, 35], "window", (120, 60, 44), (24, 10, 12), (255, 206, 130)),
 ]
 
 GENRES = [(28, "Action"), (12, "Adventure"), (16, "Animation"), (35, "Comedy"), (80, "Crime"), (18, "Drama"),
@@ -254,14 +266,21 @@ def lettering(img: Image.Image, title: str) -> None:
         y += size * 0.98
 
 
-@lru_cache(maxsize=128)
+ARTWORK: dict[tuple[str, int], bytes] = {}
+
+
+def draw(key: tuple[str, int]) -> tuple[tuple[str, int], bytes]:
+    return key, artwork(*key)
+
+
 def artwork(kind: str, movie_id: int) -> bytes:
     title, _k, _o, _s, _g, art, sky, ground, accent = RAW[movie_id - 9000]
     if kind == "p":
-        img = scene(500, 750, art, sky, ground, accent, movie_id)
+        img = scene(1000, 1500, art, sky, ground, accent, movie_id)
         lettering(img, title)
+        img = img.resize((667, 1000), Image.Resampling.LANCZOS)
     else:
-        img = scene(1280, 720, art, sky, ground, accent, movie_id + 1)
+        img = scene(3840, 2160, art, sky, ground, accent, movie_id + 1).resize((1920, 1080), Image.Resampling.LANCZOS)
     out = io.BytesIO()
     img.save(out, "JPEG", quality=90)
     return out.getvalue()
@@ -300,7 +319,9 @@ def add_entry(title: str, status: str, rating=None, favorite=False, days_ago=1):
 for n, (t, r, f) in enumerate([
     ("The Long Take", 10, True), ("Monsoon Letters", 9, True), ("Lantern Road", 9, False), ("Saltwater", 8, False),
     ("Neon Bazaar", 8, False), ("Paper Moon Hotel", 7, False), ("The Glass Orchard", 8, True),
-    ("Winter Atlas", 7, False), ("Copper Sky", 6, False),
+    ("Winter Atlas", 7, False), ("Copper Sky", 6, False), ("Kite Season", 9, False), ("Blue Hour Diner", 8, False),
+    ("Rooftop Cinema", 10, True), ("Marigold Lane", 8, False), ("Far Signal", 7, False), ("Two Umbrellas", 9, True),
+    ("North Of Monday", 8, False), ("Tide Table", 7, False), ("Ghat Road", 8, False),
 ]):
     add_entry(t, "watched", r, f, n + 1)
 add_entry("Small Hours", "watched", 9, False, 3)
@@ -357,7 +378,8 @@ def reasoned(movie: dict, reason: str) -> dict:
 
 
 FOR_YOU = [
-    reasoned(BY_TITLE["Night Bus"], "Because you loved The Long Take"),
+    reasoned(BY_TITLE["Harvest Moon"], "Because you loved The Long Take"),
+    reasoned(BY_TITLE["Night Bus"], "Because you loved Rooftop Cinema"),
     reasoned(BY_TITLE["Paper Moon Hotel"], "Matches your Drama taste"),
     reasoned(BY_TITLE["Saltwater"], "A heartfelt pick"),
     reasoned(BY_TITLE["Neon Bazaar"], "Because you like Thriller"),
@@ -370,8 +392,8 @@ FOR_YOU = [
 
 RECOMMENDATIONS = {
     "requestId": "demo", "modelVersion": "demo", "personalized": True,
-    "hero": reasoned(BY_TITLE["The Long Take"], "Because you loved Monsoon Letters"),
-    "heroReason": "Because you loved Monsoon Letters",
+    "hero": reasoned(BY_TITLE["Harvest Moon"], "Because you loved The Long Take"),
+    "heroReason": "Because you loved The Long Take",
     "rails": [{"key": "for-you", "title": "For you", "movies": FOR_YOU}], "reserve": [],
     "taste": TASTE, "tasteDna": DNA,
 }
@@ -484,7 +506,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         image = re.search(r"/([pb])(\d+)\.jpg$", url.path)
         if image and int(image[2]) in BY_ID:
-            return self.send(artwork(image[1], int(image[2])), "image/jpeg")
+            return self.send(ARTWORK[image[1], int(image[2])], "image/jpeg")
         headers = {}
         # The app's two origins were rewritten to these prefixes by patch_apk.py.
         if url.path.startswith("/auth/"):
@@ -506,5 +528,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    # Draw every poster up front so no capture catches a half-loaded grid.
+    with ProcessPoolExecutor() as pool:
+        ARTWORK.update(pool.map(draw, [(kind, m["id"]) for m in CATALOG for kind in "pb"]))
     print("demo backend on http://127.0.0.1:8787")
     ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()

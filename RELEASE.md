@@ -177,7 +177,7 @@ open.
   Content + Store settings — In review** (178 countries, full
   rollout; Managed publishing is OFF, so it auto-publishes on
   approval). Listing copy/assets live in
-  [`store-assets/LISTING.md`](store-assets/LISTING.md); the listing
+  [`store-assets/README.md`](store-assets/README.md); the listing
   and every App content declaration from submission #1 were carried
   over into #3 unchanged.
 - ✅ Store listing updated 17 Dec 2026 after removing ticket scanning
@@ -186,7 +186,7 @@ open.
   **Movie**, **Movie tickets, reviews & listings**, **TV**,
   **TV guide**), and saved release notes on the production 1.0.0
   release (versionCode 11) without the removed features. Calendar
-  and canonical copy updated in `store-assets/google-play.md`.
+  and canonical copy updated in `store-assets/play-store/listing.md`.
 
 Original setup steps, for reference if a second app/key is ever needed:
 
@@ -194,13 +194,13 @@ Original setup steps, for reference if a second app/key is ever needed:
    game), free. Package name must be exactly `com.juhenza.cineyra`
    (already in `app.json`) — it is locked by the first upload.
 2. **Store listing**: copy text from
-   [`store-assets/LISTING.md`](store-assets/LISTING.md); upload
-   `store-assets/play/icon-512.png`,
-   `store-assets/play/feature-graphic-1024x500.png`, and screenshots
-   from `store-assets/play/mockups/`.
+   [`store-assets/README.md`](store-assets/README.md); upload
+   `store-assets/play-store/icon-512.png`,
+   `store-assets/play-store/feature-graphic-1024x500.png`, and screenshots
+   from `store-assets/play-store/screenshots/`.
 3. **Policy sections**: App access (no login needed — state that),
    Ads = none, Data safety + Content rating + Target audience drafts
-   are in LISTING.md.
+   are in store-assets/README.md.
 4. **Service account key for `eas submit`** (follow
    https://expo.fyi/creating-google-service-account):
    Google Cloud → create project → enable Google Play Android Developer
@@ -250,7 +250,7 @@ Then proceed:
    `store-assets/store.config.json` (`apple.review.phone`) with a real
    monitored number.
 4. Privacy nutrition labels: mirror the Data safety draft in
-   LISTING.md. No tracking → no ATT prompt needed.
+   store-assets/README.md. No tracking → no ATT prompt needed.
 
 ## 5. ✅ Build (after steps 2–3 for credentials)
 
@@ -293,9 +293,8 @@ npx eas-cli@latest submit --platform ios --profile production
   ```bash
   npx eas-cli@latest metadata:push   # uses store-assets/store.config.json
   ```
-  Upload screenshots from `store-assets/apple/iphone/mockups/` and
-  an iPad set you still need to capture (required because
-  `ios.supportsTablet` is true), complete the age-rating questionnaire
+  Upload the screenshots and previews listed in
+  `store-assets/app-store/README.md`, complete the age-rating questionnaire
   (draft in store.config.json `apple.advisory`), set pricing
   (Free), and submit for review. Manual release is configured
   (`automaticRelease: false`) — release from App Store Connect after
@@ -318,13 +317,12 @@ npx eas-cli@latest submit --platform ios --profile production
 ## 8. Store assets — how they were made
 
 ```bash
-npm run store:assets    # store screenshots and feature graphic
 npm run store:icons     # icon/splash/adaptive-icon regeneration
 ```
 
 The committed store screenshots and mockups are the source of record.
 To replace the app screens inside them, follow
-[`scripts/store-capture/README.md`](scripts/store-capture/README.md).
+[`store-assets/app-store/README.md`](store-assets/app-store/README.md#rebuild).
 
 ## 9. Repo-side verification (run before every release build)
 

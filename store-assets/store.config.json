@@ -1,7 +1,7 @@
 {
   "configVersion": 0,
   "apple": {
-    "version": "1.0.0",
+    "version": "1.5.0",
     "copyright": "2026 JUHENZA PRIVATE LIMITED",
     "categories": [
       "ENTERTAINMENT"
@@ -27,23 +27,53 @@
     },
     "info": {
       "en-US": {
-        "title": "Cineyra: Movie Diary & Reviews",
-        "subtitle": "Track TV, log & rate films",
-        "description": "Cineyra is a movie diary and TV tracker for people who stay for the credits. Log what you watch, rate films out of 10, build a private watchlist, track TV episodes, and write reviews — then discover what to watch next with recommendations built from your own taste.\n\nSTART BROWSING INSTANTLY — NO ACCOUNT NEEDED\nTrending movies, popular series, top-rated films, and upcoming releases for your country are ready to explore right away. Create a free account when you want to keep your diary, watchlist, and ratings in sync.\n\nYOUR PERSONAL FILM DIARY\n• Log watched films and TV episodes, rate out of 10, mark favourites\n• A private watchlist for everything you want to watch next\n• Track TV progress by season and episode, with last- and next-episode tracking\n• See your average score, total watch time, and viewing stats at a glance\n\nWHAT TO WATCH TONIGHT\n• Mood Match: pick a feeling, a runtime, and who you're watching with — get a lineup for tonight in seconds\n• Personalised recommendations with a clear reason for every pick, from a film you loved to a director you follow or a mood you keep returning to\n• Taste DNA learns from your ratings, favourites, reviews, and feedback\n• Explore by genre, industry, and language — from Bollywood and Korean drama to anime and world cinema\n• Regional streaming availability, release dates, trailers, cast, and similar titles on every film and series page\n\nA COMMUNITY OF MOVIE AND TV LOVERS\n• The Reel: public reviews with verdicts from Bakwaas to Perfection, vibe tags, genre ratings, and likes\n• Public profiles with favourites and taste highlights — or keep your profile private\n• Tag friends in reviews with their consent, and get notified\n• Report and block controls, plus private profiles and consent-first tagging\n\nNEVER MISS A PREMIERE\n• Follow upcoming films and TV seasons with reminders before release day\n• A regional release calendar with new seasons and episodes, dated for your country\n\nWORKS OFFLINE\nA bundled catalogue keeps Cineyra useful even without a connection.\n\nFree to use. No ads. No subscriptions.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.",
+        "title": "Cineyra: Movie & TV Tracker",
+        "subtitle": "Film diary, watchlist, reviews",
+        "description": "Cineyra is a movie and TV tracker for people who care about what they watch. Keep a film diary, build a watchlist, track every episode, write reviews, and find something good to watch tonight.\n\nBrowse first if you like. Trending movies, popular series and upcoming releases are open to everyone, and an account keeps your diary and watchlist in sync.\n\nYour film diary\n• Log movies and TV shows in a couple of taps\n• Rate them out of 10 and mark your favorites\n• Save anything to a private watchlist\n• See your total watch time and average rating\n\nTV show tracker\n• Tick off episodes season by season\n• See how much of a season you have left\n• Know when the next episode or season is due\n\nWhat to watch tonight\n• Mood Match: choose how you want to feel, how long you have and who you're with, and get a list of films that fit\n• Personalized movie recommendations, each with the reason it was picked\n• Taste DNA: a profile of the genres and feelings you lean toward, built from your ratings and reviews\n• Browse Bollywood, Hollywood, Tamil, Telugu, Malayalam, Korean and Japanese cinema, and more\n• Check trailers, cast, similar titles and where to stream in your country\n\nReviews that say it straight\n• Give a verdict: Bakwaas, Time Pass, Go For It or Perfection\n• Read reviews from other viewers in The Reel\n• Tag the friends you watched with. They choose whether to accept\n• Keep your profile public or make it private, and block or report anyone\n\nRelease calendar and reminders\n• See upcoming movies and new TV seasons by date, for your country\n• Set a reminder for release day or up to two weeks before\n\nMade for daily use\n• A built-in film catalog still works when you're offline\n• No ads and no subscription\n• Download your data or delete your account from Settings\n\nStart with the last film you watched. Was it bakwaas or perfection?\n\nCineyra helps you track and discover titles. It does not stream movies or shows.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.",
         "keywords": [
-          "watchlist",
+          "show",
+          "series",
+          "episode",
+          "log",
+          "rate",
           "what to watch",
-          "recommendations",
-          "ratings",
-          "discover",
-          "reminders",
+          "cinema",
+          "anime",
+          "kdrama",
+          "bollywood",
+          "release",
           "calendar",
-          "community",
-          "shows",
-          "cinema"
+          "mood",
+          "score"
         ],
-        "releaseNotes": "Welcome to Cineyra 1.0 — your movie diary and TV tracker. Log, rate, and review films and series, track episodes, build your Taste DNA, and find what to watch tonight. New in 1.0: personalised recommendations with reasons, Mood Match, release reminders, and The Reel community feed.",
-        "promoText": "Your movie diary & TV tracker. Log, rate and review films — and always know what to watch tonight.",
+        "releaseNotes": "Cineyra 1.5 is a lot faster.\n\n• Marking a movie or episode as watched shows right away\n• Tick off several episodes quickly without any lag\n• A season progress bar shows how much is left\n• Films you keep skipping show up less in your picks\n• Text on movie and series pages is easier to read\n\nFound a bug? Write to support@altctrlai.com",
+        "promoText": "Can't decide what to watch? Tell Mood Match how you feel, how long you have and who's on the couch. It finds the film.",
+        "marketingUrl": "https://cineyar.altctrlai.com",
+        "supportUrl": "https://cineyar.altctrlai.com/legal/about",
+        "privacyPolicyUrl": "https://cineyar.altctrlai.com/legal/privacy",
+        "privacyChoicesUrl": "https://cineyar.altctrlai.com/legal/privacy"
+      },
+      "en-GB": {
+        "title": "Cineyra: Movie & TV Tracker",
+        "subtitle": "Film diary, watchlist, reviews",
+        "description": "Cineyra is a movie and TV tracker for people who care about what they watch. Keep a film diary, build a watchlist, track every episode, write reviews, and find something good to watch tonight.\n\nBrowse first if you like. Trending movies, popular series and upcoming releases are open to everyone, and an account keeps your diary and watchlist in sync.\n\nYour film diary\n• Log movies and TV shows in a couple of taps\n• Rate them out of 10 and mark your favourites\n• Save anything to a private watchlist\n• See your total watch time and average rating\n\nTV show tracker\n• Tick off episodes season by season\n• See how much of a season you have left\n• Know when the next episode or season is due\n\nWhat to watch tonight\n• Mood Match: choose how you want to feel, how long you have and who you're with, and get a list of films that fit\n• Personalised movie recommendations, each with the reason it was picked\n• Taste DNA: a profile of the genres and feelings you lean towards, built from your ratings and reviews\n• Browse Bollywood, Hollywood, Tamil, Telugu, Malayalam, Korean and Japanese cinema, and more\n• Check trailers, cast, similar titles and where to stream in your country\n\nReviews that say it straight\n• Give a verdict: Bakwaas, Time Pass, Go For It or Perfection\n• Read reviews from other viewers in The Reel\n• Tag the friends you watched with. They choose whether to accept\n• Keep your profile public or make it private, and block or report anyone\n\nRelease calendar and reminders\n• See upcoming movies and new TV seasons by date, for your country\n• Set a reminder for release day or up to two weeks before\n\nMade for daily use\n• A built-in film catalogue still works when you're offline\n• No ads and no subscription\n• Download your data or delete your account from Settings\n\nStart with the last film you watched. Was it bakwaas or perfection?\n\nCineyra helps you track and discover titles. It does not stream movies or shows.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.",
+        "keywords": [
+          "show",
+          "series",
+          "episode",
+          "rate",
+          "what to watch",
+          "cinema",
+          "bollywood",
+          "tollywood",
+          "kollywood",
+          "hindi",
+          "tamil",
+          "telugu",
+          "anime"
+        ],
+        "releaseNotes": "Cineyra 1.5 is a lot faster.\n\n• Marking a movie or episode as watched shows right away\n• Tick off several episodes quickly without any lag\n• A season progress bar shows how much is left\n• Films you keep skipping show up less in your picks\n• Text on movie and series pages is easier to read\n\nFound a bug? Write to support@altctrlai.com",
+        "promoText": "Can't decide what to watch? Tell Mood Match how you feel, how long you have and who's on the sofa. It finds the film.",
         "marketingUrl": "https://cineyar.altctrlai.com",
         "supportUrl": "https://cineyar.altctrlai.com/legal/about",
         "privacyPolicyUrl": "https://cineyar.altctrlai.com/legal/privacy",

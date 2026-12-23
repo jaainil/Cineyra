@@ -91,7 +91,6 @@
     "submit:ios": "npx eas-cli@28.5.0 submit --platform ios --profile production",
     "update:production": "npx eas-cli@28.5.0 update --channel production",
     "store:icons": "python3 scripts/generate-brand-icons.py",
-    "store:assets": "python3 scripts/generate-store-assets.py",
     "postinstall": "patch-package",
     "retry:deletions": "node --env-file=.env.local scripts/retry-account-deletions.mjs",
     "verify:release": "node scripts/verify-release-config.mjs",
