@@ -112,7 +112,7 @@ describe('unaired episode marking', () => {
   });
 
   it('marks only aired episodes for a mixed season', async () => {
-    mockShow();
+    tmdb.getShow.mockResolvedValue({ id: 900, title: 'Airing Show', posterPath: '/x.jpg', releaseDate: '2020-01-01' });
     tmdb.getSeason.mockResolvedValue([
       { number: 1, title: 'E1', airDate: '2020-01-01', runtime: 50 },
       { number: 2, title: 'E2', airDate: '2027-01-01', runtime: 50 },
@@ -122,5 +122,55 @@ describe('unaired episode marking', () => {
     expect(response.status).toBe(200);
     const rows = await db.query('select episode from public.tv_episodes_watched where user_id = $1 order by episode', [viewer]);
     expect((rows.rows as { episode: number }[]).map((row) => row.episode)).toEqual([1]);
+  });
+
+  it('rejects the whole show, and aired specials, before the series premieres', async () => {
+    tmdb.getShow.mockResolvedValue({
+      id: 900, title: 'Unreleased Show', posterPath: '/x.jpg', releaseDate: '9999-01-01',
+    });
+    expect((await post({ id: 900, watched: true })).status).toBe(400);
+    tmdb.getSeason.mockResolvedValue([{ number: 1, title: 'Teaser', airDate: '2020-01-01', runtime: 5 }]);
+    expect((await post({ id: 900, watched: true, season: 0, episode: 1 })).status).toBe(400);
+    const rows = await db.query('select * from public.entries where user_id = $1', [viewer]);
+    expect(rows.rows).toHaveLength(0);
+  });
+
+  it('marks and unmarks a batch without touching other episodes', async () => {
+    tmdb.getShow.mockResolvedValue({ id: 900, title: 'Show', posterPath: '/x.jpg', releaseDate: '2020-01-01' });
+    tmdb.getSeason.mockResolvedValue([1, 2, 3, 4].map((number) => (
+      { number, title: `E${number}`, airDate: number === 4 ? '9999-01-01' : '2020-01-01', runtime: 50 }
+    )));
+    const watched = async () => (await db.query<{ episode: number }>(
+      'select episode from public.tv_episodes_watched where user_id = $1 order by episode', [viewer],
+    )).rows.map((row) => row.episode);
+    const base = { id: 900, season: 1, response: 'episode-update' };
+
+    const marked = await post({ ...base, watched: true, episode: 1, episodes: [1, 3, 4] });
+    expect(marked.status).toBe(200);
+    expect((await marked.json()).episodes.map((log: { episode: number }) => log.episode).sort()).toEqual([1, 3]);
+    expect(await watched()).toEqual([1, 3]);
+    await post({ ...base, watched: true, episode: 2 });
+    await post({ ...base, watched: false, episode: 1, episodes: [1, 2] });
+    expect(await watched()).toEqual([3]);
+
+    for (const episodes of [[], [0], ['1'], 'all']) {
+      expect((await post({ ...base, watched: true, episodes })).status).toBe(400);
+    }
+  });
+
+  it('repairs titles marked watched before release and leaves the rest alone', async () => {
+    await db.query(`insert into public.entries (user_id, movie_id, media_type, title, release_date, status, watched_at, tv_manually_watched)
+      values ($1, 1, 'tv', 'Upcoming', '9999-01-01', 'watched', now(), true),
+             ($1, 2, 'tv', 'Released', '2020-01-01', 'watched', now(), true),
+             ($1, 3, 'movie', 'Undated', null, 'watched', now(), false)`, [viewer]);
+    await db.query(`insert into public.tv_episodes_watched (user_id, show_id, season, episode)
+      values ($1, 1, 1, 1), ($1, 2, 1, 1)`, [viewer]);
+    await db.exec(await readFile('db/migrations/0012_unwatch_unreleased.sql', 'utf8'));
+    const entries = await db.query('select movie_id, status from public.entries where user_id = $1 order by movie_id', [viewer]);
+    expect(entries.rows).toEqual([
+      { movie_id: 1, status: 'watchlist' }, { movie_id: 2, status: 'watched' }, { movie_id: 3, status: 'watched' },
+    ]);
+    const episodes = await db.query('select show_id from public.tv_episodes_watched where user_id = $1', [viewer]);
+    expect(episodes.rows).toEqual([{ show_id: 2 }]);
   });
 });

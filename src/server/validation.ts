@@ -42,6 +42,23 @@ export function readReleaseDate(value: unknown): string | null {
 }
 
 /**
+ * True while a title has not come out anywhere yet. Uses the same UTC+14
+ * allowance as watch dates, so a viewer already on release day is not blocked.
+ */
+export function isUnreleased(releaseDate: string | null | undefined, now = new Date()): boolean {
+  if (!releaseDate) return false;
+  return releaseDate.slice(0, 10) > new Date(now.getTime() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** Shared by every route that can record a title as watched. */
+export function unreleasedResponse() {
+  return Response.json(
+    { error: 'This title isn’t out yet. You can log it once it’s released.', code: 'unreleased' },
+    { status: 400, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
+
+/**
  * Validates a date-only watch date (YYYY-MM-DD) and returns the timestamp to
  * persist. A viewer's local "today" can be up to UTC+14, so dates up to 14
  * hours ahead of UTC are accepted, but the stored timestamp is clamped so it

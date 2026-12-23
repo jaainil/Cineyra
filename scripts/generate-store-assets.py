@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""Cineyra store screenshots — one panoramic 7-slot canvas, sliced per store.
+"""Cineyra store screenshots: one panoramic 7-slot canvas, sliced per store.
 
-Design system: ink #0C0C0D, cream #FAF3E9, gold #EBC789, gold bright #F5D9A6.
-One continuous "Unspooled Reel" ribbon crosses all seven slots; phones alternate
-angles; every slot carries one headline, 2-3 proof widgets and 1-2 3D props.
+The phone screens are real captures of the app (store-assets/captures/, see
+scripts/store-capture/README.md). Everything around them is drawn here. Copy and
+layout follow store-assets/SCREENSHOT-BRIEF.md.
+
+  npm run store:assets
 
 Outputs
   store-assets/apple/iphone/mockups/01..07-*.png        1320x2868
-  store-assets/apple/iphone/panorama-9240x2868.png      master canvas
+  store-assets/apple/iphone/panorama-9240x2868.png
   store-assets/play/mockups/01..07-*.png                1080x1920
-  store-assets/play/panorama-7560x1920.png              master canvas
-  store-assets/preview/iphone-contact-sheet.png
-  store-assets/preview/play-contact-sheet.png
-
-No numpy, no network, no raw captures required. All art is original vector-style
-Pillow drawing; film titles and people are fictional.
+  store-assets/play/panorama-7560x1920.png
+  store-assets/play/feature-graphic-1024x500.png
+  store-assets/preview/{iphone,play}-contact-sheet.png
 """
 from __future__ import annotations
 
@@ -305,6 +304,29 @@ def prop_star(size: int) -> Image.Image:
     return img
 
 
+def prop_moon(size: int) -> Image.Image:
+    img, d, u = _base(size)
+    c = 200 * u
+    r = 120 * u
+    d.ellipse([c - r, c - r, c + r, c + r], fill=rgba(GOLD))
+    d.ellipse([c - r + 54 * u, c - r - 16 * u, c + r + 54 * u, c + r - 16 * u], fill=(0, 0, 0, 0))
+    d.arc([c - r + 8 * u, c - r + 8 * u, c + r - 8 * u, c + r - 8 * u], 118, 250,
+          fill=rgba(GOLD_BRIGHT, 160), width=int(6 * u))
+    return img
+
+
+def prop_spotlight(size: int) -> Image.Image:
+    img, d, u = _base(size)
+    d.polygon([(120 * u, 62 * u), (280 * u, 62 * u), (368 * u, 360 * u), (32 * u, 360 * u)],
+              fill=rgba(GOLD, 34))
+    d.polygon([(148 * u, 62 * u), (252 * u, 62 * u), (306 * u, 340 * u), (94 * u, 340 * u)],
+              fill=rgba(GOLD_BRIGHT, 22))
+    d.rounded_rectangle([128 * u, 32 * u, 272 * u, 92 * u], radius=22 * u, fill=rgba(GOLD_DEEP))
+    d.rounded_rectangle([146 * u, 44 * u, 254 * u, 80 * u], radius=16 * u, fill=rgba(GOLD_BRIGHT))
+    d.ellipse([170 * u, 50 * u, 230 * u, 74 * u], fill=rgba((255, 250, 232), 190))
+    return img
+
+
 PROPS = {
     "reel": prop_reel,
     "clapper": prop_clapper,
@@ -318,804 +340,325 @@ PROPS = {
     "quill": prop_quill,
     "laurel": prop_laurel,
     "star": prop_star,
+    "moon": prop_moon,
+    "spotlight": prop_spotlight,
 }
 
 
 # ---------------------------------------------------------------------------
-# App-screen art (fictional titles; mirrors the real dark editorial UI)
+# Real app screens
 # ---------------------------------------------------------------------------
 
-def poster_art(w: int, h: int, palette: tuple[tuple[int, int, int], tuple[int, int, int]],
-               title: str, title_size: int | None = None) -> Image.Image:
-    img = linear_gradient(w, h, mix(palette[0], (255, 243, 222), 0.11),
-                          mix(palette[1], (10, 10, 11), 0.16))
-    d = ImageDraw.Draw(img, "RGBA")
-    rnd = random.Random(sum(ord(c) for c in title) * 17)
+CAPTURES = OUT / "captures"
+STATUS_H, TABS_TOP, PILL_TOP = 74, 2126, 2340  # pixel rows in a 1080x2400 capture
+
+
+def status_bar(screen: Image.Image, ios: bool) -> None:
+    """Replace the emulator's clock and icons with a clean 9:41 bar."""
+    d = ImageDraw.Draw(screen)
+    d.rectangle([0, 0, 1080, STATUS_H - 1], fill=screen.getpixel((4, STATUS_H + 2)))
+    y = 40
+    d.text((70 if ios else 48, y), "9:41", font=sans(38, "bold"), fill=CREAM, anchor="lm")
     for i in range(4):
-        y = rnd.randint(-h // 4, h)
-        pts = [(-w // 4, y), (w + w // 4, y - rnd.randint(h // 6, h // 2)),
-               (w + w // 4, y + h // 5), (-w // 4, y + h // 3)]
-        d.polygon(pts, fill=rgba(mix(palette[1], (255, 255, 255), 0.30), rnd.randint(26, 54)))
-    cx, cy, r = rnd.randint(w // 5, w * 4 // 5), rnd.randint(h // 6, h * 3 // 5), rnd.randint(w // 5, w // 2)
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 36))
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=rgba(GOLD, 105), width=max(1, w // 80))
-    # bottom scrim
-    scrim = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(scrim)
-    for i in range(h // 2):
-        a = int(180 * (i / max(1, h // 2)) ** 1.4)
-        sd.line([(0, h // 2 + i), (w, h // 2 + i)], fill=(0, 0, 0, a))
-    img = Image.alpha_composite(img.convert("RGBA"), scrim).convert("RGB")
-    d = ImageDraw.Draw(img, "RGBA")
-    ts = title_size or max(16, int(w * 0.10))
-    d.text((int(w * 0.08), int(h * 0.82)), title.upper(), font=sans(ts, "xb"), fill=rgba(CREAM, 235))
-    return img
+        d.rounded_rectangle([866 + i * 16, y + 14 - (i + 1) * 7, 876 + i * 16, y + 14], radius=2, fill=CREAM)
+    d.rounded_rectangle([950, y - 15, 1010, y + 15], radius=8, outline=CREAM, width=3)
+    d.rounded_rectangle([956, y - 9, 1000, y + 9], radius=4, fill=CREAM)
+    if ios:
+        d.rounded_rectangle([390, 10, 690, 68], radius=29, fill=(0, 0, 0))
 
 
-def _status(d: ImageDraw.ImageDraw, w: int, k: float) -> None:
-    d.text((int(40 * k), int(18 * k)), "9:41", font=sans(int(22 * k), "bold"), fill=rgba(CREAM, 230))
-    for i in range(3):
-        d.ellipse([int((w - 100 + i * 22) * k), int(26 * k), int((w - 86 + i * 22) * k), int(40 * k)],
-                  fill=rgba(CREAM, 190))
-    d.rounded_rectangle([int((w - 62) * k), int(24 * k), int((w - 42) * k), int(40 * k)],
-                        radius=int(3 * k), fill=rgba(CREAM, 160))
+def load_screen(name: str, ios: bool) -> Image.Image:
+    shot = Image.open(CAPTURES / f"{name}.png").convert("RGB")
+    assert shot.size == (1080, 2400), f"{name}: capture on a 1080x2400 device"
+    if ios:
+        # No Android navigation bar or gesture pill on the App Store (guideline 2.3.10).
+        has_tabs = name in {"home", "library", "profile", "reel", "discover"}
+        cut = TABS_TOP if has_tabs else PILL_TOP - 20
+        screen = Image.new("RGB", (1080, 2280), shot.getpixel((4, cut - 4)))
+        screen.paste(shot.crop((0, 0, 1080, cut)), (0, 0))
+    else:
+        screen = shot
+    status_bar(screen, ios)
+    return screen
 
 
-def _tabbar(img: Image.Image, d: ImageDraw.ImageDraw, w: int, h: int, k: float, active: int) -> None:
-    y = h - int(122 * k)
-    d.rectangle([0, y, w, h], fill=rgba((15, 14, 16)))
-    d.line([(0, y), (w, y)], fill=rgba(CREAM, 22), width=max(1, int(k)))
-    labels = ["Home", "Discover", "Library", "Reel", "Profile"]
-    step = w / 5
-    for i, label in enumerate(labels):
-        cx = step * (i + 0.5)
-        cy = y + int(40 * k)
-        col = GOLD if i == active else (150, 143, 136)
-        if i == 0:
-            d.polygon([(cx - 12 * k, cy), (cx, cy - 13 * k), (cx + 12 * k, cy), (cx + 9 * k, cy),
-                       (cx + 9 * k, cy + 12 * k), (cx - 9 * k, cy + 12 * k), (cx - 9 * k, cy)],
-                      outline=rgba(col), width=max(2, int(2 * k)))
-        elif i == 1:
-            d.ellipse([cx - 12 * k, cy - 12 * k, cx + 12 * k, cy + 12 * k], outline=rgba(col), width=max(2, int(2 * k)))
-            d.line([(cx + 6 * k, cy + 6 * k), (cx + 13 * k, cy + 13 * k)], fill=rgba(col), width=max(2, int(2 * k)))
-        elif i == 2:
-            for j in (-1, 0, 1):
-                d.rounded_rectangle([cx + j * 9 * k - 3 * k, cy - 12 * k, cx + j * 9 * k + 3 * k, cy + 12 * k],
-                                    radius=int(2 * k), fill=rgba(col))
-        elif i == 3:
-            d.polygon([(cx - 10 * k, cy - 13 * k), (cx + 13 * k, cy), (cx - 10 * k, cy + 13 * k)], fill=rgba(col))
-        else:
-            d.ellipse([cx - 8 * k, cy - 14 * k, cx + 8 * k, cy + 2 * k], outline=rgba(col), width=max(2, int(2 * k)))
-            d.arc([cx - 14 * k, cy - 2 * k, cx + 14 * k, cy + 20 * k], 200, 340, fill=rgba(col), width=max(2, int(2 * k)))
-        d.text((cx, y + int(78 * k)), label, font=sans(int(17 * k), "semi"), fill=rgba(col), anchor="ma")
-
-
-def screen_home(w: int, h: int) -> Image.Image:
-    k = w / 900.0
-    img = Image.new("RGBA", (w, h), rgba(INK))
-    d = ImageDraw.Draw(img, "RGBA")
-    _status(d, w, k)
-    d.text((int(44 * k), int(74 * k)), "Cineyra", font=serif(int(50 * k)), fill=rgba(CREAM))
-    d.ellipse([int((w - 82) * k), int(76 * k), int((w - 34) * k), int(124 * k)], outline=rgba(CREAM, 120), width=int(2 * k))
-    d.line([int((w - 56) * k), int(106 * k), int((w - 38) * k), int(124 * k)], fill=rgba(CREAM, 140), width=int(2 * k))
-    hero = poster_art(w - int(88 * k), int(610 * k), ((38, 34, 30), (11, 10, 12)), "", 0)
-    img.paste(hero, (int(44 * k), int(160 * k)))
-    d = ImageDraw.Draw(img, "RGBA")
-    d.text((int(78 * k), int(438 * k)), "The Gallerist", font=serif(int(58 * k)), fill=rgba(CREAM))
-    d.text((int(78 * k), int(510 * k)), "Drama · 2h 8m · 8.6", font=sans(int(22 * k), "med"), fill=rgba(CREAM, 210))
-    d.rounded_rectangle([int(78 * k), int(556 * k), int(214 * k), int(612 * k)], radius=int(28 * k), fill=rgba(GOLD))
-    d.text((int(146 * k), int(584 * k)), "Save", font=sans(int(24 * k), "xb"), fill=rgba(INK), anchor="mm")
-    d.text((int(244 * k), int(584 * k)), "Watchlist", font=sans(int(22 * k), "semi"), fill=rgba(CREAM, 190), anchor="lm")
-    y = int(812 * k)
-    d.text((int(44 * k), y), "For you", font=serif(int(38 * k)), fill=rgba(CREAM))
-    d.text((int((w - 44) * k), y + int(12 * k)), "See all", font=sans(int(20 * k), "semi"), fill=rgba(GOLD), anchor="ra")
-    titles = ["Monsoon Letters", "Paper Moon", "The Quiet Hour"]
-    pw = int((w - 88 * k - 24 * k * 2) / 3)
-    for i, t in enumerate(titles):
-        p = poster_art(pw, int(330 * k), ((38, 48, 43), (15, 13, 16)) if i == 0 else
-                       ((48, 35, 38), (14, 12, 15)) if i == 1 else ((32, 38, 52), (12, 12, 16)), t, int(16 * k))
-        img.paste(p, (int(44 * k) + i * (pw + int(24 * k)), y + int(52 * k)))
-    d = ImageDraw.Draw(img, "RGBA")
-    d.rounded_rectangle([int(44 * k), int(1270 * k), int((w - 44)) * k, int(1396 * k)], radius=int(20 * k),
-                        fill=rgba((28, 26, 28)), outline=rgba(CREAM, 26), width=max(1, int(k)))
-    d.text((int(66 * k), int(1292 * k)), "Hill Town · S5 E4", font=sans(int(20 * k), "bold"), fill=rgba(CREAM))
-    d.text((int(66 * k), int(1322 * k)), "Next episode · 42 min", font=sans(int(18 * k), "med"), fill=rgba(MUTED))
-    d.rounded_rectangle([int(66 * k), int(1352 * k), int((w - 110) * k), int(1362 * k)], radius=int(5 * k), fill=rgba(CREAM, 28))
-    d.rounded_rectangle([int(66 * k), int(1352 * k), int((66 + (w - 176) * 0.62) * k), int(1362 * k)], radius=int(5 * k), fill=rgba(GOLD))
-    d.text((int(44 * k), int(1450 * k)), "Tonight", font=serif(int(36 * k)), fill=rgba(CREAM))
-    d.text((int((w - 44) * k), int(1462 * k)), "3 picks", font=sans(int(18 * k), "semi"), fill=rgba(GOLD), anchor="ra")
-    ton = [("Night Bus", (42, 40, 30)), ("Hill Town", (42, 34, 26)), ("Last Show", (30, 36, 36))]
-    tw2 = int((w - 88 * k - 32 * k) / 3)
-    for i, (t, pal) in enumerate(ton):
-        p3 = poster_art(tw2, int(230 * k), (pal, (13, 12, 15)), t, int(14 * k))
-        img.paste(p3, (int(44 * k) + i * (tw2 + int(16 * k)), int(1500 * k)))
-    _tabbar(img, ImageDraw.Draw(img, "RGBA"), w, h, k, 0)
-    return img.convert("RGB")
-
-
-def screen_diary(w: int, h: int) -> Image.Image:
-    k = w / 900.0
-    img = Image.new("RGBA", (w, h), rgba(INK))
-    d = ImageDraw.Draw(img, "RGBA")
-    _status(d, w, k)
-    d.text((int(44 * k), int(76 * k)), "Diary", font=serif(int(56 * k)), fill=rgba(CREAM))
-    d.text((int((w - 44) * k), int(92 * k)), "23 Dec", font=sans(int(22 * k), "xb"), fill=rgba(GOLD), anchor="ra")
-    d.text((int(44 * k), int(148 * k)), "128 films · 46 episodes", font=sans(int(20 * k), "med"), fill=rgba(MUTED))
-    d.rounded_rectangle([int(40 * k), int(210 * k), int((w - 40) * k), int(900 * k)], radius=int(26 * k),
-                        fill=rgba((25, 23, 25)), outline=rgba(CREAM, 26), width=max(1, int(k)))
-    p = poster_art(int(210 * k), int(320 * k), ((46, 38, 28), (15, 13, 13)), "The Long Take", int(15 * k))
-    img.paste(p, (int(70 * k), int(244 * k)))
-    d = ImageDraw.Draw(img, "RGBA")
-    d.text((int(306 * k), int(252 * k)), "The Long Take", font=serif(int(44 * k)), fill=rgba(CREAM))
-    d.text((int(306 * k), int(310 * k)), "Watched today · Drama", font=sans(int(20 * k), "med"), fill=rgba(MUTED))
-    d.text((int(306 * k), int(360 * k)), "10/10", font=sans(int(46 * k), "xb"), fill=rgba(GOLD))
-    d.rounded_rectangle([int(306 * k), int(430 * k), int(458 * k), int(484 * k)], radius=int(27 * k), fill=rgba(GOLD))
-    d.text((int(382 * k), int(457 * k)), "Go For It", font=sans(int(20 * k), "xb"), fill=rgba(INK), anchor="mm")
-    for i, tag in enumerate(("Tense", "Slow-burn")):
-        tw = int(102 * k + i * 8 * k)
-        d.rounded_rectangle([int(306 * k), int(508 * k), int(306 * k + tw), int(556 * k)], radius=int(24 * k),
-                            outline=rgba(GOLD, 90), width=max(1, int(k)))
-        d.text((int(306 * k + tw / 2), int(532 * k)), tag, font=sans(int(18 * k), "semi"), fill=rgba(CREAM, 190), anchor="mm")
-    d.text((int(70 * k), int(600 * k)), "Slow-burn that earns its ending.", font=serif_it(int(30 * k)), fill=rgba(CREAM, 200))
-    d.text((int(70 * k), int(690 * k)), "A quiet, patient film that stays with you.", font=sans(int(19 * k), "med"), fill=rgba(MUTED))
-    # second entry
-    d.rounded_rectangle([int(40 * k), int(946 * k), int((w - 40) * k), int(1420 * k)], radius=int(26 * k),
-                        fill=rgba((21, 20, 22)), outline=rgba(CREAM, 20), width=max(1, int(k)))
-    p2 = poster_art(int(150 * k), int(230 * k), ((31, 38, 52), (13, 12, 15)), "Paper Moon", int(12 * k))
-    img.paste(p2, (int(66 * k), int(974 * k)))
-    d = ImageDraw.Draw(img, "RGBA")
-    d.text((int(242 * k), int(986 * k)), "Paper Moon", font=serif(int(38 * k)), fill=rgba(CREAM))
-    d.text((int(242 * k), int(1038 * k)), "Watched 21 Dec · 8/10", font=sans(int(19 * k), "med"), fill=rgba(MUTED))
-    d.text((int(242 * k), int(1084 * k)), "Time Pass", font=sans(int(20 * k), "xb"), fill=rgba(GOLD))
-    d.text((int(242 * k), int(1132 * k)), "Beautiful, but the ending drifts.", font=sans(int(19 * k), "med"), fill=rgba(MUTED))
-    d.rounded_rectangle([int(40 * k), int(1460 * k), int((w - 40) * k), int(1780 * k)], radius=int(24 * k),
-                        fill=rgba((20, 19, 21)), outline=rgba(CREAM, 18), width=max(1, int(k)))
-    p3 = poster_art(int(120 * k), int(200 * k), ((74, 88, 78), (15, 13, 13)), "Monsoon Letters", int(11 * k))
-    img.paste(p3, (int(66 * k), int(1490 * k)))
-    d = ImageDraw.Draw(img, "RGBA")
-    d.text((int(210 * k), int(1500 * k)), "Monsoon Letters", font=serif(int(34 * k)), fill=rgba(CREAM))
-    d.text((int(210 * k), int(1548 * k)), "Watched 18 Dec · 9/10", font=sans(int(18 * k), "med"), fill=rgba(MUTED))
-    d.text((int(210 * k), int(1594 * k)), "Go For It", font=sans(int(19 * k), "xb"), fill=rgba(GOLD))
-    _tabbar(img, ImageDraw.Draw(img, "RGBA"), w, h, k, 2)
-    return img.convert("RGB")
-
-
-def screen_mood(w: int, h: int) -> Image.Image:
-    k = w / 900.0
-    img = Image.new("RGBA", (w, h), rgba(INK))
-    d = ImageDraw.Draw(img, "RGBA")
-    _status(d, w, k)
-    d.text((int(44 * k), int(74 * k)), "MOOD MATCH", font=sans(int(19 * k), "xb"), fill=rgba(GOLD))
-    d.text((int(44 * k), int(112 * k)), "What are you in", font=serif(int(50 * k)), fill=rgba(CREAM))
-    d.text((int(44 * k), int(168 * k)), "the mood for?", font=serif_it(int(50 * k)), fill=rgba(GOLD_BRIGHT))
-    y = int(268 * k)
-    d.text((int(44 * k), y), "How do you want to feel?", font=sans(int(21 * k), "bold"), fill=rgba(CREAM))
-    moods = ["Cozy", "Tense", "Hopeful", "Funny", "Dark", "Romantic"]
-    x, yy = int(44 * k), y + int(38 * k)
-    for i, m in enumerate(moods):
-        tw = int((48 + len(m) * 12) * k)
-        if x + tw > (w - 44) * k:
-            x, yy = int(44 * k), yy + int(58 * k)
-        active = m in ("Cozy", "Tense")
-        d.rounded_rectangle([x, yy, x + tw, yy + int(46 * k)], radius=int(23 * k),
-                            fill=rgba(GOLD) if active else rgba(PANEL),
-                            outline=rgba(GOLD, 80) if not active else None, width=max(1, int(k)))
-        d.text((x + tw // 2, yy + int(23 * k)), m, font=sans(int(19 * k), "semi"),
-               fill=rgba(INK) if active else rgba(CREAM, 220), anchor="mm")
-        x += tw + int(10 * k)
-    y = int(500 * k)
-    d.text((int(44 * k), y), "How much time?", font=sans(int(21 * k), "bold"), fill=rgba(CREAM))
-    for i, t in enumerate(("Under 90 min", "90–120 min", "Any")):
-        tw = int((170 if i == 0 else 130) * k)
-        xx = int(44 * k) + sum(int((170 if j == 0 else 130) * k) + int(10 * k) for j in range(i))
-        d.rounded_rectangle([xx, y + int(36 * k), xx + tw, y + int(82 * k)], radius=int(23 * k),
-                            fill=rgba(GOLD) if i == 0 else rgba(PANEL),
-                            outline=None if i == 0 else rgba(CREAM, 30), width=max(1, int(k)))
-        d.text((xx + tw // 2, y + int(59 * k)), t, font=sans(int(19 * k), "semi"),
-               fill=rgba(INK) if i == 0 else rgba(CREAM, 210), anchor="mm")
-    y = int(640 * k)
-    d.text((int(44 * k), y), "Who is watching?", font=sans(int(21 * k), "bold"), fill=rgba(CREAM))
-    for i, t in enumerate(("Just me", "Partner", "Friends")):
-        tw = int((120 if i == 0 else 118) * k)
-        xx = int(44 * k) + i * int(128 * k)
-        d.rounded_rectangle([xx, y + int(36 * k), xx + tw, y + int(82 * k)], radius=int(23 * k),
-                            fill=rgba(GOLD) if i == 0 else rgba(PANEL),
-                            outline=None if i == 0 else rgba(CREAM, 30), width=max(1, int(k)))
-        d.text((xx + tw // 2, y + int(59 * k)), t, font=sans(int(19 * k), "semi"),
-               fill=rgba(INK) if i == 0 else rgba(CREAM, 210), anchor="mm")
-    d.rounded_rectangle([int(44 * k), int(790 * k), int((w - 44) * k), int(874 * k)], radius=int(42 * k), fill=rgba(GOLD))
-    d.text((int(w / 2), int(832 * k)), "Show my matches", font=sans(int(24 * k), "xb"), fill=rgba(INK), anchor="mm")
-    d.text((int(44 * k), int(920 * k)), "8 films matched", font=serif(int(36 * k)), fill=rgba(CREAM))
-    d.text((int((w - 44) * k), int(934 * k)), "35% new", font=sans(int(19 * k), "semi"), fill=rgba(GOLD), anchor="ra")
-    titles = ["Monsoon Letters", "The Quiet Hour", "Paper Moon"]
-    pw = int((w - 88 * k - 32 * k) / 3)
-    for i, t in enumerate(titles):
-        p = poster_art(pw, int(350 * k), ((38, 48, 43), (15, 13, 16)) if i == 0 else
-                       ((32, 38, 52), (12, 12, 16)) if i == 1 else ((48, 35, 38), (14, 12, 15)), t, int(14 * k))
-        img.paste(p, (int(44 * k) + i * (pw + int(16 * k)), int(976 * k)))
-    d = ImageDraw.Draw(img, "RGBA")
-    d.rounded_rectangle([int(44 * k), int(1360 * k), int((w - 44) * k), int(1414 * k)], radius=int(27 * k),
-                        fill=rgba((27, 25, 27)), outline=rgba(GOLD, 55), width=max(1, int(k)))
-    d.text((int(64 * k), int(1387 * k)), "Because you loved Inception", font=sans(int(18 * k), "semi"),
-           fill=rgba(CREAM, 210), anchor="lm")
-    d.text((int(44 * k), int(1466 * k)), "More matches", font=serif(int(34 * k)), fill=rgba(CREAM))
-    more = [("Night Bus", (42, 40, 30)), ("Last Show", (30, 36, 36)), ("Hill Town", (42, 34, 26))]
-    mw = int((w - 88 * k - 32 * k) / 3)
-    for i, (t, pal) in enumerate(more):
-        p4 = poster_art(mw, int(300 * k), (pal, (13, 12, 15)), t, int(13 * k))
-        img.paste(p4, (int(44 * k) + i * (mw + int(16 * k)), int(1516 * k)))
-    _tabbar(img, ImageDraw.Draw(img, "RGBA"), w, h, k, 1)
-    return img.convert("RGB")
-
-
-def screen_calendar(w: int, h: int) -> Image.Image:
-    k = w / 900.0
-    img = Image.new("RGBA", (w, h), rgba(INK))
-    d = ImageDraw.Draw(img, "RGBA")
-    _status(d, w, k)
-    d.text((int(44 * k), int(74 * k)), "Calendar", font=serif(int(54 * k)), fill=rgba(CREAM))
-    d.text((int(44 * k), int(148 * k)), "December 2026", font=sans(int(21 * k), "semi"), fill=rgba(GOLD))
-    d.text((int((w - 44) * k), int(150 * k)), "12 releases", font=sans(int(19 * k), "semi"), fill=rgba(MUTED), anchor="ra")
-    days = ["S", "M", "T", "W", "T", "F", "S"]
-    gx, gy = int(44 * k), int(210 * k)
-    cw = (w - int(88 * k)) / 7
-    for i, day in enumerate(days):
-        d.text((gx + cw * (i + 0.5), gy), day, font=sans(int(17 * k), "semi"), fill=rgba(FAINT), anchor="ma")
-    for i in range(31):
-        row, col = divmod(i, 7)
-        x = gx + cw * (col + 0.5)
-        y = gy + int(44 * k) + row * int(74 * k)
-        today = i == 22
-        if today:
-            d.ellipse([x - 24 * k, y - 24 * k, x + 24 * k, y + 24 * k], fill=rgba(GOLD))
-        d.text((x, y), str(i + 1), font=sans(int(19 * k), "bold" if today else "med"),
-               fill=rgba(INK) if today else rgba(CREAM, 205), anchor="mm")
-        if i in (2, 9, 15, 23, 29):
-            d.ellipse([x - 3 * k, y + 30 * k, x + 3 * k, y + 36 * k],
-                      fill=rgba(GOLD) if i != 23 else rgba(CRIMSON))
-    d.rounded_rectangle([int(40 * k), int(790 * k), int((w - 40) * k), int(1090 * k)], radius=int(24 * k),
-                        fill=rgba((26, 24, 26)), outline=rgba(GOLD, 55), width=max(1, int(k)))
-    p = poster_art(int(130 * k), int(190 * k), ((42, 34, 26), (14, 13, 13)), "Hill Town", int(12 * k))
-    img.paste(p, (int(62 * k), int(812 * k)))
-    d = ImageDraw.Draw(img, "RGBA")
-    d.text((int(214 * k), int(820 * k)), "Hill Town", font=serif(int(38 * k)), fill=rgba(CREAM))
-    d.text((int(214 * k), int(870 * k)), "S5 · Season premiere", font=sans(int(19 * k), "med"), fill=rgba(MUTED))
-    d.text((int(214 * k), int(906 * k)), "Premiere in 3 days", font=sans(int(20 * k), "xb"), fill=rgba(GOLD))
-    d.rounded_rectangle([int(214 * k), int(958 * k), int(354 * k), int(1010 * k)], radius=int(26 * k),
-                        fill=rgba(GOLD))
-    d.text((int(284 * k), int(984 * k)), "Remind me", font=sans(int(18 * k), "xb"), fill=rgba(INK), anchor="mm")
-    d.rounded_rectangle([int(40 * k), int(1120 * k), int((w - 40) * k), int(1340 * k)], radius=int(24 * k),
-                        fill=rgba((21, 20, 22)), outline=rgba(CREAM, 22), width=max(1, int(k)))
-    d.text((int(64 * k), int(1144 * k)), "The Quiet Hour", font=serif(int(34 * k)), fill=rgba(CREAM))
-    d.text((int(64 * k), int(1192 * k)), "In cinemas · 26 Dec", font=sans(int(19 * k), "med"), fill=rgba(MUTED))
-    d.text((int(64 * k), int(1234 * k)), "Follow", font=sans(int(18 * k), "xb"), fill=rgba(GOLD))
-    d.text((int(44 * k), int(1400 * k)), "This week", font=serif(int(34 * k)), fill=rgba(CREAM))
-    for i, (t, sub) in enumerate((("Night Bus", "Season finale · 27 Dec"), ("Last Show", "New episode · 28 Dec"))):
-        yy = int(1450 * k) + i * int(150 * k)
-        d.rounded_rectangle([int(40 * k), yy, int((w - 40) * k), yy + int(130 * k)], radius=int(20 * k),
-                            fill=rgba((21, 20, 22)), outline=rgba(CREAM, 18), width=max(1, int(k)))
-        d.text((int(64 * k), yy + int(24 * k)), t, font=serif(int(30 * k)), fill=rgba(CREAM))
-        d.text((int(64 * k), yy + int(64 * k)), sub, font=sans(int(18 * k), "med"), fill=rgba(MUTED))
-        d.text((int((w - 70) * k), yy + int(64 * k)), "Follow", font=sans(int(17 * k), "xb"), fill=rgba(GOLD), anchor="ra")
-    _tabbar(img, ImageDraw.Draw(img, "RGBA"), w, h, k, 1)
-    return img.convert("RGB")
-
-
-def screen_profile(w: int, h: int) -> Image.Image:
-    k = w / 900.0
-    img = Image.new("RGBA", (w, h), rgba(INK))
-    d = ImageDraw.Draw(img, "RGBA")
-    _status(d, w, k)
-    d.text((int(44 * k), int(74 * k)), "Profile", font=serif(int(54 * k)), fill=rgba(CREAM))
-    d.ellipse([int(44 * k), int(150 * k), int(154 * k), int(260 * k)], fill=rgba((55, 44, 39)), outline=rgba(GOLD, 90), width=max(1, int(k)))
-    d.text((int(99 * k), int(205 * k)), "A", font=serif(int(50 * k)), fill=rgba(GOLD_BRIGHT), anchor="mm")
-    d.text((int(174 * k), int(168 * k)), "Aarav", font=serif(int(38 * k)), fill=rgba(CREAM))
-    d.text((int(174 * k), int(214 * k)), "@aarav", font=sans(int(19 * k), "med"), fill=rgba(MUTED))
-    stats = [("128", "Watched"), ("34", "Watchlist"), ("21", "Reviews"), ("9", "Favourites")]
-    sw = (w - int(88 * k)) / 4
-    for i, (v, label) in enumerate(stats):
-        x = int(44 * k) + sw * i
-        d.text((x + sw / 2, int(300 * k)), v, font=serif(int(40 * k)), fill=rgba(GOLD if i == 3 else CREAM), anchor="ma")
-        d.text((x + sw / 2, int(350 * k)), label, font=sans(int(17 * k), "semi"), fill=rgba(MUTED), anchor="ma")
-    d.rounded_rectangle([int(44 * k), int(400 * k), int((w - 44) * k), int(500 * k)], radius=int(20 * k),
-                        fill=rgba((25, 23, 25)), outline=rgba(CREAM, 24), width=max(1, int(k)))
-    d.text((int(66 * k), int(420 * k)), "Watch time", font=sans(int(18 * k), "semi"), fill=rgba(MUTED))
-    d.text((int(66 * k), int(448 * k)), "642 hrs", font=sans(int(30 * k), "xb"), fill=rgba(CREAM))
-    d.rounded_rectangle([int(40 * k), int(548 * k), int((w - 40) * k), int(1230 * k)], radius=int(26 * k),
-                        fill=rgba((28, 25, 22)), outline=rgba(GOLD, 65), width=int(2 * k))
-    d.text((int(68 * k), int(574 * k)), "What your ratings say", font=sans(int(22 * k), "bold"), fill=rgba(CREAM))
-    d.text((int(68 * k), int(612 * k)), "82%", font=serif(int(46 * k)), fill=rgba(GOLD))
-    d.text((int(158 * k), int(638 * k)), "learned", font=sans(int(18 * k), "med"), fill=rgba(MUTED))
-    d.text((int(68 * k), int(700 * k)), "GENRES", font=sans(int(15 * k), "xb"), fill=rgba(FAINT))
-    for i, (label, pct) in enumerate((("Drama", 0.78), ("Thriller", 0.64), ("Sci-Fi", 0.51))):
-        y = int(730 * k) + i * int(58 * k)
-        d.text((int(68 * k), y), label, font=sans(int(18 * k), "semi"), fill=rgba(CREAM, 220))
-        d.rounded_rectangle([int(200 * k), y + int(4 * k), int((w - 90) * k), y + int(16 * k)], radius=int(6 * k), fill=rgba(CREAM, 24))
-        d.rounded_rectangle([int(200 * k), y + int(4 * k), int(200 * k + (w - 290) * pct), y + int(16 * k)], radius=int(6 * k), fill=rgba(GOLD))
-    d.text((int(68 * k), int(930 * k)), "FEELINGS", font=sans(int(15 * k), "xb"), fill=rgba(FAINT))
-    for i, (label, pct) in enumerate((("Tense", 0.71), ("Hopeful", 0.58))):
-        y = int(960 * k) + i * int(58 * k)
-        d.text((int(68 * k), y), label, font=sans(int(18 * k), "semi"), fill=rgba(CREAM, 220))
-        d.rounded_rectangle([int(200 * k), y + int(4 * k), int((w - 90) * k), y + int(16 * k)], radius=int(6 * k), fill=rgba(CREAM, 24))
-        d.rounded_rectangle([int(200 * k), y + int(4 * k), int(200 * k + (w - 290) * pct), y + int(16 * k)], radius=int(6 * k), fill=rgba(GOLD_BRIGHT))
-    d.rounded_rectangle([int(68 * k), int(1268 * k), int(320 * k), int(1332 * k)], radius=int(32 * k),
-                        fill=rgba(GOLD))
-    d.text((int(194 * k), int(1300 * k)), "Mood Match", font=sans(int(18 * k), "xb"), fill=rgba(INK), anchor="mm")
-    d.text((int(44 * k), int(1400 * k)), "Recent reviews", font=serif(int(32 * k)), fill=rgba(CREAM))
-    for i, (t, v) in enumerate((("The Long Take", "Perfection"), ("Paper Moon", "Time Pass"))):
-        yy = int(1450 * k) + i * int(120 * k)
-        d.rounded_rectangle([int(44 * k), yy, int((w - 44) * k), yy + int(104 * k)], radius=int(18 * k),
-                            fill=rgba((22, 21, 23)), outline=rgba(CREAM, 18), width=max(1, int(k)))
-        d.text((int(64 * k), yy + int(20 * k)), t, font=sans(int(19 * k), "bold"), fill=rgba(CREAM))
-        d.text((int(64 * k), yy + int(54 * k)), v, font=sans(int(17 * k), "xb"), fill=rgba(GOLD))
-    _tabbar(img, ImageDraw.Draw(img, "RGBA"), w, h, k, 4)
-    return img.convert("RGB")
-
-
-def screen_feed(w: int, h: int) -> Image.Image:
-    k = w / 900.0
-    img = Image.new("RGBA", (w, h), rgba(INK))
-    d = ImageDraw.Draw(img, "RGBA")
-    _status(d, w, k)
-    d.text((int(44 * k), int(74 * k)), "The Reel", font=serif(int(54 * k)), fill=rgba(CREAM))
-    d.rounded_rectangle([int(44 * k), int(150 * k), int(210 * k), int(198 * k)], radius=int(24 * k), fill=rgba(GOLD))
-    d.text((int(127 * k), int(174 * k)), "Reviews", font=sans(int(18 * k), "xb"), fill=rgba(INK), anchor="mm")
-    d.text((int(270 * k), int(174 * k)), "Friends", font=sans(int(18 * k), "semi"), fill=rgba(MUTED), anchor="mm")
-    d.rounded_rectangle([int(40 * k), int(230 * k), int((w - 40) * k), int(1100 * k)], radius=int(26 * k),
-                        fill=rgba((24, 22, 24)), outline=rgba(CREAM, 24), width=max(1, int(k)))
-    d.ellipse([int(66 * k), int(258 * k), int(126 * k), int(318 * k)], fill=rgba((58, 47, 41)))
-    d.text((int(96 * k), int(288 * k)), "M", font=serif(int(32 * k)), fill=rgba(GOLD_BRIGHT), anchor="mm")
-    d.text((int(144 * k), int(262 * k)), "Meera", font=sans(int(21 * k), "bold"), fill=rgba(CREAM))
-    d.text((int(144 * k), int(294 * k)), "2h ago", font=sans(int(17 * k), "med"), fill=rgba(MUTED))
-    d.rounded_rectangle([int(66 * k), int(344 * k), int(466 * k), int(400 * k)], radius=int(28 * k),
-                        fill=rgba(GOLD))
-    d.text((int(266 * k), int(372 * k)), "Perfection · 10/10", font=sans(int(19 * k), "xb"), fill=rgba(INK), anchor="mm")
-    d.text((int(66 * k), int(438 * k)), "“Slow-burn that earns", font=serif(int(38 * k)), fill=rgba(CREAM))
-    d.text((int(66 * k), int(490 * k)), "its ending.”", font=serif_it(int(38 * k)), fill=rgba(GOLD_BRIGHT))
-    p = poster_art(int(190 * k), int(280 * k), ((45, 37, 29), (15, 13, 13)), "The Long Take", int(13 * k))
-    img.paste(p, (int(66 * k), int(590 * k)))
-    d = ImageDraw.Draw(img, "RGBA")
-    for i, tag in enumerate(("Tense", "Slow-burn")):
-        xx = int(766 * k) if i == 0 else int(766 * k)
-        yy = int(590 * k) + i * int(66 * k)
-        d.rounded_rectangle([xx, yy, xx + int(120 * k), yy + int(50 * k)], radius=int(25 * k),
-                            outline=rgba(GOLD, 80), width=max(1, int(k)))
-        d.text((xx + int(60 * k), yy + int(25 * k)), tag, font=sans(int(16 * k), "semi"), fill=rgba(CREAM, 200), anchor="mm")
-    d.text((int(66 * k), int(912 * k)), "Spoiler-free · 18 likes", font=sans(int(18 * k), "med"), fill=rgba(MUTED))
-    d.rounded_rectangle([int(40 * k), int(1140 * k), int((w - 40) * k), int(1520 * k)], radius=int(26 * k),
-                        fill=rgba((20, 19, 21)), outline=rgba(CREAM, 20), width=max(1, int(k)))
-    d.ellipse([int(66 * k), int(1166 * k), int(118 * k), int(1218 * k)], fill=rgba((38, 44, 50)))
-    d.text((int(92 * k), int(1192 * k)), "R", font=serif(int(26 * k)), fill=rgba(CREAM), anchor="mm")
-    d.text((int(136 * k), int(1168 * k)), "Rohan", font=sans(int(19 * k), "bold"), fill=rgba(CREAM))
-    d.text((int(136 * k), int(1198 * k)), "Yesterday", font=sans(int(16 * k), "med"), fill=rgba(MUTED))
-    d.text((int(66 * k), int(1260 * k)), "Go For It · 8/10", font=sans(int(19 * k), "xb"), fill=rgba(GOLD))
-    d.text((int(66 * k), int(1310 * k)), "Big screen, bigger sound.", font=sans(int(19 * k), "med"), fill=rgba(CREAM, 210))
-    d.text((int(44 * k), int(1580 * k)), "Trending verdicts", font=serif(int(32 * k)), fill=rgba(CREAM))
-    for i, t in enumerate(("Bakwaas", "Time Pass", "Go For It", "Perfection")):
-        xx = int(44 * k) + i * int(198 * k)
-        d.rounded_rectangle([xx, int(1634 * k), xx + int(184 * k), int(1690 * k)], radius=int(28 * k),
-                            outline=rgba(GOLD, 70), width=max(1, int(k)))
-        d.text((xx + int(92 * k), int(1662 * k)), t, font=sans(int(16 * k), "semi"), fill=rgba(CREAM, 205), anchor="mm")
-    _tabbar(img, ImageDraw.Draw(img, "RGBA"), w, h, k, 3)
-    return img.convert("RGB")
-
-
-def screen_discover(w: int, h: int) -> Image.Image:
-    k = w / 900.0
-    img = Image.new("RGBA", (w, h), rgba(INK))
-    d = ImageDraw.Draw(img, "RGBA")
-    _status(d, w, k)
-    d.text((int(44 * k), int(74 * k)), "Discover", font=serif(int(54 * k)), fill=rgba(CREAM))
-    d.rounded_rectangle([int(44 * k), int(148 * k), int((w - 44) * k), int(212 * k)], radius=int(32 * k),
-                        fill=rgba((28, 26, 28)), outline=rgba(CREAM, 26), width=max(1, int(k)))
-    d.text((int(76 * k), int(180 * k)), "Search films, shows, people", font=sans(int(19 * k), "med"),
-           fill=rgba(FAINT), anchor="lm")
-    d.text((int(44 * k), int(250 * k)), "For you", font=serif(int(40 * k)), fill=rgba(CREAM))
-    d.text((int((w - 44) * k), int(264 * k)), "35% new", font=sans(int(18 * k), "semi"), fill=rgba(GOLD), anchor="ra")
-    titles = [("Monsoon Letters", (38, 48, 43)), ("Paper Moon", (48, 35, 38)), ("The Quiet Hour", (32, 38, 52)),
-              ("Night Bus", (42, 40, 30)), ("Hill Town", (42, 34, 26)), ("Last Show", (30, 36, 36))]
-    pw = int((w - 88 * k - 32 * k) / 3)
-    ph = int(320 * k)
-    for i, (title, pal) in enumerate(titles):
-        row, col = divmod(i, 3)
-        x = int(44 * k) + col * (pw + int(16 * k))
-        y = int(318 * k) + row * int(430 * k)
-        p = poster_art(pw, ph, (pal, (13, 12, 15)), title, int(13 * k))
-        img.paste(p, (x, y))
-        d = ImageDraw.Draw(img, "RGBA")
-        d.text((x, y + ph + int(14 * k)), title, font=sans(int(17 * k), "bold"), fill=rgba(CREAM, 220))
-        d.text((x, y + ph + int(42 * k)), "Because you loved…", font=sans(int(14 * k), "semi"), fill=rgba(GOLD, 185))
-    d.rounded_rectangle([int(44 * k), int(1220 * k), int((w - 44) * k), int(1284 * k)], radius=int(32 * k),
-                        fill=rgba((24, 23, 25)), outline=rgba(GOLD, 55), width=max(1, int(k)))
-    d.ellipse([int(64 * k), int(1242 * k), int(80 * k), int(1258 * k)], fill=rgba(GREEN))
-    d.text((int(96 * k), int(1252 * k)), "Offline picks · saved catalog", font=sans(int(18 * k), "semi"),
-           fill=rgba(CREAM, 210), anchor="lm")
-    d.text((int(44 * k), int(1340 * k)), "New this week", font=serif(int(34 * k)), fill=rgba(CREAM))
-    new = [("The Long Take", (46, 38, 28)), ("Night Bus", (42, 40, 30)), ("Last Show", (30, 36, 36))]
-    nw = int((w - 88 * k - 32 * k) / 3)
-    for i, (t, pal) in enumerate(new):
-        p5 = poster_art(nw, int(300 * k), (pal, (13, 12, 15)), t, int(13 * k))
-        img.paste(p5, (int(44 * k) + i * (nw + int(16 * k)), int(1390 * k)))
-    _tabbar(img, ImageDraw.Draw(img, "RGBA"), w, h, k, 1)
-    return img.convert("RGB")
-
-
-SCREENS = {
-    "home": screen_home,
-    "diary": screen_diary,
-    "mood": screen_mood,
-    "calendar": screen_calendar,
-    "profile": screen_profile,
-    "feed": screen_feed,
-    "discover": screen_discover,
-}
-
-
-# ---------------------------------------------------------------------------
-# Canvas furniture: headline, phone, widgets, ribbon
-# ---------------------------------------------------------------------------
-
-def phone_frame(screen: Image.Image, w: int, h: int) -> Image.Image:
-    pad = max(4, int(w * 0.008))
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+def phone(name: str, width: int, ios: bool) -> Image.Image:
+    bezel = max(8, width // 46)
+    screen = load_screen(name, ios)
+    sw = width - 2 * bezel
+    sh = round(screen.height * sw / screen.width)
+    screen = screen.resize((sw, sh), Image.Resampling.LANCZOS)
+    img = Image.new("RGBA", (width + 8, sh + 2 * bezel), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    r = int(w * 0.118)
-    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=r, fill=rgba((22, 21, 24)), outline=rgba((62, 60, 67)), width=pad)
-    inset = max(5, int(w * 0.026))
-    sw, sh = w - inset * 2, h - inset * 2
+    radius = int(width * 0.13)
+    for bx, by, bh in ((0, 0.18, 0.05), (0, 0.25, 0.09), (width + 2, 0.22, 0.12)):
+        d.rounded_rectangle([bx, img.height * by, bx + 6, img.height * (by + bh)], radius=3, fill=(92, 80, 62, 255))
+    d.rounded_rectangle([4, 0, width + 3, img.height - 1], radius=radius, fill=(126, 108, 78, 255))
+    d.rounded_rectangle([7, 3, width, img.height - 4], radius=radius - 3, fill=(10, 10, 12, 255))
     mask = Image.new("L", (sw, sh), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, sw - 1, sh - 1], radius=int(r * 0.9), fill=255)
-    img.paste(screen.resize((sw, sh), Image.Resampling.LANCZOS), (inset, inset), mask)
-    d.rounded_rectangle([int(w * 0.35), int(h * 0.012), int(w * 0.65), int(h * 0.012 + w * 0.07)],
-                        radius=int(w * 0.035), fill=rgba((0, 0, 0)))
-    # side buttons
-    d.rounded_rectangle([-pad, int(h * 0.20), 0, int(h * 0.28)], radius=pad, fill=rgba((48, 46, 52)))
-    d.rounded_rectangle([-pad, int(h * 0.31), 0, int(h * 0.38)], radius=pad, fill=rgba((48, 46, 52)))
-    d.rounded_rectangle([w, int(h * 0.24), w + pad, int(h * 0.34)], radius=pad, fill=rgba((48, 46, 52)))
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, sw - 1, sh - 1], radius=radius - bezel, fill=255)
+    img.paste(screen, (4 + bezel, bezel), mask)
     return img
 
 
-def draw_headline(master: Image.Image, slot_x: int, spec: dict, W: int, H: int) -> None:
-    d = ImageDraw.Draw(master)
-    scale = W / 1320
-    margin = int(84 * scale)
-    top = int(118 * H / 2868)
-    eye_size = max(18, int(29 * scale))
-    # Pillow has no letter-spacing; draw the eyebrow on an overlay with manual tracking.
-    overlay = Image.new("RGBA", (W, int(H * 0.26)), (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-    x = margin
-    ef = sans(eye_size, "xb")
-    for ch in spec["eyebrow"]:
-        od.text((x, top), ch, font=ef, fill=rgba(GOLD))
-        x += od.textlength(ch, font=ef) + int(8 * scale)
-    master.alpha_composite(overlay, (slot_x, 0))
+# ---------------------------------------------------------------------------
+# Background: one continuous film strip
+# ---------------------------------------------------------------------------
 
-    lines = spec.get("break") or [spec["headline"]]
-    accent = set(spec["accent"].lower().replace(".", "").split())
-    max_width = int(W - 2 * margin)
-
-    def styled(word: str) -> ImageFont.FreeTypeFont:
-        return serif_it(size) if word.lower().strip(".,!?").replace("'s", "") in accent or word.lower().strip(".,!?") in accent else serif(size)
-
-    size = int(152 * scale)
-    while size > int(110 * scale):
-        widths = []
-        for line in lines:
-            f_space = serif(size)
-            total = 0
-            for word in line.split():
-                total += d.textlength(word, font=styled(word)) + d.textlength(" ", font=f_space)
-            widths.append(total)
-        if max(widths) <= max_width:
-            break
-        size -= 4
-
-    y = top + int(54 * scale)
-    for line in lines:
-        x = margin
-        for word in line.split():
-            f = styled(word)
-            col = GOLD_BRIGHT if f is serif_it(size) else CREAM
-            d.text((slot_x + x, y), word, font=f, fill=rgba(col))
-            x += d.textlength(word, font=f) + d.textlength(" ", font=serif(size))
-        y += int(size * 1.02)
-    rule_y = min(y + int(14 * scale), int(H * 0.245))
-    d.rounded_rectangle([slot_x + margin, rule_y, slot_x + margin + int(92 * scale), rule_y + max(3, int(4 * scale))],
-                        radius=max(1, int(2 * scale)), fill=rgba(GOLD))
+# (x in slots, y as a fraction of height)
+RIBBON = [(-0.3, 0.33), (0.45, 0.40), (1.0, 0.60), (1.6, 0.74), (2.45, 0.34), (3.0, 0.40),
+          (3.6, 0.62), (4.35, 0.76), (5.0, 0.50), (5.55, 0.38), (6.25, 0.62), (7.3, 0.46)]
 
 
-def draw_widget(master: Image.Image, x: int, y: int, text: str, kind: str, W: int, angle: float = 0.0) -> None:
-    scale = W / 1320
-    fs = max(18, int(35 * scale))
-    f = sans(fs, "xb" if kind == "gold" else "bold")
-    pad_x, pad_y = int(34 * scale), int(20 * scale)
-    has_check = "✓" in text
-    label = text.replace("✓", "").strip()
-    probe = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
-    tw = probe.textlength(label, font=f)
-    tick_w = int(36 * scale) if has_check else 0
-    w = int(tw + pad_x * 2 + tick_w)
-    h = int(fs + pad_y * 2)
-    card = Image.new("RGBA", (w + 40, h + 40), (0, 0, 0, 0))
-    cd = ImageDraw.Draw(card)
-    box = [20, 20, 20 + w, 20 + h]
-    tick = rgba(INK) if kind == "gold" else rgba(GOLD_BRIGHT)
-
-    def check(cx: int, cy: int) -> None:
-        cd.line([(cx - int(9 * scale), cy), (cx - int(2 * scale), cy + int(7 * scale)),
-                 (cx + int(11 * scale), cy - int(8 * scale))], fill=tick,
-                width=max(2, int(4 * scale)), joint="curve")
-
-    if kind == "gold":
-        cd.rounded_rectangle(box, radius=int(h * 0.36), fill=rgba(GOLD))
-        cd.text((20 + w / 2 - (tick_w // 2), 20 + h / 2), label, font=f, fill=rgba(INK), anchor="mm")
-        if has_check:
-            check(20 + w - int(24 * scale), 20 + h // 2)
-    elif kind == "muted":
-        cd.rounded_rectangle(box, radius=int(h * 0.34), fill=rgba((20, 19, 21), 225),
-                             outline=rgba(CREAM, 70), width=max(1, int(2 * scale)))
-        cd.text((20 + w / 2 - (tick_w // 2), 20 + h / 2), label, font=f, fill=rgba(CREAM, 185), anchor="mm")
-        if has_check:
-            check(20 + w - int(24 * scale), 20 + h // 2)
-    else:
-        cd.rounded_rectangle(box, radius=int(h * 0.34), fill=rgba((21, 20, 23), 245),
-                             outline=rgba(GOLD), width=max(2, int(3 * scale)))
-        cd.ellipse([20 + int(17 * scale), 20 + h / 2 - int(5 * scale),
-                    20 + int(27 * scale), 20 + h / 2 + int(5 * scale)], fill=rgba(GOLD))
-        cd.text((20 + int(37 * scale), 20 + h / 2), label, font=f, fill=rgba(CREAM), anchor="lm")
-        if has_check:
-            check(20 + int(37 * scale) + tw + int(4 * scale), 20 + h // 2)
-    if angle:
-        card = card.rotate(-angle, expand=True, resample=Image.Resampling.BICUBIC)
-    place(master, card, x + card.width // 2, y + card.height // 2, 0, shadow=True, shadow_alpha=110)
-
-
-def draw_widget(master: Image.Image, x: int, y: int, text: str, kind: str, W: int, angle: float = 0.0) -> None:
-    scale = W / 1320
-    fs = max(18, int(35 * scale))
-    f = sans(fs, "xb" if kind == "gold" else "bold")
-    pad_x, pad_y = int(34 * scale), int(20 * scale)
-    probe = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
-    tw = probe.textlength(text, font=f)
-    w = int(tw + pad_x * 2)
-    h = int(fs + pad_y * 2)
-    card = Image.new("RGBA", (w + 36, h + 36), (0, 0, 0, 0))
-    cd = ImageDraw.Draw(card)
-    box = [18, 18, 18 + w, 18 + h]
-    if kind == "gold":
-        cd.rounded_rectangle(box, radius=int(h * 0.36), fill=rgba(GOLD))
-        cd.text((18 + w / 2, 18 + h / 2), text, font=f, fill=rgba(INK), anchor="mm")
-    elif kind == "muted":
-        cd.rounded_rectangle(box, radius=int(h * 0.34), fill=rgba((20, 19, 21), 225),
-                             outline=rgba(CREAM, 70), width=max(1, int(2 * scale)))
-        cd.text((18 + w / 2, 18 + h / 2), text, font=f, fill=rgba(CREAM, 180), anchor="mm")
-    else:
-        cd.rounded_rectangle(box, radius=int(h * 0.34), fill=rgba((21, 20, 23), 242),
-                             outline=rgba(GOLD), width=max(2, int(3 * scale)))
-        cd.ellipse([18 + int(18 * scale), 18 + h / 2 - int(5 * scale),
-                    18 + int(28 * scale), 18 + h / 2 + int(5 * scale)], fill=rgba(GOLD))
-        cd.text((18 + int(38 * scale), 18 + h / 2), text, font=f, fill=rgba(CREAM), anchor="lm")
-    if angle:
-        card = card.rotate(-angle, expand=True, resample=Image.Resampling.BICUBIC)
-    place(master, card, x + card.width // 2, y + card.height // 2, 0, shadow=True, shadow_alpha=110)
-
-
-def _ribbon_path(W: int, H: int) -> tuple[list[tuple[float, float]], list[float]]:
-    keys = [
-        (0.00, 0.38), (0.07, 0.44), (0.14, 0.55), (0.21, 0.68), (0.28, 0.74),
-        (0.35, 0.65), (0.43, 0.50), (0.50, 0.36), (0.57, 0.41), (0.64, 0.55),
-        (0.71, 0.69), (0.78, 0.62), (0.86, 0.48), (0.93, 0.57), (1.00, 0.64),
-    ]
-    pts = [(x * W, y * H) for x, y in keys]
+def spline(points: list[tuple[float, float]], samples: int = 90) -> list[tuple[float, float]]:
     out = []
-    samples = 34
-    for i in range(len(pts) - 1):
-        p0 = pts[max(0, i - 1)]
-        p1 = pts[i]
-        p2 = pts[i + 1]
-        p3 = pts[min(len(pts) - 1, i + 2)]
+    for i in range(len(points) - 1):
+        p0, p1 = points[max(0, i - 1)], points[i]
+        p2, p3 = points[i + 1], points[min(len(points) - 1, i + 2)]
         for s in range(samples):
             t = s / samples
-            t2, t3 = t * t, t * t * t
-            x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3)
-            y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
-            out.append((x, y))
-    out.append(pts[-1])
-    th = [210 + 64 * math.sin(i / max(1, len(out) - 1) * math.tau * 1.15 + 0.4) for i in range(len(out))]
-    return out, th
+            out.append(tuple(
+                0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t
+                       + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t ** 3) for k in (0, 1)))
+    return out + [points[-1]]
 
 
 def draw_ribbon(master: Image.Image, W: int, H: int) -> None:
-    path, thick = _ribbon_path(W, H)
-    # normals
-    upper, lower = [], []
-    for i, (x, y) in enumerate(path):
-        j = min(len(path) - 1, i + 1)
-        k = max(0, i - 1)
-        dx, dy = path[j][0] - path[k][0], path[j][1] - path[k][1]
-        ln = math.hypot(dx, dy) or 1
-        nx, ny = -dy / ln, dx / ln
-        upper.append((x + nx * thick[i], y + ny * thick[i]))
-        lower.append((x - nx * thick[i], y - ny * thick[i]))
+    path = spline([(x * W, y * H) for x, y in RIBBON])
+    normals = []
+    for i in range(len(path)):
+        a, b = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = math.hypot(dx, dy) or 1
+        normals.append((-dy / length, dx / length))
+    half = W * 0.17
+
+    def edge(offset: float) -> list[tuple[float, float]]:
+        return [(x + nx * offset, y + ny * offset) for (x, y), (nx, ny) in zip(path, normals)]
+
+    def band(a: float, b: float) -> list[tuple[float, float]]:
+        return edge(a) + edge(b)[::-1]
+
+    layer = Image.new("RGBA", master.size, (0, 0, 0, 0))
+    ImageDraw.Draw(layer).polygon([(x + W * 0.02, y + W * 0.07) for x, y in band(-half, half)], fill=(0, 0, 0, 170))
+    master.alpha_composite(layer.filter(ImageFilter.GaussianBlur(W // 30)))
     d = ImageDraw.Draw(master, "RGBA")
-    # depth shadow
-    off = int(26 * W / 1320)
-    d.polygon([(x + off, y + off * 1.6) for x, y in upper] + [(x + off, y + off * 1.6) for x, y in reversed(lower)],
-              fill=(0, 0, 0, 130))
-    d.polygon(upper + list(reversed(lower)), fill=rgba((48, 39, 28)))
-    d.line(upper, fill=rgba(GOLD, 50), width=max(10, int(30 * W / 1320)), joint="curve")
-    d.line(lower, fill=rgba(GOLD, 50), width=max(10, int(30 * W / 1320)), joint="curve")
-    d.line(upper, fill=rgba(GOLD_DEEP), width=max(5, int(15 * W / 1320)), joint="curve")
-    d.line(lower, fill=rgba(GOLD_DEEP), width=max(5, int(15 * W / 1320)), joint="curve")
-    d.line(upper, fill=rgba(GOLD), width=max(2, int(7 * W / 1320)), joint="curve")
-    d.line(lower, fill=rgba(GOLD), width=max(2, int(7 * W / 1320)), joint="curve")
-    d.line([(x, y - thick[i] * 0.16) for i, (x, y) in enumerate(path)], fill=(255, 248, 226, 74),
-           width=max(2, int(6 * W / 1320)), joint="curve")
-    # inner light
-    mid_up = [(x - nx * thick[i] * 0.55, y - ny * thick[i] * 0.55) for i, (x, y) in enumerate(path)]
-    d.line(mid_up, fill=(255, 246, 220, 42), width=max(3, int(8 * W / 1320)), joint="curve")
-    # sprocket holes
-    step = max(54, int(82 * W / 1320))
-    hole_w, hole_h = max(12, int(26 * W / 1320)), max(16, int(38 * W / 1320))
-    for i, (x, y) in enumerate(path):
-        if i % 5:
+    d.polygon(band(-half, half), fill=(58, 43, 25, 255))
+    d.polygon(band(-half * 0.62, half * 0.62), fill=(36, 28, 20, 255))
+    d.polygon(band(-half * 0.62, -half * 0.20), fill=(255, 222, 160, 12))
+    for offset, colour, width in ((-half, GOLD_BRIGHT, 0.010), (half, GOLD_DEEP, 0.013),
+                                  (-half * 0.62, GOLD_DEEP, 0.003), (half * 0.62, GOLD_DEEP, 0.003)):
+        d.line(edge(offset), fill=rgba(colour), width=max(2, int(W * width)), joint="curve")
+    # Sprocket holes, evenly spaced by distance travelled.
+    travelled, gap = 0.0, W * 0.085
+    for i in range(1, len(path)):
+        travelled += math.dist(path[i - 1], path[i])
+        if travelled < gap:
             continue
-        j = min(len(path) - 1, i + 1)
-        k = max(0, i - 1)
-        ang = math.atan2(path[j][1] - path[k][1], path[j][0] - path[k][0])
-        for side in (-1, 1):
-            hx = x + math.cos(ang + math.pi / 2) * thick[i] * 0.58 * side
-            hy = y + math.sin(ang + math.pi / 2) * thick[i] * 0.58 * side
-            pts = []
-            for sx, sy in ((-hole_w / 2, -hole_h / 2), (hole_w / 2, -hole_h / 2),
-                           (hole_w / 2, hole_h / 2), (-hole_w / 2, hole_h / 2)):
-                pts.append((hx + sx * math.cos(ang) - sy * math.sin(ang),
-                            hy + sx * math.sin(ang) + sy * math.cos(ang)))
-            d.polygon(pts, fill=rgba((246, 226, 190), 188))
-    # frame dividers
-    for i in range(8, len(path) - 8, 26):
-        x, y = path[i]
-        j = min(len(path) - 1, i + 1)
-        k = max(0, i - 1)
-        ang = math.atan2(path[j][1] - path[k][1], path[j][0] - path[k][0])
-        nx, ny = -math.sin(ang), math.cos(ang)
-        d.line([(x + nx * thick[i], y + ny * thick[i]), (x - nx * thick[i], y - ny * thick[i])],
-               fill=(255, 247, 226, 26), width=max(2, int(4 * W / 1320)))
-    # gold dust
-    rnd = random.Random(7)
-    for _ in range(150):
-        x = rnd.randint(0, W - 1)
-        i = min(len(path) - 1, int(x / W * (len(path) - 1)))
-        y = path[i][1] + rnd.randint(int(-thick[i] * 2), int(thick[i] * 2))
-        r = rnd.randint(2, 7) * W / 1320
-        d.ellipse([x - r, y - r, x + r, y + r], fill=rgba(GOLD_BRIGHT, rnd.randint(40, 140)))
+        travelled = 0.0
+        (x, y), (nx, ny) = path[i], normals[i]
+        tx, ty = ny, -nx
+        for side in (-0.81, 0.81):
+            cx, cy = x + nx * half * side, y + ny * half * side
+            hl, hh = W * 0.018, half * 0.09
+            d.polygon([(cx + tx * a * hl + nx * b * hh, cy + ty * a * hl + ny * b * hh)
+                       for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], fill=rgba(GOLD, 215))
+
+
+def background(W: int, H: int) -> Image.Image:
+    master = linear_gradient(W * 7, H, (24, 21, 19), (9, 9, 10)).convert("RGBA")
+    for i in range(7):
+        add_glow(master, int((i + 0.5) * W), int(H * 0.56), int(W * 1.5), GOLD_DEEP, 58)
+    draw_ribbon(master, W, H)
+    return master
 
 
 # ---------------------------------------------------------------------------
-# Slot specs
+# Widgets (drawn at 1320-wide units, then scaled)
 # ---------------------------------------------------------------------------
 
+def card(w: int, h: int, gold: bool = False, radius: int = 44) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=radius, fill=rgba(GOLD if gold else (31, 28, 30)),
+                        outline=rgba(GOLD_BRIGHT), width=4)
+    return img, d
+
+
+def tick(d: ImageDraw.ImageDraw, x: int, y: int, r: int = 36) -> None:
+    d.ellipse([x - r, y - r, x + r, y + r], fill=rgba(GREEN))
+    d.line([(x - r * 0.45, y), (x - r * 0.1, y + r * 0.36), (x + r * 0.48, y - r * 0.34)], fill=rgba(INK), width=10,
+           joint="curve")
+
+
+def poster(movie: str, w: int = 100, h: int = 140) -> Image.Image:
+    """A poster lifted from the library capture, so widgets match the screen."""
+    boxes = {"long": ("library", (53, 728, 357, 1080)), "monsoon": ("library", (389, 728, 693, 1080)),
+             "bus": ("discover", (53, 1592, 357, 1944)), "hill": ("calendar", (67, 2029, 172, 2150))}
+    name, box = boxes[movie]
+    art = load_screen(name, False).crop(box).resize((w, h), Image.Resampling.LANCZOS)
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=16, fill=255)
+    art = art.convert("RGBA")
+    art.putalpha(mask)
+    return art
+
+
+def w_pill(text: str, gold: bool = False, check: bool = False) -> Image.Image:
+    f = sans(52, "xb")
+    tw = int(f.getlength(text))
+    img, d = card(tw + 96 + (100 if check else 0), 132, gold, 66)
+    d.text((48 + (100 if check else 0), 66), text, font=f, fill=rgba(INK if gold else CREAM), anchor="lm")
+    if check:
+        tick(d, 78, 66)
+    return img
+
+
+def w_note(title: str, sub: str, movie: str | None = None) -> Image.Image:
+    tf, sf = sans(50, "xb"), sans(40, "semi")
+    left = 172 if movie else 156
+    img, d = card(int(max(tf.getlength(title), sf.getlength(sub))) + left + 52, 188)
+    if movie:
+        img.alpha_composite(poster(movie), (36, 24))
+    else:
+        tick(d, 84, 94, 44)
+    d.text((left, 66), title, font=tf, fill=rgba(CREAM), anchor="lm")
+    d.text((left, 128), sub, font=sf, fill=rgba(GOLD), anchor="lm")
+    return img
+
+
+def w_before_after(before: str, after: str) -> Image.Image:
+    img, d = card(600, 300)
+    d.text((48, 66), before, font=sans(46, "semi"), fill=rgba(MUTED), anchor="lm")
+    d.line([(48, 118), (552, 118)], fill=rgba(CREAM, 45), width=3)
+    d.line([(78, 138), (78, 170), (62, 154)], fill=rgba(GOLD), width=7)
+    d.line([(78, 170), (94, 154)], fill=rgba(GOLD), width=7)
+    d.rounded_rectangle([30, 184, 570, 274], radius=28, fill=rgba(GOLD))
+    d.text((300, 229), after, font=sans(48, "xb"), fill=rgba(INK), anchor="mm")
+    return img
+
+
+def w_bars(title: str, rows: list[tuple[str, int]]) -> Image.Image:
+    img, d = card(560, 130 + 92 * len(rows))
+    d.text((44, 66), title, font=serif(62), fill=rgba(CREAM), anchor="lm")
+    for i, (label, value) in enumerate(rows):
+        y = 140 + i * 92
+        d.text((44, y), label, font=sans(40, "bold"), fill=rgba(CREAM), anchor="lm")
+        d.text((516, y), str(value), font=sans(40, "xb"), fill=rgba(GOLD), anchor="rm")
+        d.rounded_rectangle([44, y + 32, 516, y + 48], radius=8, fill=rgba(CREAM, 35))
+        d.rounded_rectangle([44, y + 32, 44 + int(472 * value / 100), y + 48], radius=8, fill=rgba(GOLD))
+    return img
+
+
+def w_big(value: str, label: str, gold: bool = True) -> Image.Image:
+    vf, lf = serif(128), sans(40, "xb")
+    img, d = card(int(max(vf.getlength(value), lf.getlength(label))) + 96, 236, gold)
+    ink = INK if gold else CREAM
+    d.text((img.width / 2, 96), value, font=vf, fill=rgba(ink), anchor="mm")
+    d.text((img.width / 2, 184), label, font=lf, fill=rgba(ink), anchor="mm")
+    return img
+
+
+def w_bubble(name: str, text: str) -> Image.Image:
+    f = sans(48, "bold")
+    img = Image.new("RGBA", (int(max(f.getlength(text), 200)) + 200, 224), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.polygon([(60, 150), (16, 222), (150, 176)], fill=rgba(CREAM))
+    d.rounded_rectangle([0, 0, img.width - 1, 184], radius=60, fill=rgba(CREAM))
+    d.ellipse([34, 36, 146, 148], fill=rgba((58, 47, 41)))
+    d.text((90, 92), name[0], font=serif(68), fill=rgba(GOLD_BRIGHT), anchor="mm")
+    d.text((170, 62), name, font=sans(36, "semi"), fill=rgba((112, 92, 70)), anchor="lm")
+    d.text((170, 122), text, font=f, fill=rgba(INK), anchor="lm")
+    return img
+
+
+def w_toggle(text: str, on: bool) -> Image.Image:
+    f = sans(48, "xb")
+    img, d = card(int(f.getlength(text)) + 260, 140, radius=70)
+    d.text((48, 70), text, font=f, fill=rgba(CREAM), anchor="lm")
+    x = img.width - 180
+    d.rounded_rectangle([x, 30, x + 144, 110], radius=40, fill=rgba(GOLD if on else (84, 76, 72)))
+    knob = x + (104 if on else 40)
+    d.ellipse([knob - 32, 38, knob + 32, 102], fill=rgba(INK if on else CREAM))
+    return img
+
+
+def w_price(value: str, label: str) -> Image.Image:
+    img = Image.new("RGBA", (500, 250), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.polygon([(0, 125), (112, 0), (499, 0), (499, 249), (112, 249)], fill=rgba(GOLD))
+    d.ellipse([78, 100, 128, 150], fill=rgba(INK))
+    d.text((306, 100), value, font=sans(116, "xb"), fill=rgba(INK), anchor="mm")
+    d.text((306, 196), label, font=sans(42, "xb"), fill=rgba(INK), anchor="mm")
+    return img
+
+
+# ---------------------------------------------------------------------------
+# Decorations
+# ---------------------------------------------------------------------------
+
+def extrude(img: Image.Image, depth: int) -> Image.Image:
+    """Give a flat prop a solid side so it reads as a 3D object."""
+    alpha = img.getchannel("A").point(lambda v: 255 if v > 120 else 0)
+    side = Image.new("RGBA", img.size, (104, 76, 38, 255))
+    side.putalpha(alpha)
+    out = Image.new("RGBA", (img.width + depth, img.height + depth), (0, 0, 0, 0))
+    for i in range(depth, 0, -2):
+        out.alpha_composite(side, (i, i))
+    out.alpha_composite(img, (0, 0))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Slots
+# ---------------------------------------------------------------------------
+
+# phone: (width, centre x, top, angle). widgets: (builder, args, x, y) with x/y the
+# widget centre as a fraction of one slot. props: (name, x, y, size, angle); an x
+# near 0 or 1 makes the prop bridge two screenshots.
 SLOTS = [
-    {
-        "stem": "01-movie-tv-diary",
-        "eyebrow": "THE WHOLE APP",
-        "headline": "Your movie diary and TV tracker",
-        "break": ["Your movie diary", "and TV tracker"],
-        "accent": "TV tracker",
-        "screen": "home",
-        "phone": dict(hf=0.68, cx=0.50, top=0.27, angle=0.0),
-        "widgets": [
-            ("Film logged ✓", 0.020, 0.355, "proof", -2.0),
-            ("Episode tracked ✓", 0.640, 0.470, "proof", 2.0),
-            ("Watchlist · 4", 0.090, 0.640, "muted", 0.0),
-        ],
-        "props": [("reel", 0.870, 0.255, 0.175, -12), ("clapper", 0.040, 0.815, 0.155, 8)],
-        "slice": "Ribbon enters mid-left, lifts behind the phone's shoulder and exits right below the fold.",
-        "swipe": "The ribbon is cut by the right edge mid-curve; the eye has to see where it lands.",
-    },
-    {
-        "stem": "02-watched-it-logged",
-        "eyebrow": "THE MAIN JOB",
-        "headline": "Watched it? It's already logged.",
-        "break": ["Watched it?", "It's already logged."],
-        "accent": "logged.",
-        "screen": "diary",
-        "phone": dict(hf=0.70, cx=0.52, top=0.28, angle=-6.0),
-        "widgets": [
-            ("Just watched", 0.030, 0.395, "muted", -3.0),
-            ("Logged ✓ 10/10", 0.052, 0.470, "proof", 2.0),
-            ("Go For It", 0.255, 0.715, "gold", -2.0),
-        ],
-        "props": [("pen", 0.870, 0.200, 0.165, 18), ("ticket", 0.800, 0.760, 0.145, -8)],
-        "slice": "Ribbon dives to its lowest point under the phone, then climbs toward the right edge.",
-        "swipe": "Before/after cards resolve in one step; the rising ribbon shows the story continues.",
-    },
-    {
-        "stem": "03-mood-match",
-        "eyebrow": "MOOD MATCH",
-        "headline": "Pick a mood. Get a movie.",
-        "break": ["Pick a mood.", "Get a movie."],
-        "accent": "mood",
-        "screen": "mood",
-        "phone": dict(hf=0.77, cx=0.50, top=0.23, angle=0.0),
-        "widgets": [
-            ("Cozy · 90 min", 0.035, 0.405, "muted", -2.0),
-            ("8 films matched", 0.615, 0.505, "proof", 2.0),
-            ("Because you loved Inception", 0.080, 0.755, "proof", -1.0),
-        ],
-        "props": [("popcorn", 0.025, 0.700, 0.165, 6), ("star", 0.900, 0.285, 0.095, 0)],
-        "slice": "Ribbon peaks behind the phone crown, framing the biggest device in the set.",
-        "swipe": "The only mood→lineup payoff in the category; the result card spills off the phone.",
-    },
-    {
-        "stem": "04-episodes-reminders",
-        "eyebrow": "EPISODES + REMINDERS",
-        "headline": "Never miss the next episode",
-        "break": ["Never miss", "the next episode"],
-        "accent": "next episode",
-        "screen": "calendar",
-        "phone": dict(hf=0.73, cx=0.47, top=0.32, angle=5.0),
-        "widgets": [
-            ("Premiere in 3 days", 0.040, 0.340, "proof", 2.0),
-            ("Remind me ✓", 0.640, 0.455, "gold", -2.0),
-            ("12 releases this month", 0.100, 0.780, "muted", -2.0),
-        ],
-        "props": [("remote", 0.025, 0.730, 0.165, -14), ("calendar", 0.855, 0.300, 0.135, 10)],
-        "slice": "Ribbon crosses the phone's midsection on a rising diagonal; the bottom crop hides the bezel.",
-        "swipe": "A dated promise ('3 days') creates urgency, and the phone crop pulls the next panel in.",
-    },
-    {
-        "stem": "05-taste-dna",
-        "eyebrow": "TASTE DNA",
-        "headline": "See what your taste says",
-        "break": ["See what", "your taste says"],
-        "accent": "taste",
-        "screen": "profile",
-        "phone": dict(hf=0.67, cx=0.54, top=0.29, angle=0.0),
-        "widgets": [
-            ("82% learned", 0.030, 0.380, "proof", -2.0),
-            ("Drama 78%", 0.680, 0.450, "muted", 2.0),
-            ("Tense 71%", 0.070, 0.610, "muted", -1.0),
-        ],
-        "props": [("helix", 0.020, 0.315, 0.215, 0), ("star", 0.905, 0.255, 0.085, 0)],
-        "slice": "Ribbon runs low and flat like a baseline under the profile bars, then hooks upward.",
-        "swipe": "The bars make a private taste profile visible; the helix is the tallest object in the set.",
-    },
-    {
-        "stem": "06-real-verdicts",
-        "eyebrow": "REAL VERDICTS",
-        "headline": "Know if it's worth watching",
-        "break": ["Know if it's", "worth watching"],
-        "accent": "worth watching",
-        "screen": "feed",
-        "phone": dict(hf=0.70, cx=0.48, top=0.32, angle=-4.0),
-        "widgets": [
-            ("Bakwaas → Perfection", 0.035, 0.315, "proof", -2.0),
-            ("Perfection · 10/10", 0.600, 0.480, "gold", 2.0),
-            ("Slow-burn that earns it", 0.090, 0.735, "proof", -1.0),
-        ],
-        "props": [("quill", 0.865, 0.180, 0.140, 18), ("megaphone", 0.040, 0.700, 0.170, -10)],
-        "slice": "Ribbon swings upward behind the phone, cresting where the verdict ladder sits.",
-        "swipe": "The four-word verdict ladder is unfamiliar and funny; users swipe to decode it.",
-    },
-    {
-        "stem": "07-free-no-ads",
-        "eyebrow": "THE CLOSER",
-        "headline": "Free. No ads. No paywall.",
-        "break": ["Free. No ads.", "No paywall."],
-        "accent": "No paywall.",
-        "screen": "discover",
-        "phone": dict(hf=0.73, cx=0.51, top=0.30, angle=0.0),
-        "widgets": [
-            ("₹0 forever", 0.040, 0.370, "proof", -2.0),
-            ("No ads", 0.720, 0.455, "muted", 2.0),
-            ("No paywall", 0.080, 0.545, "muted", -1.0),
-        ],
-        "props": [("laurel", 0.875, 0.245, 0.155, 0), ("reel", 0.040, 0.720, 0.145, 12)],
-        "slice": "Ribbon descends into a loose curl at the right edge, closing the loop back to the reel in slot 1.",
-        "swipe": "No need: this is the close. The curl mirrors slot 1 so the set reads as one object.",
-    },
+    dict(stem="01-movie-tv-diary", eyebrow="FOR FILM & TV LOVERS",
+         lines=["Movie lovers, track", "everything you *watch*"], screen="home", phone=(0.76, 0.50, 0.245, 0),
+         widgets=[(w_note, ("Watched", "Rated 10/10", "long"), 0.29, 0.43),
+                  (w_pill, ("Films + shows", True), 0.73, 0.712),
+                  (w_pill, ("Watchlist saved", False, True), 0.35, 0.855)],
+         props=[("clapper", 0.90, 0.245, 0.24, 12), ("reel", 1.0, 0.86, 0.27, -10)]),
+    dict(stem="02-watched-it-logged", eyebrow="YOUR DIARY, DONE",
+         lines=["One rating in.", "Full *diary* out."], screen="library", phone=(0.76, 0.52, 0.245, -6),
+         widgets=[(w_before_after, ("Watched", "Logged · 10/10"), 0.28, 0.43),
+                  (w_note, ("Saved", "Monsoon Letters"), 0.67, 0.765),
+                  (w_pill, ("Favourite", True), 0.76, 0.30)],
+         props=[("ticket", 0.07, 0.80, 0.27, -14)]),
+    dict(stem="03-taste-dna", eyebrow="TASTE DNA",
+         lines=["This is your", "movie *DNA*"], screen="profile", phone=(0.83, 0.50, 0.225, 0),
+         widgets=[(w_big, ("82%", "TASTE LEARNED"), 0.78, 0.335),
+                  (w_bars, ("Genres", [("Drama", 92), ("Thriller", 81), ("Sci-Fi", 70)]), 0.26, 0.535),
+                  (w_pill, ("Tense fan", True), 0.77, 0.865)],
+         props=[("helix", 0.085, 0.30, 0.27, -8), ("star", 0.93, 0.60, 0.15, 10)]),
+    dict(stem="04-mood-match", eyebrow="MOOD MATCH",
+         lines=["Pick a mood.", "Get a *film.*"], screen="mood", phone=(0.79, 0.47, 0.265, 5),
+         widgets=[(w_bubble, ("Zoya", "What tonight?"), 0.68, 0.335),
+                  (w_toggle, ("Tense", True), 0.73, 0.56),
+                  (w_note, ("Night Bus", "Tonight's pick", "bus"), 0.36, 0.815)],
+         props=[("popcorn", 0.05, 0.62, 0.25, -10), ("moon", 0.93, 0.76, 0.18, 0)]),
+    dict(stem="05-never-miss-premiere", eyebrow="RELEASE CALENDAR",
+         lines=["See what drops", "in your *country*"], screen="calendar", phone=(0.76, 0.52, 0.245, 0),
+         widgets=[(w_note, ("Hill Town", "4 days", "hill"), 0.33, 0.325),
+                  (w_big, ("12", "THIS MONTH"), 0.81, 0.565),
+                  (w_toggle, ("Remind me", True), 0.34, 0.845)],
+         props=[("calendar", 0.93, 0.305, 0.22, 10), ("megaphone", 0.07, 0.69, 0.24, -12)]),
+    dict(stem="06-reviews-say-it-straight", eyebrow="REAL VERDICTS",
+         lines=["*Bakwaas* or", "*Perfection?* Know fast."], screen="reel", phone=(0.77, 0.47, 0.255, -4),
+         widgets=[(w_bubble, ("Meera", "Loved the ending!"), 0.62, 0.36),
+                  (w_pill, ("Perfection", True, True), 0.72, 0.655),
+                  (w_pill, ("48 likes", False), 0.24, 0.825)],
+         props=[("laurel", 0.91, 0.82, 0.25, 8), ("star", 0.07, 0.56, 0.16, -10)]),
+    dict(stem="07-free-no-ads-offline", eyebrow="ALL OF IT, FREE",
+         lines=["No ads. No", "subscriptions. *Free.*"], screen="discover", phone=(0.76, 0.50, 0.265, 0),
+         widgets=[(w_price, ("₹0", "FOREVER FREE"), 0.73, 0.415),
+                  (w_toggle, ("Ads", False), 0.24, 0.555),
+                  (w_pill, ("Offline catalogue", False, True), 0.56, 0.855)],
+         props=[("ticket", 0.90, 0.69, 0.23, 14), ("reel", 0.07, 0.83, 0.24, 8)]),
 ]
 
 
@@ -1123,65 +666,108 @@ SLOTS = [
 # Build
 # ---------------------------------------------------------------------------
 
-def build(width: int, height: int, tag: str) -> tuple[list[Image.Image], Image.Image]:
-    W, H = width, height
-    master = linear_gradient(W * 7, H, (21, 20, 23), (8, 8, 9)).convert("RGBA")
-    # base vignette per slot
-    for i in range(7):
-        add_glow(master, i * W + W * 0.82, H * 0.06, int(W * 1.05), (175, 141, 83), 26)
-        add_glow(master, i * W + W * 0.10, H * 0.92, int(W * 0.8), (90, 51, 40), 12)
-    draw_ribbon(master, W * 7, H)
+def headline(master: Image.Image, x0: int, spec: dict, W: int, H: int) -> None:
+    d = ImageDraw.Draw(master)
+    scale = W / 1320
+    ef = sans(int(36 * scale), "xb")
+    spacing = 8 * scale
+    y = int(H * 0.042)
+    x = x0 + (W - sum(ef.getlength(c) + spacing for c in spec["eyebrow"])) / 2
+    for char in spec["eyebrow"]:
+        d.text((x, y), char, font=ef, fill=rgba(GOLD))
+        x += ef.getlength(char) + spacing
+
+    def runs(line: str, size: int):
+        # *word* is set in gold italic.
+        for i, word in enumerate(line.split()):
+            accent = word.startswith("*")
+            yield (" " if i else ""), word.strip("*"), (serif_it(size) if accent else serif(size)), \
+                (GOLD_BRIGHT if accent else CREAM)
+
+    def width(line: str, size: int) -> float:
+        return sum(f.getlength(space + word) for space, word, f, _ in runs(line, size))
+
+    size = int(178 * scale)
+    while max(width(line, size) for line in spec["lines"]) > W - 140 * scale:
+        size -= 2
+    y += int(80 * scale)
+    for line in spec["lines"]:
+        x = x0 + (W - width(line, size)) / 2
+        for space, word, f, colour in runs(line, size):
+            x += f.getlength(space)
+            d.text((x, y), word, font=f, fill=rgba(colour))
+            x += f.getlength(word)
+        y += int(size * 1.03)
+
+
+def build(W: int, H: int, ios: bool) -> list[Image.Image]:
+    master = background(W, H)
+    scale = W / 1320
     for i, spec in enumerate(SLOTS):
-        sx = i * W
-        draw_headline(master, sx, spec, W, H)
-        ph = spec["phone"]
-        pw = int(ph["hf"] * H * 0.458)
-        phh = int(ph["hf"] * H)
-        screen = SCREENS[spec["screen"]](pw, phh)
-        phone = phone_frame(screen, pw, phh)
-        cx = sx + ph["cx"] * W
-        cy = ph["top"] * H + phh / 2
-        place(master, phone, int(cx), int(cy), ph["angle"], shadow=True, shadow_alpha=170)
-        # props behind or in front as specified; all in front for depth
-        for name, px, py, ps, ang in spec["props"]:
-            prop = PROPS[name](int(ps * W))
-            place(master, prop, int(sx + px * W), int(py * H), ang, shadow=True, shadow_alpha=120)
-        d = ImageDraw.Draw(master, "RGBA")
-        for text, wx, wy, kind, ang in spec["widgets"]:
-            x = int(sx + wx * W)
-            y = int(wy * H)
-            draw_widget(master, x, y, text, kind, W, ang)
-        # slot separator (not exported; preview only)
-        if i:
-            d.line([(sx, 0), (sx, H)], fill=(255, 255, 255, 10), width=max(1, W // 660))
+        ratio, cx, top, angle = spec["phone"]
+        if not ios:
+            ratio *= 0.93  # 9:16 is shorter than 19.5:9
+            top += 0.05
+        device = phone(spec["screen"], int(W * ratio), ios)
+        place(master, device, int(i * W + cx * W), int(top * H + device.height / 2), angle,
+              shadow=True, shadow_alpha=190)
+    # Widgets and props go on last so nothing is hidden behind a neighbouring phone.
+    for i, spec in enumerate(SLOTS):
+        for name, px, py, size, angle in spec["props"]:
+            prop = extrude(PROPS[name](int(size * W)), max(6, int(22 * scale)))
+            place(master, prop, int((i + px) * W), int((py + (0.035 if not ios and py < 0.4 else 0)) * H), angle, shadow=True, shadow_alpha=150)
+        for n, (builder, args, wx, wy) in enumerate(spec["widgets"]):
+            widget = builder(*args)
+            widget = widget.resize((round(widget.width * scale), round(widget.height * scale)), Image.Resampling.LANCZOS)
+            half = widget.width / 2 + 24 * scale
+            x = min(max(wx * W, half), W - half)  # never cut by the slice edge
+            place(master, widget, int(i * W + x), int(wy * H), (-3, 2.5, -2)[n], shadow=True, shadow_alpha=190)
+        headline(master, i * W, spec, W, H)
+
+    base = OUT / ("apple/iphone" if ios else "play")
+    out = base / "mockups"
+    out.mkdir(parents=True, exist_ok=True)
+    for stale in out.glob("*.png"):
+        stale.unlink()
     slices = []
-    out_dir = OUT / ("apple/iphone/mockups" if tag == "iphone" else "play/mockups")
-    out_dir.mkdir(parents=True, exist_ok=True)
     for i, spec in enumerate(SLOTS):
-        im = master.crop((i * W, 0, (i + 1) * W, H)).convert("RGB")
-        im.save(out_dir / f"{spec['stem']}.png", optimize=True)
-        slices.append(im)
-    base = OUT / ("apple/iphone" if tag == "iphone" else "play")
+        image = master.crop((i * W, 0, (i + 1) * W, H)).convert("RGB")
+        image.save(out / f"{spec['stem']}.png", optimize=True)
+        slices.append(image)
     master.convert("RGB").save(base / f"panorama-{W * 7}x{H}.png", optimize=True)
-    return slices, master
+    return slices
 
 
 def contact_sheet(slices: list[Image.Image], tag: str) -> None:
-    prev_w, prev_h = 330, 717
-    sheet = Image.new("RGB", (prev_w * 7, prev_h), INK)
-    for i, im in enumerate(slices):
-        sheet.paste(im.resize((prev_w, prev_h), Image.Resampling.LANCZOS), (i * prev_w, 0))
+    pw = 330
+    ph = round(slices[0].height * pw / slices[0].width)
+    sheet = Image.new("RGB", (pw * 7 + 12 * 8, ph + 24), (70, 70, 74))
+    for i, image in enumerate(slices):
+        sheet.paste(image.resize((pw, ph), Image.Resampling.LANCZOS), (12 + i * (pw + 12), 12))
     out = OUT / "preview"
     out.mkdir(parents=True, exist_ok=True)
     sheet.save(out / f"{tag}-contact-sheet.png", optimize=True)
 
 
+def feature_graphic() -> None:
+    W, H = 1024, 500
+    img = linear_gradient(W, H, (24, 21, 19), (9, 9, 10)).convert("RGBA")
+    add_glow(img, 800, 250, 800, GOLD_DEEP, 80)
+    for name, width, x, y, angle in (("library", 230, 690, 380, -8), ("home", 250, 880, 350, 6)):
+        place(img, phone(name, width, False), x, y, angle, shadow=True, shadow_alpha=190)
+    d = ImageDraw.Draw(img)
+    d.text((60, 86), "Cineyra", font=serif(116), fill=rgba(CREAM))
+    d.text((60, 238), "Your film & TV", font=serif(70), fill=rgba(CREAM))
+    d.text((60, 316), "diary.", font=serif_it(70), fill=rgba(GOLD_BRIGHT))
+    img.convert("RGB").save(OUT / "play/feature-graphic-1024x500.png", optimize=True)
+
+
 def main() -> None:
-    for tag, w, h in (("iphone", 1320, 2868), ("play", 1080, 1920)):
-        slices, _ = build(w, h, tag)
-        contact_sheet(slices, tag)
-        print(f"{tag}: {len(slices)} slices at {w}x{h}")
-    print("done")
+    for tag, w, h, ios in (("iphone", 1320, 2868, True), ("play", 1080, 1920, False)):
+        contact_sheet(build(w, h, ios), tag)
+        print(f"{tag}: 7 screenshots at {w}x{h}")
+    feature_graphic()
+    print("feature graphic 1024x500")
 
 
 if __name__ == "__main__":

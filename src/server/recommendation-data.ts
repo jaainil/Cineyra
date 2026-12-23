@@ -184,3 +184,21 @@ export async function getRecommendationExclusions(userId: string, candidateIds: 
   }
   return { excluded, saved };
 }
+
+/**
+ * Days in the last two weeks each candidate was already shown. Lineups log once
+ * per session, so distinct days measure "seen and skipped" better than rows.
+ */
+export async function getRecentExposure(userId: string, candidateIds: number[]) {
+  const days = new Map<number, number>();
+  if (!candidateIds.length) return days;
+  const rows = await getSql()`
+    select movie_id, count(distinct shown_at::date)::int as days
+    from public.recommendation_impressions
+    where user_id = ${userId}::uuid and shown_at > now() - interval '14 days'
+      and movie_id = any(${candidateIds}::int[])
+    group by movie_id
+  `;
+  for (const row of rows) days.set(Number(row.movie_id), Number(row.days));
+  return days;
+}

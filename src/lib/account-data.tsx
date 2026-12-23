@@ -174,7 +174,9 @@ function createAccountStore(userId?: string) {
     fetchedAt = 0;
     if (baseFeed && nextFeed) storedFeed({ base: baseFeed, next: nextFeed, fetchedAt });
     clearTimeout(feedTimer);
-    feedTimer = setTimeout(() => void refreshRecommendations(), 4000);
+    // The rebuilt lineup is staged for later, so wait for a run of taps to end
+    // rather than rebuilding it while the viewer is still logging titles.
+    feedTimer = setTimeout(() => void refreshRecommendations(), 15_000);
   }
 
   function onTasteChange() {
@@ -292,7 +294,7 @@ function createAccountStore(userId?: string) {
         profileTimer = setTimeout(() => {
           profileTimer = undefined;
           void refreshProfile();
-        }, 300);
+        }, 1500);
       }
       if (path !== '/api/tv/progress') invalidateLineup();
     });

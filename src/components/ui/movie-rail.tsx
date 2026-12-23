@@ -1,11 +1,10 @@
-import { memo } from 'react';
+import { memo, useCallback } from 'react';
 import { FlatList, Platform, StyleSheet, View } from 'react-native';
 
 import { SectionHeader } from '@/components/ui/section-header';
-import { PosterCard } from '@/components/ui/poster-card';
+import { LibraryPosterCard } from '@/components/ui/library-poster-card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { radius } from '@/constants/tokens';
-import { useLibrary } from '@/lib/library-context';
 import type { MediaKind, MovieSummary, RecommendationMovie } from '@/types/movie';
 
 function RailSeparator() {
@@ -49,7 +48,23 @@ export const MovieRail = memo(function MovieRail({
   showReasons,
   onFeedback,
 }: MovieRailProps) {
-  const { getEntryFor } = useLibrary();
+  const renderItem = useCallback(({ item, index }: { item: MovieSummary; index: number }) => {
+    const kind = mediaType ?? item.mediaType;
+    return (
+      <LibraryPosterCard
+        movie={item}
+        mediaType={kind}
+        width={cardWidth}
+        rank={ranked ? rankOffset + index + 1 : undefined}
+        typeLabel={!mediaType && kind === 'tv' ? 'Series' : undefined}
+        communityCount={communityCounts?.[item.id]}
+        badgeLabel={badgeLabels?.[item.id]}
+        subtitle={subtitles?.[item.id]}
+        reason={showReasons ? (item as RecommendationMovie).reason : undefined}
+        onFeedback={onFeedback}
+      />
+    );
+  }, [mediaType, cardWidth, ranked, rankOffset, communityCounts, badgeLabels, subtitles, showReasons, onFeedback]);
 
   if (!movies.length) {
     if (!loading) return null;
@@ -85,24 +100,7 @@ export const MovieRail = memo(function MovieRail({
         showsHorizontalScrollIndicator={Platform.OS === 'web'}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={RailSeparator}
-        renderItem={({ item, index }) => {
-          const kind = mediaType ?? item.mediaType;
-          return (
-            <PosterCard
-              movie={item}
-              mediaType={kind}
-              width={cardWidth}
-              rank={ranked ? rankOffset + index + 1 : undefined}
-              entry={getEntryFor(kind, item.id)}
-              typeLabel={!mediaType && kind === 'tv' ? 'Series' : undefined}
-              communityCount={communityCounts?.[item.id]}
-              badgeLabel={badgeLabels?.[item.id]}
-              subtitle={subtitles?.[item.id]}
-              reason={showReasons ? (item as RecommendationMovie).reason : undefined}
-              onFeedback={onFeedback}
-            />
-          );
-        }}
+        renderItem={renderItem}
         windowSize={5}
         initialNumToRender={6}
         maxToRenderPerBatch={8}

@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   FlatList,
   ScrollView,
@@ -17,42 +17,35 @@ import Animated, { Keyframe, css, useReducedMotion } from 'react-native-reanimat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DetailBackButton, DetailUnavailable, detailStyles } from '@/components/detail/detail-layout';
+import { EpisodesSection } from '@/components/detail/episodes-section';
 import { ReviewsSection, useReviewsSectionState } from '@/components/detail/reviews-section';
 import { Avatar } from '@/components/ui/avatar';
 import { CommunityPulse } from '@/components/ui/community-pulse';
-import { EmptyState } from '@/components/ui/empty-state';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { MovieRail } from '@/components/ui/movie-rail';
 import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
 import { StarRating } from '@/components/ui/rating';
 import { Skeleton } from '@/components/ui/skeleton';
-import { CSS_EASE_OUT, DURATION, EASE_OUT } from '@/constants/motion';
+import { CSS_EASE_OUT, EASE_OUT } from '@/constants/motion';
 import { colors, fonts, backdropUrl, posterUrl, radius, touchTarget } from '@/constants/tokens';
-import { api } from '@/lib/api';
 import { useApi } from '@/hooks/use-api';
 import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { availableReminderOptions, useReleaseReminder } from '@/lib/release-reminder';
-import { authSessionVersion } from '@/lib/auth-client';
 import { useAuth } from '@/lib/auth-context';
+import { createEpisodeStore } from '@/lib/episode-store';
 import { compactNumber, countryName, formatDate, formatRuntime, formatUsd, releaseYear } from '@/lib/format';
-import { useLibrary } from '@/lib/library-context';
+import { useLibraryActions, useLibraryEntry, useLibrarySelector } from '@/lib/library-context';
 import { offlineDetail } from '@/lib/offline';
 import { getReleaseStatus } from '@/lib/release';
 import type {
   CastMember, CollectionInfo, CommunityStats, CrewMember, Genre, MediaKind, MovieDetail, MovieSummary,
   ProductionCompany, ProductionCountry, Review, WatchProvider,
 } from '@/types/movie';
-import type { Episode, EpisodeInfo, EpisodeProgressUpdate, Network, ShowDetail, ShowProgress } from '@/types/tv';
-
-type PendingEpisodeLog = {
-  userId: string;
-  season: number;
-  episodes: number[];
-  watchedAt: string | null;
-};
+import type { Episode, EpisodeInfo, Network, ShowDetail } from '@/types/tv';
 
 const NO_EPISODES: Episode[] = [];
+const NO_SEASONS: ShowDetail['seasons'] = [];
 
 type Detail = {
   id: number;
@@ -113,17 +106,6 @@ const heartPop = css.create({
   },
 });
 
-const seasonMotion = css.create({
-  poster: {
-    transitionProperty: ['borderColor', 'backgroundColor'],
-    transitionDuration: DURATION.state,
-    transitionTimingFunction: CSS_EASE_OUT,
-  },
-});
-
-/** Episodes shown before the list is expanded, so sections below stay reachable. */
-const EPISODE_PREVIEW_COUNT = 2;
-
 /** Next dated release to follow: film release, series premiere, episode, or season. */
 function nextReleaseDate(detail: Detail): string | null {
   if (detail.mediaType !== 'tv') return detail.releaseDate;
@@ -166,9 +148,11 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const heroHeight = Math.min(470, Math.max(240, width * (wide ? 0.46 : 0.68)));
   const { user, isLoading: authLoading } = useAuth();
   const {
-    getEntryFor, toggleWatchlist, toggleWatched, toggleFavorite, refreshIfStale,
-    hasLoaded: libraryLoaded, loadError: libraryError, refresh: refreshLibrary,
-  } = useLibrary();
+    toggleWatchlist, toggleWatched, toggleFavorite, refreshIfStale, refresh: refreshLibrary,
+  } = useLibraryActions();
+  const entry = useLibraryEntry(mediaType, id);
+  const libraryLoaded = useLibrarySelector((state) => state.hasLoaded);
+  const libraryError = useLibrarySelector((state) => state.loadError);
   const isMovie = mediaType === 'movie';
 
   const movieQuery = useApi<MovieDetail>(
@@ -180,11 +164,14 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   const reviewsQuery = useApi<{ reviews: Review[] }>(
     hasId ? `/api/reviews?movieId=${movieId}&mediaType=${mediaType}` : null
   );
-  const progressQuery = useApi<ShowProgress>(
-    !isMovie && user && hasId
-      ? `/api/tv/progress?showId=${movieId}&limit=2000`
-      : null
+  const viewerId = user?.id;
+  const episodeStore = useMemo(
+    () => !isMovie && viewerId && hasId ? createEpisodeStore(movieId) : null,
+    [isMovie, viewerId, hasId, movieId],
   );
+  useEffect(() => {
+    void episodeStore?.load();
+  }, [episodeStore]);
   const [season, setSeason] = useState<number | undefined>(initialSeason);
 
   const detail: Detail | null = useMemo(() => {
@@ -202,7 +189,6 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     };
   }, [isMovie, movieQuery.data, showQuery.data, movieId]);
 
-  const entry = getEntryFor(mediaType, movieId);
   const reviews = reviewsQuery.data?.reviews ?? [];
   const myReview = reviews.find((review) => review.isMine);
   const reviewsSectionState = useReviewsSectionState();
@@ -229,119 +215,20 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
       : null
   );
   const seasonEpisodes = episodesQuery.data?.episodes ?? NO_EPISODES;
-  const seasonNumber = selectedSeason?.number;
-  // A screen lives for one viewing session; the calendar day is fixed at mount.
-  const [today] = useState(() => new Date().toISOString().slice(0, 10));
-  const titleReleaseDate = detail?.releaseDate ?? null;
-  const airedEpisodes = useMemo(() => {
-    const aired = new Set<number>();
-    if (!titleReleaseDate || titleReleaseDate <= today) {
-      for (const episode of seasonEpisodes) {
-        if (episode.airDate && episode.airDate <= today) aired.add(episode.number);
-      }
-    }
-    return aired;
-  }, [titleReleaseDate, seasonEpisodes, today]);
-  const [pendingLogs, setPendingLogs] = useState<PendingEpisodeLog[]>([]);
-  const episodeQueue = useRef<{ session: number; done: Promise<void>; last: PendingEpisodeLog } | null>(null);
-  const viewerId = user?.id;
-  const seasonLogs = useMemo(() => {
-    const logs = new Map<number, string>();
-    for (const item of progressQuery.data?.episodes ?? []) {
-      if (item.season === seasonNumber && airedEpisodes.has(item.episode)) {
-        logs.set(item.episode, item.watchedAt);
-      }
-    }
-    for (const pending of pendingLogs) {
-      if (pending.userId !== viewerId || pending.season !== seasonNumber) continue;
-      for (const number of pending.episodes) {
-        if (!airedEpisodes.has(number)) continue;
-        if (!pending.watchedAt) logs.delete(number);
-        else if (!logs.has(number)) logs.set(number, pending.watchedAt);
-      }
-    }
-    return logs;
-  }, [airedEpisodes, pendingLogs, progressQuery.data?.episodes, seasonNumber, viewerId]);
-  const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
-  const episodesExpanded =
-    selectedSeason !== undefined && expandedSeason === selectedSeason.number;
-  const episodesCollapsible = seasonEpisodes.length > EPISODE_PREVIEW_COUNT;
-  const visibleEpisodes =
-    episodesExpanded || !episodesCollapsible
-      ? seasonEpisodes
-      : seasonEpisodes.slice(0, EPISODE_PREVIEW_COUNT);
-  const episodeBusy = pendingLogs.some((pending) => pending.userId === viewerId);
-  const [episodeError, setEpisodeError] = useState('');
-  const [titleSaving, setActionBusy] = useState(false);
-  const actionBusy = titleSaving || episodeBusy;
-  const [watchedPreview, setWatchedPreview] = useState<boolean | null>(null);
   const [actionError, setActionError] = useState('');
   const [reviewPrompt, setReviewPrompt] = useState(false);
   const reducedMotion = useReducedMotion();
 
-  const manuallyWatched = watchedPreview ?? entry?.tvManuallyWatched ?? (entry?.status === 'watched');
-  const titleStatus = isMovie && watchedPreview !== null
-    ? (watchedPreview ? 'watched' : 'watchlist')
-    : entry?.status;
-  const canLogEpisodes = !titleSaving && (!user || progressQuery.data !== null);
+  const manuallyWatched = entry?.tvManuallyWatched ?? (entry?.status === 'watched');
+  const titleStatus = entry?.status;
 
   useRefreshOnFocus(() => {
     reviewsQuery.refresh();
     movieQuery.refresh();
     showQuery.refresh();
-    progressQuery.refresh();
+    void episodeStore?.load();
     void refreshIfStale();
   }, `${mediaType}:${movieId}`);
-
-  function logEpisodes(watched: boolean, episode?: number) {
-    if (!canLogEpisodes || seasonNumber === undefined) return;
-    if (episode === undefined ? !airedEpisodes.size : !airedEpisodes.has(episode)) return;
-    if (!viewerId) {
-      router.push('/sign-in');
-      return;
-    }
-    const pending = {
-      userId: viewerId,
-      season: seasonNumber,
-      episodes: episode === undefined ? [...airedEpisodes] : [episode],
-      watchedAt: watched ? new Date().toISOString() : null,
-    };
-    setEpisodeError('');
-    setPendingLogs((logs) => [...logs, pending]);
-
-    // Accept taps immediately, but save in tap order so a slow mark cannot
-    // overwrite a later unmark, including across seasons.
-    const session = authSessionVersion();
-    const previous = episodeQueue.current?.session === session ? episodeQueue.current.done : undefined;
-    const done = (async () => {
-      await previous;
-      try {
-        if (authSessionVersion() !== session) return;
-        const result = await api<EpisodeProgressUpdate | ShowProgress>('/api/tv/progress', {
-          method: 'POST',
-          body: { id: movieId, watched, episode, season: seasonNumber, response: 'episode-update' },
-        });
-        progressQuery.updateData((current) => 'entry' in result ? {
-          ...current,
-          episodes: [
-            ...current.episodes.filter((log) => log.season !== seasonNumber
-              || (episode !== undefined && log.episode !== episode)),
-            ...result.episodes,
-          ],
-        } : result);
-        if (watched && !previous) triggerHaptic('success');
-      } catch (cause) {
-        if (authSessionVersion() === session) {
-          setEpisodeError(cause instanceof Error ? cause.message : 'Unable to update progress.');
-          triggerHaptic('error');
-        }
-      } finally {
-        setPendingLogs((logs) => logs.filter((log) => log !== pending));
-        if (episodeQueue.current?.last === pending) episodeQueue.current = null;
-      }
-    })();
-    episodeQueue.current = { session, done, last: pending };
-  }
 
   function requireAuth() {
     if (!user) {
@@ -351,14 +238,13 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
     return true;
   }
 
+  // Library changes show at once and roll back if saving fails, so these
+  // handlers never lock the buttons while a request is in flight.
   async function onWatchlist() {
-    if (!detail || actionBusy || !requireAuth()) return;
-    setActionBusy(true);
+    if (!detail || !requireAuth()) return;
     setActionError('');
     const result = await toggleWatchlist(detail);
-    setActionBusy(false);
-    if (result.ok) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    else if (!result.needsAuth) {
+    if (!result.ok && !result.needsAuth) {
       setActionError(result.error ?? 'Could not update your watchlist.');
       triggerHaptic('error');
     }
@@ -371,37 +257,23 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
   }, [reviewPrompt]);
 
   async function onWatched() {
-    if (!detail || actionBusy || actionsLoading || libraryUnavailable || !requireAuth()) return;
-    const wasWatched = manuallyWatched;
-    setActionBusy(true);
-    setWatchedPreview(!wasWatched);
+    if (!detail || unreleased || actionsLoading || libraryUnavailable || !requireAuth()) return;
     setActionError('');
+    setReviewPrompt(!manuallyWatched && !myReview && !reviewUnavailable);
     const result = await toggleWatched(detail);
-    setWatchedPreview(null);
-    setActionBusy(false);
-    if (!result.ok) {
-      if (!result.needsAuth) {
-        setActionError(result.error ?? 'Could not update watched status.');
-        triggerHaptic('error');
-      }
-      return;
-    }
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    if (wasWatched) {
-      setReviewPrompt(false);
-    } else if (!myReview && !reviewUnavailable) {
-      setReviewPrompt(true);
+    if (result.ok) return;
+    setReviewPrompt(false);
+    if (!result.needsAuth) {
+      setActionError(result.error ?? 'Could not update watched status.');
+      triggerHaptic('error');
     }
   }
 
   async function onFavorite() {
-    if (!detail || actionBusy || !requireAuth()) return;
-    setActionBusy(true);
+    if (!detail || !requireAuth()) return;
     setActionError('');
     const result = await toggleFavorite(detail);
-    setActionBusy(false);
-    if (result.ok) void Haptics.selectionAsync();
-    else if (!result.needsAuth) {
+    if (!result.ok && !result.needsAuth) {
       setActionError(result.error ?? 'Could not update your favourite.');
       triggerHaptic('error');
     }
@@ -616,231 +488,23 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               ) : null}
             </View>
           ) : null },
-    { key: 'episodes', visible: Boolean(!isMovie), render: () => !isMovie ? (
-            <View style={styles.section}>
-              <Text style={detailStyles.eyebrow}>Viewing progress</Text>
-              <Text accessibilityRole="header" style={detailStyles.sectionTitle}>Episodes</Text>
-              {selectedSeason ? (
-                <>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.seasonRow}>
-                {(detail.seasons ?? []).map((item) => {
-                  const active = selectedSeason?.number === item.number;
-                  return (
-                    <PressScale
-                      key={item.number}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={item.title}
-                      haptic="selection"
-                      onPress={() => setSeason(item.number)}
-                      style={styles.seasonCard}>
-                      <Animated.View
-                        style={[styles.seasonPoster, seasonMotion.poster, active && styles.seasonPosterActive]}>
-                        {item.posterPath || detail.posterPath ? (
-                          <Image
-                            source={posterUrl(item.posterPath ?? detail.posterPath, 'w185')}
-                            style={StyleSheet.absoluteFill}
-                            contentFit="cover"
-                            transition={reducedMotion ? 0 : 150}
-                            recyclingKey={`season:${detail.id}:${item.number}`}
-                          />
-                        ) : (
-                          <Ionicons name="tv-outline" size={22} color={colors.textFaint} />
-                        )}
-                      </Animated.View>
-                      <Text
-                        style={[styles.seasonName, active && styles.seasonNameActive]}
-                        numberOfLines={2}>
-                        {item.title}
-                      </Text>
-                    </PressScale>
-                  );
-                })}
-              </ScrollView>
-
-              <View style={[detailStyles.panel, styles.seasonProgress]}>
-                <View style={styles.seasonProgressCopy}>
-                  <Text accessibilityRole="header" style={styles.seasonProgressTitle}>{selectedSeason.title}</Text>
-                  <Text style={styles.episodeHint}>
-                    {!airedEpisodes.size && (unreleased || episodesQuery.data)
-                      ? 'No episodes have aired yet.'
-                      : episodesQuery.isLoading
-                        ? 'Loading episodes…'
-                        : episodesQuery.error && !episodesQuery.data
-                          ? 'Episode details unavailable.'
-                          : !user
-                            ? 'Sign in to track episodes.'
-                            : progressQuery.isLoading
-                              ? 'Loading watch progress…'
-                              : progressQuery.error
-                                ? 'Watch progress unavailable.'
-                                : `${seasonLogs.size} of ${airedEpisodes.size} aired episodes watched`}
-                  </Text>
-                </View>
-                {airedEpisodes.size > 0 ? (
-                  <PressScale
-                    accessibilityRole="button"
-                    accessibilityLabel="Mark aired episodes watched"
-                    accessibilityState={{ disabled: !canLogEpisodes || airedEpisodes.size === seasonLogs.size }}
-                    haptic="light"
-                    disabled={!canLogEpisodes || airedEpisodes.size === seasonLogs.size}
-                    onPress={() => logEpisodes(true)}
-                    containerStyle={styles.episodeActionWrap}
-                    style={styles.episodeAction}>
-                    <Ionicons name="checkmark-done-outline" size={17} color={colors.gold} />
-                    <Text style={styles.episodeActionText}>Mark aired episodes watched</Text>
-                  </PressScale>
-                ) : null}
-              </View>
-
-              {episodeError ? (
-                <Text accessibilityLiveRegion="polite" style={styles.actionErrorText}>{episodeError}</Text>
-              ) : null}
-              {progressQuery.error ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Retry loading watch progress"
-                  haptic="selection"
-                  onPress={progressQuery.refresh}
-                  style={styles.inlineAction}>
-                  <Ionicons name="refresh-outline" size={16} color={colors.gold} />
-                  <Text style={styles.episodeActionText}>Retry loading watch progress</Text>
-                </PressScale>
-              ) : null}
-              {episodesQuery.isLoading ? (
-                <View
-                  accessible
-                  accessibilityLabel="Loading episodes"
-                  accessibilityState={{ busy: true }}
-                  style={styles.episodeSkeletonList}>
-                  {[0, 1].map((index) => (
-                    <View key={index} style={styles.episodeSkeletonRow}>
-                      <View style={styles.episodeSkeletonText}>
-                        <Skeleton width="68%" height={12} />
-                        <Skeleton width="34%" height={9} />
-                      </View>
-                      <Skeleton width={22} height={22} radius={11} />
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-              {episodesQuery.error && !episodesQuery.data ? (
-                <View style={detailStyles.panel}>
-                  <EmptyState
-                    compact
-                    icon="cloud-offline-outline"
-                    title="Couldn’t load episodes"
-                    body={episodesQuery.error}
-                    actionLabel="Retry loading episodes"
-                    onAction={episodesQuery.refresh}
-                  />
-                </View>
-              ) : !episodesQuery.isLoading && !seasonEpisodes.length ? (
-                <View style={detailStyles.panel}>
-                  <EmptyState
-                    compact
-                    icon="tv-outline"
-                    title="No episodes listed"
-                    body="Episode details for this season aren’t available yet."
-                  />
-                </View>
-              ) : null}
-              {visibleEpisodes.length ? (
-                <>
-                  {user && airedEpisodes.size > 0 ? (
-                    <Text style={styles.episodeHint}>
-                      Select an aired episode to log it.
-                    </Text>
-                  ) : null}
-                  <View style={[detailStyles.panel, styles.episodeList]}>
-                    {visibleEpisodes.map((episode, index) => {
-                      const watchedAt = seasonLogs.get(episode.number);
-                      const waiting = !airedEpisodes.has(episode.number);
-                      return (
-                        <PressScale
-                          key={episode.number}
-                          accessibilityRole={waiting ? undefined : 'checkbox'}
-                          accessibilityLabel={`Episode ${episode.number}: ${episode.title}${
-                            waiting ? ', not aired yet' : watchedAt ? ', watched' : ''
-                          }`}
-                          accessibilityState={waiting ? undefined : {
-                            checked: !!watchedAt, disabled: !canLogEpisodes,
-                          }}
-                          disabled={waiting || !canLogEpisodes}
-                          haptic="selection"
-                          onPress={waiting ? undefined : () => logEpisodes(!watchedAt, episode.number)}
-                          style={[
-                            styles.episodeRow,
-                            index > 0 && styles.episodeDivider,
-                          ]}>
-                          <Text style={styles.episodeNumber}>{episode.number}</Text>
-                          <View style={styles.episodeText}>
-                            <Text style={styles.episodeTitle}>{episode.title}</Text>
-                            <Text style={styles.episodeMeta}>
-                              {watchedAt
-                                ? `Watched ${formatDate(watchedAt.slice(0, 10))}`
-                                : episode.airDate
-                                  ? `${waiting ? 'Airs ' : ''}${formatDate(episode.airDate)}`
-                                  : 'Air date to be announced'}
-                            </Text>
-                          </View>
-                          <Ionicons
-                            name={watchedAt ? 'checkmark-circle' : waiting ? 'time-outline' : 'ellipse-outline'}
-                            size={22}
-                            color={watchedAt ? colors.gold : colors.textSecondary}
-                          />
-                        </PressScale>
-                      );
-                    })}
-                  </View>
-                </>
-              ) : null}
-              {episodesCollapsible ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    episodesExpanded
-                      ? 'Show fewer episodes'
-                      : `Show all ${seasonEpisodes.length} episodes`
-                  }
-                  accessibilityState={{ expanded: episodesExpanded }}
-                  haptic="selection"
-                  hitSlop={6}
-                  onPress={() =>
-                    setExpandedSeason((current) =>
-                      current === selectedSeason?.number ? null : (selectedSeason?.number ?? null)
-                    )
-                  }
-                  containerStyle={styles.episodeToggleWrap}
-                  style={styles.episodeToggle}>
-                  <Text style={styles.episodeToggleText}>
-                    {episodesExpanded
-                      ? 'Show fewer episodes'
-                      : `Show all ${seasonEpisodes.length} episodes`}
-                  </Text>
-                  <Ionicons
-                    name={episodesExpanded ? 'chevron-up' : 'chevron-down'}
-                    size={15}
-                    color={colors.gold}
-                  />
-                </PressScale>
-              ) : null}
-                </>
-              ) : (
-                <View style={detailStyles.panel}>
-                  <EmptyState
-                    compact
-                    icon="tv-outline"
-                    title="No seasons listed"
-                    body="Season and episode details aren’t available for this series yet."
-                  />
-                </View>
-              )}
-            </View>
-          ) : null },
+    { key: 'episodes', visible: !isMovie, render: () => (
+      <EpisodesSection
+        showId={detail.id}
+        store={episodeStore}
+        seasons={detail.seasons ?? NO_SEASONS}
+        season={selectedSeason}
+        onSeasonChange={setSeason}
+        posterPath={detail.posterPath}
+        releaseDate={detail.releaseDate}
+        unreleased={unreleased}
+        episodes={seasonEpisodes}
+        loading={episodesQuery.isLoading}
+        loaded={!!episodesQuery.data}
+        error={episodesQuery.error}
+        onRetry={episodesQuery.refresh}
+      />
+    ) },
     { key: 'providers', visible: Boolean(detail.providers.length || streamingLink), render: () => (
             <View style={styles.section}>
               <Text accessibilityRole="header" style={detailStyles.sectionTitle}>Where to watch</Text>
@@ -879,7 +543,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   haptic="selection"
                   onPress={() => void WebBrowser.openBrowserAsync(streamingLink)}
                   style={styles.providerLink}>
-                  <Text style={styles.episodeActionText}>View watch options on TMDB</Text>
+                  <Text style={styles.watchOptionsText}>View watch options on TMDB</Text>
                   <Ionicons name="open-outline" size={16} color={colors.gold} />
                 </PressScale>
               ) : null}
@@ -904,7 +568,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
           ) : (
             <>
               <Fact label="First aired" value={formatDate(detail.firstAirDate)} />
-              <Fact label="Last aired" value={detail.lastAirDate ? formatDate(detail.lastAirDate) : 'Ongoing'} />
+              <Fact label="Last aired" value={unreleased ? null : formatDate(detail.lastAirDate)} />
               <Fact label="Seasons" value={detail.numberOfSeasons ? String(detail.numberOfSeasons) : null} />
               <Fact label="Episodes" value={detail.numberOfEpisodes ? String(detail.numberOfEpisodes) : null} />
               <Fact label="Episode length" value={episodeLength} />
@@ -1121,9 +785,8 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel={entry?.favorite ? 'Remove from favourites' : 'Add to favourites'}
-                accessibilityState={{ selected: !!entry?.favorite, disabled: actionBusy }}
+                accessibilityState={{ selected: !!entry?.favorite }}
                 haptic="selection"
-                disabled={actionBusy}
                 onPress={() => void onFavorite()}
                 style={[detailStyles.iconButton, entry?.favorite && styles.glassButtonActive]}>
                 <Animated.View
@@ -1195,7 +858,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
               icon={libraryUnavailable ? 'refresh-outline' : titleStatus === 'watchlist' ? 'bookmark' : 'bookmark-outline'}
               label={libraryUnavailable ? 'Retry library' : 'Watchlist'}
               active={!libraryUnavailable && titleStatus === 'watchlist'}
-              disabled={!libraryUnavailable && (titleStatus === 'watched' || actionBusy)}
+              disabled={!libraryUnavailable && titleStatus === 'watched'}
               pending={actionsLoading}
               onPress={() => void (libraryUnavailable ? refreshLibrary() : onWatchlist())}
             />
@@ -1225,7 +888,7 @@ export default function TitleScreen({ mediaType, id, initialSeason }: {
                   icon={!libraryUnavailable && manuallyWatched ? 'checkmark-circle' : 'checkmark-circle-outline'}
                   label={isMovie ? 'Watched' : 'Whole show'}
                   active={!libraryUnavailable && manuallyWatched}
-                  disabled={actionBusy || libraryUnavailable}
+                  disabled={libraryUnavailable}
                   pending={actionsLoading}
                   onPress={() => void onWatched()}
                 />
@@ -1654,7 +1317,7 @@ const styles = StyleSheet.create({
   countryText: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10,
+    fontSize: 11.5,
   },
   collectionCard: {
     flexDirection: 'row',
@@ -1689,7 +1352,7 @@ const styles = StyleSheet.create({
   collectionMeta: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 12,
   },
   networkRow: { gap: 12, paddingRight: 20 },
   network: { width: 78, gap: 6, alignItems: 'center' },
@@ -1709,9 +1372,9 @@ const styles = StyleSheet.create({
   networkName: {
     color: colors.textFaint,
     fontFamily: fonts.medium,
-    fontSize: 9,
+    fontSize: 11.5,
     textAlign: 'center',
-    lineHeight: 12,
+    lineHeight: 15,
   },
   episodeCallout: {
     flexDirection: 'row',
@@ -1734,20 +1397,20 @@ const styles = StyleSheet.create({
   episodeCalloutBadgeText: {
     color: colors.gold,
     fontFamily: fonts.semibold,
-    fontSize: 10,
+    fontSize: 11,
     letterSpacing: 0.2,
   },
   episodeCalloutBody: { flex: 1, minWidth: 0, gap: 3 },
   episodeCalloutTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
   },
   episodeCalloutDate: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10,
+    fontSize: 12,
   },
   releaseBanner: {
     flexDirection: 'row',
@@ -1927,8 +1590,8 @@ const styles = StyleSheet.create({
   companyName: {
     color: colors.textSecondary,
     fontFamily: fonts.medium,
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 11.5,
+    lineHeight: 15,
   },
   communitySection: { gap: 24 },
   reviewToastWrap: {
@@ -1965,12 +1628,12 @@ const styles = StyleSheet.create({
   reviewToastTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 12.5,
+    fontSize: 13.5,
   },
   reviewToastBody: {
     color: colors.textFaint,
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 12,
   },
   reviewToastAction: {
     paddingHorizontal: 12,
@@ -1983,54 +1646,10 @@ const styles = StyleSheet.create({
   reviewToastActionText: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 10.5,
+    fontSize: 12.5,
   },
   similarWrap: { marginHorizontal: -20 },
-  seasonRow: { gap: 12 },
-  seasonCard: { width: 88, gap: 6 },
-  seasonPoster: {
-    height: 126,
-    borderRadius: radius.md,
-    overflow: 'hidden',
-    backgroundColor: colors.panel,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  seasonPosterActive: { borderColor: colors.gold },
-  seasonName: {
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 11.5,
-    lineHeight: 15,
-  },
-  seasonNameActive: { color: colors.gold },
-  seasonProgress: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-  },
-  seasonProgressCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 150, gap: 3 },
-  seasonProgressTitle: { color: colors.text, fontFamily: fonts.display, fontSize: 23, lineHeight: 26 },
-  episodeActionWrap: { maxWidth: '100%' },
-  episodeAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    minHeight: touchTarget,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-    backgroundColor: colors.goldTint,
-  },
-  episodeActionText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12.5, flexShrink: 1 },
-  episodeHint: { color: colors.textSecondary, fontFamily: fonts.body, fontSize: 12, lineHeight: 18 },
+  watchOptionsText: { color: colors.gold, fontFamily: fonts.semibold, fontSize: 12.5, flexShrink: 1 },
   inlineAction: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2046,49 +1665,4 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
   },
-  episodeList: { overflow: 'hidden' },
-  episodeToggleWrap: { alignSelf: 'center' },
-  episodeToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minHeight: touchTarget,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.goldBorder,
-  },
-  episodeToggleText: {
-    color: colors.gold,
-    fontFamily: fonts.semibold,
-    fontSize: 12,
-  },
-  episodeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 64,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  episodeDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  episodeNumber: { minWidth: 20, color: colors.textFaint, fontFamily: fonts.medium, fontSize: 12, fontVariant: ['tabular-nums'] },
-  episodeText: { flex: 1, minWidth: 0, gap: 3 },
-  episodeTitle: { color: colors.text, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19 },
-  episodeMeta: { color: colors.textFaint, fontFamily: fonts.body, fontSize: 11.5, lineHeight: 16 },
-  episodeSkeletonList: { gap: 8 },
-  episodeSkeletonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 11,
-    borderRadius: radius.md,
-    backgroundColor: colors.panel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  episodeSkeletonText: { flex: 1, gap: 5 },
 });

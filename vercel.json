@@ -1,6 +1,7 @@
 {
   "buildCommand": "npx expo export -p web",
   "outputDirectory": "dist/client",
+  "regions": ["sin1"],
   "functions": {
     "api/index.ts": {
       "includeFiles": "dist/server/**",

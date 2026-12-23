@@ -197,7 +197,7 @@ Original setup steps, for reference if a second app/key is ever needed:
    [`store-assets/LISTING.md`](store-assets/LISTING.md); upload
    `store-assets/play/icon-512.png`,
    `store-assets/play/feature-graphic-1024x500.png`, and screenshots
-   from `store-assets/play/mockups/` (or `play/screenshots/`).
+   from `store-assets/play/mockups/`.
 3. **Policy sections**: App access (no login needed — state that),
    Ads = none, Data safety + Content rating + Target audience drafts
    are in LISTING.md.
@@ -294,7 +294,7 @@ npx eas-cli@latest submit --platform ios --profile production
   npx eas-cli@latest metadata:push   # uses store-assets/store.config.json
   ```
   Upload screenshots from `store-assets/apple/iphone/mockups/` and
-  `store-assets/apple/ipad/mockups/` (iPad set is required because
+  an iPad set you still need to capture (required because
   `ios.supportsTablet` is true), complete the age-rating questionnaire
   (draft in store.config.json `apple.advisory`), set pricing
   (Free), and submit for review. Manual release is configured
@@ -318,14 +318,13 @@ npx eas-cli@latest submit --platform ios --profile production
 ## 8. Store assets — how they were made
 
 ```bash
-npm run store:assets    # PIL posters, feature graphic, Play icon, raw sets
+npm run store:assets    # store screenshots and feature graphic
 npm run store:icons     # icon/splash/adaptive-icon regeneration
 ```
 
 The committed store screenshots and mockups are the source of record.
-Capture replacement raw screenshots from native iOS/Android builds and
-place them in `store-assets/raw-captures/` before running
-`npm run store:assets`.
+To replace the app screens inside them, follow
+[`scripts/store-capture/README.md`](scripts/store-capture/README.md).
 
 ## 9. Repo-side verification (run before every release build)
 

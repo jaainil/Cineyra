@@ -6,6 +6,7 @@ import { getSettings } from '@/server/settings';
 
 import { deleteTvEntry, lockTvEntry } from '@/server/tv-progress';
 import { getWatchMinutes } from '@/server/watch-time';
+import { isUnreleased } from '@/server/validation';
 import { readVerdict, VERDICTS, type Verdict } from '@/lib/verdict';
 import { readVibes, VIBES, type Vibe } from '@/lib/vibes';
 import type {
@@ -29,6 +30,9 @@ function toIso(value: unknown): string {
 }
 
 export function mapEntry(row: Row): LibraryEntry {
+  // Older clients could mark a title watched before it came out. Never show
+  // that as watched: it also hid the control that would undo it.
+  const unreleased = isUnreleased(row.release_date);
   return {
     id: Number(row.id),
     movieId: Number(row.movie_id),
@@ -36,13 +40,13 @@ export function mapEntry(row: Row): LibraryEntry {
     title: row.title,
     posterPath: row.poster_path ?? null,
     releaseDate: row.release_date ?? null,
-    status: row.status === 'watched' ? 'watched' : 'watchlist',
+    status: row.status === 'watched' && !unreleased ? 'watched' : 'watchlist',
     ...(row.media_type === 'tv' && typeof row.tv_manually_watched === 'boolean'
-      ? { tvManuallyWatched: row.tv_manually_watched }
+      ? { tvManuallyWatched: row.tv_manually_watched && !unreleased }
       : {}),
     rating: row.rating === null || row.rating === undefined ? null : Number(row.rating),
     favorite: !!row.favorite,
-    watchedAt: row.watched_at ? toIso(row.watched_at) : null,
+    watchedAt: row.watched_at && !unreleased ? toIso(row.watched_at) : null,
     runtime:
       row.runtime_minutes === null || row.runtime_minutes === undefined
         ? null

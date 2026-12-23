@@ -4,7 +4,9 @@ import { decodeLibraryCursor, deleteEntry, ensureProfile, getLibrary, getLibrary
 import { invalidateRecommendations } from '@/server/recommendations';
 import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
-import { parseBoundedInt, readMediaType, readPosterPath, readReleaseDate, readTitle } from '@/server/validation';
+import {
+  isUnreleased, parseBoundedInt, readMediaType, readPosterPath, readReleaseDate, readTitle, unreleasedResponse,
+} from '@/server/validation';
 import { resolveCatalogTitle } from '@/server/tmdb';
 
 export async function GET(request: Request) {
@@ -122,6 +124,8 @@ export async function POST(request: Request) {
   // reachable, so a client cannot file arbitrary metadata (or inflated watch
   // time) under real ids in the feed.
   const canonical = await resolveCatalogTitle(mediaType, movieId);
+  const releaseDate = readReleaseDate(canonical?.releaseDate) ?? readReleaseDate(body.releaseDate);
+  if (body.status === 'watched' && isUnreleased(releaseDate)) return unreleasedResponse();
   let entry;
   try {
     entry = await saveEntry(userId, {
@@ -129,9 +133,7 @@ export async function POST(request: Request) {
       mediaType,
       title: canonical?.title ?? title,
       posterPath: canonical ? readPosterPath(canonical.posterPath) : readPosterPath(body.posterPath),
-      releaseDate: canonical?.releaseDate
-        ? readReleaseDate(canonical.releaseDate)
-        : readReleaseDate(body.releaseDate),
+      releaseDate,
       status: body.status,
       preserveWatched: body.preserveWatched === true,
       tvManuallyWatched: typeof body.tvManuallyWatched === 'boolean' ? body.tvManuallyWatched : undefined,

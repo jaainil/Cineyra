@@ -14,12 +14,11 @@ import {
 } from '@/components/detail/detail-layout';
 import { DiscoveryInput } from '@/components/ui/discovery-screen';
 import { EmptyState } from '@/components/ui/empty-state';
-import { PosterCard } from '@/components/ui/poster-card';
+import { LibraryPosterCard } from '@/components/ui/library-poster-card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { backdropUrl, colors, fonts, posterUrl, radius } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
-import { useLibrary } from '@/lib/library-context';
 import type { CollectionDetail } from '@/types/movie';
 
 export default function CollectionDetailScreen() {
@@ -28,7 +27,6 @@ export default function CollectionDetailScreen() {
   const { width } = useLayoutDimensions();
   const wide = width >= 720;
   const { columns, gap, cardWidth } = detailPosterGrid(width);
-  const { getEntry } = useLibrary();
   const [search, setSearch] = useState('');
   const query = useApi<CollectionDetail>(id ? `/api/collections/${encodeURIComponent(id)}` : null);
   const data = query.data;
@@ -172,7 +170,7 @@ export default function CollectionDetailScreen() {
         }
         renderItem={({ item }) => (
           <View style={styles.gridItem}>
-            <PosterCard movie={item} width={cardWidth} entry={getEntry(item.id)} />
+            <LibraryPosterCard movie={item} width={cardWidth} />
           </View>
         )}
       />

@@ -11,14 +11,15 @@ import {
   removeTvEpisodes,
   saveTvProgress,
 } from '@/server/tv-progress';
-import { readBoundedInt, readWatchDate } from '@/server/validation';
+import { isUnreleased, readBoundedInt, readWatchDate, unreleasedResponse } from '@/server/validation';
 import type { EpisodeProgressUpdate } from '@/types/tv';
 
 const DEFAULT_PROGRESS_LIMIT = 500;
 const MAX_PROGRESS_LIMIT = 2000;
+const MAX_EPISODE_BATCH = 500;
 
 async function getEpisodeUpdate(
-  userId: string, showId: number, season: number, episode?: number,
+  userId: string, showId: number, season: number, numbers?: number[],
 ): Promise<EpisodeProgressUpdate> {
   const sql = getSql();
   const [entries, episodes] = await sql.transaction([
@@ -29,7 +30,7 @@ async function getEpisodeUpdate(
     sql`select show_id as "showId", season, episode, watched_at as "watchedAt"
         from public.tv_episodes_watched
         where user_id = ${userId}::uuid and show_id = ${showId} and season = ${season}
-          and (${episode ?? null}::int is null or episode = ${episode ?? null}::int)`,
+          and (${numbers ?? null}::int[] is null or episode = any(${numbers ?? null}::int[]))`,
   ]);
   return {
     showId,
@@ -101,11 +102,18 @@ export async function POST(request: Request) {
   }
   const { season, episode, watched } = body;
   const isSeason = season !== undefined;
-  const isEpisode = episode !== undefined;
+  // `episodes` lets quick taps travel as one write. Those clients also send
+  // `episode`, so a server without batching never reads it as a whole season.
+  const requested: unknown = body.episodes ?? (episode === undefined ? undefined : [episode]);
+  const isEpisode = requested !== undefined;
   if ((isSeason && (!Number.isInteger(season) || season < 0 || season > 9999)) ||
-      (isEpisode && (!isSeason || !Number.isInteger(episode) || episode < 1 || episode > 9999))) {
+      (isEpisode && (!isSeason || !Array.isArray(requested) || !requested.length ||
+        requested.length > MAX_EPISODE_BATCH ||
+        requested.some((number) => !Number.isInteger(number) || number < 1 || number > 9999)))) {
     return Response.json({ error: 'Invalid season or episode' }, { status: 400 });
   }
+
+  const numbers = requested as number[] | undefined;
 
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
@@ -116,7 +124,7 @@ export async function POST(request: Request) {
   const date = watchDate?.date;
   try {
     if (watched) {
-      const episodes = isSeason ? await getSeason(id, season) : [];
+      const [episodes, show] = await Promise.all([isSeason ? getSeason(id, season) : [], getShow(id)]);
       if (episodes === null) {
         return Response.json(
           { error: 'Season not found' },
@@ -124,26 +132,27 @@ export async function POST(request: Request) {
         );
       }
       const available = episodes.filter((item) =>
-        item.airDate && item.airDate <= (date ?? today) && (!isEpisode || item.number === episode)
+        item.airDate && item.airDate <= (date ?? today) && (!numbers || numbers.includes(item.number))
       );
-      if (isSeason && !available.length) {
-        return Response.json({ error: 'No matching episodes had aired by that watch date.' }, { status: 400 });
-      }
-      const show = await getShow(id);
       if (!show) {
         return Response.json(
           { error: 'Series not found' },
           { status: 404, headers: { 'Cache-Control': 'no-store' } }
         );
       }
+      // Also covers specials that aired before the series itself premieres.
+      if (isUnreleased(show.releaseDate, now)) return unreleasedResponse();
+      if (isSeason && !available.length) {
+        return Response.json({ error: 'No matching episodes had aired by that watch date.' }, { status: 400 });
+      }
       await saveTvProgress(userId, show, watchDate?.watchedAt ?? null, season, available);
     } else if (isSeason) {
-      await removeTvEpisodes(userId, id, season, episode);
+      await removeTvEpisodes(userId, id, season, numbers);
     } else {
       await deleteTvEntry(userId, id);
     }
     const result = isSeason && body.response === 'episode-update'
-      ? await getEpisodeUpdate(userId, id, season, episode)
+      ? await getEpisodeUpdate(userId, id, season, numbers)
       : await getTvProgressPage(userId, { showId: id, limit: MAX_PROGRESS_LIMIT });
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {

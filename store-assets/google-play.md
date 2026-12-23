@@ -54,6 +54,21 @@ Free to use. No ads. No subscriptions.
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 ```
 
+## What's new: 1.5.0
+
+```
+Cineyra 1.5 is a lot faster.
+
+• Marking a movie or episode as watched now shows right away
+• Tick off a bunch of episodes quickly without the app lagging
+• New season progress bar, so you can see how much is left
+• Shows that aren't out yet can no longer be marked as watched
+• Better movie picks. Films you keep skipping show up less
+• Easier to read text on movie and series pages
+
+Found a bug? Write to support@altctrlai.com
+```
+
 ## What's new — 1.0.0 (versionCode 11)
 
 ```
@@ -80,7 +95,6 @@ Declarations (data safety, content rating, app access, ads/IAP) are in
 | --- | --- |
 | App icon | `play/icon-512.png` (512×512) |
 | Feature graphic | `play/feature-graphic-1024x500.png` (1024×500) |
-| Phone screenshots (recommended) | `play/mockups/01-home.png` … `08-sign-in.png` (1080×1920) |
-| Phone screenshots (exact UI) | `play/screenshots/01-home.png` … `08-sign-in.png` (1080×1920) |
+| Phone screenshots | `play/mockups/01…07-*.png` (1080×1920) |
 
 Screenshot order and captions: see [`LISTING.md`](./LISTING.md#screenshot-order--captions).

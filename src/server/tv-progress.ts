@@ -97,14 +97,14 @@ export async function saveTvProgress(
   await invalidateProfile(userId);
 }
 
-export async function removeTvEpisodes(userId: string, showId: number, season: number, episode?: number) {
+export async function removeTvEpisodes(userId: string, showId: number, season: number, episodes?: number[]) {
   const sql = getSql();
   await sql.transaction([
     lockTvEntry(sql, userId, showId),
     sql`
       delete from public.tv_episodes_watched
       where user_id = ${userId}::uuid and show_id = ${showId} and season = ${season}
-        and (${episode ?? null}::int is null or episode = ${episode ?? null}::int)
+        and (${episodes ?? null}::int[] is null or episode = any(${episodes ?? null}::int[]))
     `,
     sql`
       update public.entries e set status = 'watchlist', watched_at = null

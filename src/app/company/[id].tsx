@@ -12,14 +12,13 @@ import {
   detailStyles,
 } from '@/components/detail/detail-layout';
 import { EmptyState } from '@/components/ui/empty-state';
-import { PosterCard } from '@/components/ui/poster-card';
+import { LibraryPosterCard } from '@/components/ui/library-poster-card';
 import { PressScale } from '@/components/ui/press-scale';
 import { Skeleton } from '@/components/ui/skeleton';
 import { colors, fonts, posterUrl, radius, touchTarget } from '@/constants/tokens';
 import { useApi } from '@/hooks/use-api';
 import { useLayoutDimensions } from '@/hooks/use-layout-dimensions';
 import { countryName } from '@/lib/format';
-import { useLibrary } from '@/lib/library-context';
 import type { CompanyDetail } from '@/types/movie';
 
 export default function CompanyScreen() {
@@ -30,7 +29,6 @@ export default function CompanyScreen() {
   const wide = width >= 720;
   const stacked = !wide && fontScale >= 1.4;
   const { columns, gap, cardWidth } = detailPosterGrid(width);
-  const { getEntry } = useLibrary();
   const query = useApi<CompanyDetail>(
     Number.isSafeInteger(companyId) && companyId > 0 ? `/api/companies/${companyId}` : null
   );
@@ -164,7 +162,7 @@ export default function CompanyScreen() {
         }
         renderItem={({ item }) => (
           <View style={styles.gridItem}>
-            <PosterCard movie={item} width={cardWidth} entry={getEntry(item.id)} />
+            <LibraryPosterCard movie={item} width={cardWidth} />
           </View>
         )}
       />

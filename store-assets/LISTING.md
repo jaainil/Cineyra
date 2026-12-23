@@ -102,20 +102,18 @@ build servers.
 
 ## Screenshot order & captions
 
-Upload in this order on both stores (Play: mockups or exact-UI screenshots;
-Apple: mockups recommended). Captions match the headlines baked into the
-mockup set:
+Upload in this order on both stores. Captions match the headlines in the
+images; the full spec is in [`SCREENSHOT-BRIEF.md`](./SCREENSHOT-BRIEF.md).
 
 | # | File | Caption |
 | --- | --- | --- |
-| 1 | `01-home` | Cinema that understands you — trending, upcoming & top-rated for your country |
-| 2 | `02-movie` | Every film, beautifully told — cast, streaming, box office & community verdicts |
-| 3 | `03-discover` | Find your next obsession — search, shuffle & browse films and series |
-| 4 | `04-mood-match` | Not sure what to watch? Pick a feeling — get tonight's lineup |
-| 5 | `05-library` | Your life, in frames — watchlist, watched, favourites & ratings |
-| 6 | `06-feed` | Honest takes, real members — community reviews & verdicts, from Bakwaas to Perfection |
-| 7 | `07-profile` | Taste DNA — the shape of your film brain |
-| 8 | `08-sign-in` | Stay for the credits — your free film diary in seconds |
+| 1 | `01-movie-tv-diary` | Movie lovers, track everything you watch |
+| 2 | `02-watched-it-logged` | One rating in. Full diary out. |
+| 3 | `03-taste-dna` | This is your movie DNA |
+| 4 | `04-mood-match` | Pick a mood. Get a film. |
+| 5 | `05-never-miss-premiere` | See what drops in your country |
+| 6 | `06-reviews-say-it-straight` | Bakwaas or Perfection? Know fast. |
+| 7 | `07-free-no-ads-offline` | No ads. No subscriptions. Free. |
 
 ## Google Play declarations (draft answers — confirm before submitting)
 
@@ -186,30 +184,12 @@ npm run store:assets    # python3 scripts/generate-store-assets.py
 npm run store:icons     # python3 scripts/generate-brand-icons.py
 ```
 
-| Asset | Path | Size | Used for |
-| --- | --- | --- | --- |
-| Raw phone captures | `raw-captures/phone/*.png` | 1080×1920 | Source for all posters |
-| Raw tablet captures | `raw-captures/tablet/*.png` | 2048×2732 | iPad raw screenshots |
-| Play icon | `play/icon-512.png` | 512×512 | Play Console store listing icon |
-| Feature graphic | `play/feature-graphic-1024x500.png` | 1024×500 | Play Console feature graphic (required) |
-| Play mockups (device) | `play/mockups/*.png` | 1080×1920 | **Recommended Play screenshots** (iPhone-frame posters via the `mobile-app` skill template) |
-| Play mockups (flat) | `play/mockups-flat/*.png` | 1080×1920 | Alternative flat-frame posters |
-| Play raw screenshots | `play/screenshots/*.png` | 1080×1920 | Exact app captures (safest for strict review) |
-| Apple iPhone mockups | `apple/iphone/mockups/*.png` | 1320×2868 | **Recommended App Store 6.9" screenshots** |
-| Apple iPhone raw | `apple/iphone/screenshots/*.png` | 1320×2868 | Exact captures padded to 6.9" |
-| Apple iPad mockups | `apple/ipad/mockups/*.png` | 2048×2732 | App Store iPad 13" screenshots (required: `supportsTablet: true`) |
-| Apple iPad raw | `apple/ipad/screenshots/*.png` | 2048×2732 | Exact iPad captures |
-| F-Droid metadata | `fdroid/com.juhenza.cineyra.yml` | — | F-Droid submission (see `fdroid/README.md`) |
+| Asset | Path | Size |
+| --- | --- | --- |
+| App captures (source for the mockups) | `captures/*.png` | 1080×2400 |
+| Play feature graphic | `play/feature-graphic-1024x500.png` | 1024×500 |
+| Play phone screenshots | `play/mockups/*.png` | 1080×1920 |
+| App Store iPhone 6.9" screenshots | `apple/iphone/mockups/*.png` | 1320×2868 |
 
-Apple requires at least 2 screenshots per size; Play requires at least 2
-phone screenshots (exact app screenshots recommended by Google — the device
-mockups contain unmodified app screens inside the frame, the raw set is the
-no-frame fallback).
-
-Raw captures are taken from native iOS/Android builds using fixture API
-data built from the real bundled TMDB catalog (`src/data/catalog.json`).
-Re-capture them after UI changes that affect these screens.
-
-Git note: `raw-captures/` and the `mockups-flat/` alternates are
-gitignored intermediates (regenerate with the commands above); the
-primary mockup/screenshot sets are committed.
+**Still missing:** iPad 13" screenshots. Apple requires them while
+`supportsTablet` is `true`; capture them on an iPad or turn tablet support off.

@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Chip } from '@/components/ui/chip';
 import { DiscoveryHeading, DiscoveryInput, discoveryStyles } from '@/components/ui/discovery-screen';
 import { EmptyState } from '@/components/ui/empty-state';
-import { PosterCard } from '@/components/ui/poster-card';
+import { LibraryPosterCard } from '@/components/ui/library-poster-card';
 import { PressScale } from '@/components/ui/press-scale';
 import { PosterGridSkeleton } from '@/components/ui/skeleton';
 import { colors, fonts, posterUrl, radius, spacing, touchTarget } from '@/constants/tokens';
@@ -28,7 +28,6 @@ import { api } from '@/lib/api';
 import { appendMorePage, createLoadMoreGate, discoverFilterKey } from '@/lib/discover-race';
 import { useAccountData } from '@/lib/account-data';
 import { useAuth } from '@/lib/auth-context';
-import { useLibrary } from '@/lib/library-context';
 import { offlineHome, offlineMovies, offlineSearch } from '@/lib/offline';
 import { useTabVisited } from '@/hooks/use-tab-visited';
 import { logRecommendationImpressions } from '@/lib/recommendations';
@@ -73,7 +72,6 @@ function DiscoverContent() {
   const [containerWidth, setContainerWidth] = useState<number>();
   const width = containerWidth ?? windowWidth;
   const { user } = useAuth();
-  const { getEntryFor } = useLibrary();
   const { recommendations } = useAccountData();
 
   const [query, setQuery] = useState('');
@@ -603,13 +601,12 @@ function DiscoverContent() {
           </View>
         }
         renderItem={({ item }) => (
-          <PosterCard
+          <LibraryPosterCard
             movie={displayMovie(item)}
             mediaType={item.mediaType}
             width={cardWidth}
             typeLabel={item.mediaType === 'tv' ? 'Series' : undefined}
             reason={showForYou && 'reason' in item ? item.reason : undefined}
-            entry={getEntryFor(item.mediaType, item.id)}
             onPress={() => router.push(`/${item.mediaType}/${item.id}`)}
           />
         )}

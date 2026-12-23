@@ -100,8 +100,7 @@ machine-readable push file [`store.config.json`](./store.config.json)
 
 | Asset | Path |
 | --- | --- |
-| iPhone 6.9" screenshots (recommended) | `apple/iphone/mockups/01-home.png` … `08-sign-in.png` (1320×2868) |
-| iPhone 6.9" screenshots (exact UI) | `apple/iphone/screenshots/01-home.png` … `08-sign-in.png` |
-| iPad 13" screenshots (required: `supportsTablet: true`) | `apple/ipad/mockups/` and `apple/ipad/screenshots/` (01, 02, 03, 06) |
+| iPhone 6.9" screenshots | `apple/iphone/mockups/01…07-*.png` (1320×2868) |
+| iPad 13" screenshots (required: `supportsTablet: true`) | Not made yet |
 
 Screenshot order and captions: see [`LISTING.md`](./LISTING.md#screenshot-order--captions).

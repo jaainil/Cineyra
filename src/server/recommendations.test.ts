@@ -30,6 +30,7 @@ beforeEach(() => {
   });
   vi.mocked(data.getCommunityFeatures).mockResolvedValue({ moods: new Map(), craft: new Map() });
   vi.mocked(data.getRecommendationExclusions).mockResolvedValue({ excluded: new Set(), saved: new Set() });
+  vi.mocked(data.getRecentExposure).mockResolvedValue(new Map());
   vi.mocked(tmdb.discoverMoviePool).mockResolvedValue([]);
   vi.mocked(tmdb.getTrendingMoviePool).mockResolvedValue([]);
 });
@@ -133,5 +134,58 @@ describe('recommendation pipeline', () => {
       filters.with_genres === 53 && !filters.with_original_language
     );
     expect(genreCalls).toHaveLength(1);
+  });
+
+  function lineup(feed: Awaited<ReturnType<typeof getPersonalizedRecommendations>>) {
+    return [feed.hero, ...feed.rails.flatMap((rail) => rail.movies), ...(feed.reserve ?? [])]
+      .map((movie) => movie?.id);
+  }
+
+  it('demotes titles that keep being shown and ignored', async () => {
+    const pool = [candidate(900_011, 53), candidate(900_012, 53)];
+    vi.mocked(tmdb.discoverMoviePool).mockResolvedValue(pool);
+    const fresh = lineup(await getPersonalizedRecommendations('viewer'));
+    expect(fresh.indexOf(900_011)).toBeLessThan(fresh.indexOf(900_012));
+
+    vi.mocked(data.getRecentExposure).mockResolvedValue(new Map([[900_011, 6]]));
+    const tired = lineup(await getPersonalizedRecommendations('viewer'));
+    expect(tired).toContain(900_012);
+    const position = tired.indexOf(900_011);
+    expect(position === -1 || position > tired.indexOf(900_012)).toBe(true);
+  });
+
+  it('still answers when exposure history is unavailable', async () => {
+    vi.mocked(data.getRecentExposure).mockRejectedValue(new Error('database unavailable'));
+    expect((await getPersonalizedRecommendations('viewer')).personalized).toBe(true);
+  });
+
+  it('ranks a film several liked films agree on above a single match', async () => {
+    const at = new Date().toISOString();
+    const liked = [900_021, 900_022, 900_023];
+    vi.mocked(data.getRecommendationInputs).mockResolvedValue({
+      taste, feedback: [], watchlist: [], starterMovieIds: [], starterAt: undefined,
+      signals: liked.map((movie_id) => ({
+        movie_id, source: 'library' as const, status: 'watched' as const, rating: 8, favorite: false,
+        verdict: null, vibes: null, genre_ratings: null, at,
+      })),
+    });
+    vi.mocked(tmdb.getMovieSummary).mockImplementation(async (id) => candidate(id, 18));
+    const single = candidate(900_031, 18);
+    const agreed = candidate(900_032, 18);
+    vi.mocked(tmdb.getMovieRecommendationPool).mockImplementation(async (id) =>
+      id === liked[0] ? [single, agreed] : [agreed]);
+
+    const ids = lineup(await getPersonalizedRecommendations('viewer'));
+    expect(ids).toContain(agreed.id);
+    const position = ids.indexOf(single.id);
+    expect(position === -1 || position > ids.indexOf(agreed.id)).toBe(true);
+  });
+
+  it('never recommends a film that is not out yet', async () => {
+    const upcoming = { ...candidate(900_041, 53), releaseDate: '9999-01-01', voteAverage: 10 };
+    vi.mocked(tmdb.discoverMoviePool).mockResolvedValue([upcoming, candidate(900_042, 53)]);
+    const ids = lineup(await getPersonalizedRecommendations('viewer'));
+    expect(ids).toContain(900_042);
+    expect(ids).not.toContain(upcoming.id);
   });
 });

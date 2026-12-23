@@ -33,7 +33,8 @@ import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useAccountData } from '@/lib/account-data';
 import { useAuth } from '@/lib/auth-context';
 import { formatScore, releaseYear } from '@/lib/format';
-import { useLibrary } from '@/lib/library-context';
+import { useLibraryActions, useLibraryEntry, useLibrarySelector } from '@/lib/library-context';
+import type { LibraryState } from '@/lib/library-store';
 import { useTabScrollToTop } from '@/lib/tab-scroll';
 import { offlineHome, resolveHomeFeed } from '@/lib/offline';
 import type { FeedbackAction } from '@/lib/recommendation-feedback';
@@ -45,6 +46,7 @@ import type {
   HomeSectionSource,
   InterestFeed,
   InterestWindow,
+  LibraryEntry,
   MovieSummary,
   RecommendationMovie,
   Review,
@@ -82,11 +84,27 @@ function regionalSectionVisible(
   return loading || !verified || movies.length > 0;
 }
 
+function latestWatchlistEntry({ entries }: LibraryState) {
+  let latest: LibraryEntry | undefined;
+  for (const entry of Object.values(entries)) {
+    if (entry.status === 'watchlist' && (!latest || entry.updatedAt > latest.updatedAt)) latest = entry;
+  }
+  return latest;
+}
+
+function countWatchlist({ entries }: LibraryState) {
+  return Object.values(entries).reduce((count, entry) => count + (entry.status === 'watchlist' ? 1 : 0), 0);
+}
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { height, width } = useLayoutDimensions();
   const { user, isLoading: authLoading } = useAuth();
-  const { entries, getEntry, toggleWatchlist, refresh: refreshLibrary, hasLoaded, loadError } = useLibrary();
+  const { toggleWatchlist, refresh: refreshLibrary } = useLibraryActions();
+  const hasLoaded = useLibrarySelector((state) => state.hasLoaded);
+  const loadError = useLibrarySelector((state) => state.loadError);
+  const latestSaved = useLibrarySelector(latestWatchlistEntry);
+  const watchlistCount = useLibrarySelector(countWatchlist);
 
   const { profile, recommendations, refreshRecommendations } = useAccountData();
   const selectedCountry = profile?.taste?.country ?? recommendations?.taste?.country;
@@ -141,21 +159,18 @@ export default function HomeScreen() {
   const trendingLead = data.trending[0];
   const hero = personalized?.hero ?? trendingLead ?? data.popular[0] ?? offlineHome.trending[0];
   const heroIsTrendingLead = !personalized?.hero && !!trendingLead;
-  const entry = user && hero ? getEntry(hero.id) : undefined;
+  const entry = useLibraryEntry('movie', hero?.id ?? 0);
   const inWatchlist = entry?.status === 'watchlist';
   const isWatched = entry?.status === 'watched';
   const libraryPending = authLoading || (!!user && !hasLoaded && !loadError);
   const libraryUnavailable = !!user && !hasLoaded && !!loadError;
   const taste = profile?.taste ?? recommendations?.taste;
   const showTasteSetup = !personalized && !!(profile || recommendations) && !taste?.onboardingCompleted;
-  const watchlist = useMemo(
-    () => Object.values(entries)
-      .filter((item) => item.status === 'watchlist')
-      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
-    [entries]
-  );
-  const latestSaved = user ? watchlist[0] : undefined;
 
+  const trendingMovies = useMemo(
+    () => heroIsTrendingLead ? data.trending.slice(1) : data.trending,
+    [data.trending, heroIsTrendingLead],
+  );
   const talkMovies = useMemo(
     () =>
       interest.data?.movies ??
@@ -379,7 +394,6 @@ export default function HomeScreen() {
   const watchlistLabel = libraryUnavailable ? 'Retry' : actionBusy ? 'Updating…' : isWatched ? 'Watched' : inWatchlist ? 'Saved' : 'Save';
   const heroYear = hero.releaseDate ? releaseYear(hero.releaseDate) : null;
   const heroScore = hero.voteAverage > 0;
-  const trendingMovies = heroIsTrendingLead ? data.trending.slice(1) : data.trending;
   const feedLoading = authLoading || feed.isLoading;
   const nowPlayingVisible = regionalSectionVisible(
     data.sections?.nowPlaying,
@@ -447,7 +461,7 @@ export default function HomeScreen() {
                   icon="bookmark-outline"
                   artwork={posterUrl(latestSaved.posterPath, 'w185')}
                   title="Your watchlist"
-                  detail={`${watchlist.length} saved · ${latestSaved.title}`}
+                  detail={`${watchlistCount} saved · ${latestSaved.title}`}
                   onPress={() => router.navigate('/library?segment=watchlist')}
                 />
               ) : null}

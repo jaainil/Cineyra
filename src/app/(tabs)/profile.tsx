@@ -40,14 +40,14 @@ import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/lib/auth-context';
 import { formatWatchTime } from '@/lib/format';
 import { entryToMovie } from '@/lib/movie-utils';
-import { useLibrary } from '@/lib/library-context';
+import { useLibraryActions } from '@/lib/library-context';
 import { useTabScrollToTop } from '@/lib/tab-scroll';
 import type { Review, TasteDnaBar } from '@/types/movie';
 
 export default function ProfileScreen() {
   const { user, signOut, isLoading: authLoading } = useAuth();
   const insets = useSafeAreaInsets();
-  const { refresh: refreshLibrary } = useLibrary();
+  const { refresh: refreshLibrary } = useLibraryActions();
   const { profile, profileLoading, profileError, recommendations, refreshProfile } = useAccountData();
   const reducedMotion = useReducedMotion();
   const editEntering = useMemo(
@@ -405,7 +405,7 @@ export default function ProfileScreen() {
         <View style={styles.dnaCard}>
           <View style={styles.dnaHeader}>
             <View style={styles.dnaHeaderText}>
-              <Text style={styles.dnaTitle}>What your ratings say</Text>
+              <Text style={styles.dnaTitle}>Your Taste DNA</Text>
             </View>
             <View style={styles.dnaScore}>
               <Text style={styles.dnaScoreValue}>{Math.round(tasteDna.confidence * 100)}%</Text>

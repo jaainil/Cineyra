@@ -1,7 +1,7 @@
 import { VIBES } from '@/lib/vibes';
 import type { RecommendationCompany, RecommendationContext } from '@/types/movie';
 
-export const MODEL_VERSION = 'taste-engine-v2.1';
+export const MODEL_VERSION = 'taste-engine-v2.2';
 
 export type CommunityMood = { counts: Map<string, number>; reviewerCount: number };
 

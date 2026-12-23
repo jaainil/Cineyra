@@ -15,7 +15,7 @@ import {
 import { enforceRateLimit } from '@/server/rate-limit';
 import { apiError } from '@/server/log';
 import {
-  parseBoundedInt, readMediaType, readPosterPath, readReleaseDate, readTitle, readWatchDate,
+  isUnreleased, parseBoundedInt, unreleasedResponse, readMediaType, readPosterPath, readReleaseDate, readTitle, readWatchDate,
 } from '@/server/validation';
 import { resolveCatalogTitle } from '@/server/tmdb';
 
@@ -156,6 +156,9 @@ export async function POST(request: Request) {
   }
 
   const canonical = await resolveCatalogTitle(mediaType, movieId);
+  const releaseDate = readReleaseDate(canonical?.releaseDate) ?? readReleaseDate(body.releaseDate);
+  // A review files the title as watched, so it follows the same release rule.
+  if (isUnreleased(releaseDate)) return unreleasedResponse();
   let review: Awaited<ReturnType<typeof saveReview>>;
   try {
     review = await saveReview(userId, {
@@ -172,9 +175,7 @@ export async function POST(request: Request) {
         ? body.taggedUserIds.filter((id: unknown): id is string => typeof id === 'string').slice(0, 10)
         : undefined,
       posterPath: canonical ? readPosterPath(canonical.posterPath) : readPosterPath(body.posterPath),
-      releaseDate: canonical?.releaseDate
-        ? readReleaseDate(canonical.releaseDate)
-        : readReleaseDate(body.releaseDate),
+      releaseDate,
     });
   } catch (error) {
     return apiError(request, 'reviews.create', error);

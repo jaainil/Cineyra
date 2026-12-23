@@ -3,7 +3,8 @@ import { INDUSTRY_BY_KEY } from '@/constants/industries';
 import { languageLabel } from '@/constants/taste';
 import type { MovieSummary, TasteProfile } from '@/types/movie';
 
-export const EMBEDDING_DIM = 128;
+/** Wide enough that unrelated words rarely share a slot. Vectors are never stored. */
+export const EMBEDDING_DIM = 512;
 
 const STOPWORDS = new Set([
   'the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'with', 'is', 'are',

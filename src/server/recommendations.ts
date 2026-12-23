@@ -9,6 +9,7 @@ import { VIBES, type Vibe } from '@/lib/vibes';
 import { cosine, embedMovie, embedText, tasteText, weightedAverageVectors } from '@/server/embeddings';
 import {
   getCommunityFeatures,
+  getRecentExposure,
   getRecommendationExclusions,
   getRecommendationInputs,
   type WatchlistSeed,
@@ -17,6 +18,7 @@ import {
   recordContextualImpressionReceipt,
   recordFeedImpressionReceipt,
 } from '@/server/recommendation-impressions';
+import { isUnreleased } from '@/server/validation';
 import { MODEL_VERSION, type CommunityMood } from '@/server/recommendation-types';
 import {
   affinity,
@@ -51,6 +53,8 @@ type Candidate = {
   filmmakerName: string | null;
   seed: Seed | null;
   seedAffinity: number;
+  /** Evidence per liked film that led here; agreement between films adds up. */
+  seedVotes: Map<number, number>;
   poolStrength: number;
   sources: Set<string>;
 };
@@ -78,6 +82,7 @@ type Parts = {
   contextMood: number;
   company: number;
   region: number;
+  fatigue: number;
 };
 
 type Scored = {
@@ -89,6 +94,10 @@ type Scored = {
 
 const CANDIDATE_DEADLINE_MS = 3500;
 const MAX_POOL_CONCURRENCY = 8;
+/** Liked films whose TMDB neighbours are fetched for one lineup. */
+const MAX_SIMILAR_SEEDS = 5;
+/** Showings on separate days before an ignored title is fully demoted. */
+const FATIGUE_DAYS = 5;
 const RECOMMENDATION_CACHE_TTL_SECONDS = 30 * 60;
 const RECOMMENDATION_REVISION_TTL_SECONDS = 30 * 24 * 60 * 60;
 const catalogById = new Map(offlineMovies.map((movie) => [movie.id, movie]));
@@ -115,6 +124,7 @@ const WEIGHTS = {
   region: 0.025,
   dislike: 0.18,
   negative: 0.14,
+  fatigue: 0.12,
   explorationScale: 0.13,
 } as const;
 function clamp01(value: number) {
@@ -282,10 +292,11 @@ function scoreCandidates(input: {
   recentLikes: Seed[];
   communityVibes: Map<number, CommunityMood>;
   genreCraft: Map<number, Map<string, { score: number; count: number }>>;
+  exposure: Map<number, number>;
   country: string;
   context?: RecommendationContext;
 }) {
-  const { candidates, profile, taste, liked, disliked, recentLikes, communityVibes, genreCraft, country, context } = input;
+  const { candidates, exposure, profile, taste, liked, disliked, recentLikes, communityVibes, genreCraft, country, context } = input;
   const explicitGenres = new Set(taste?.genres.map((genre) => genre.id) ?? []);
   const onboardingWeight = 10 / (10 + profile.behaviorCount);
   const activeMoods = [...new Set([
@@ -330,7 +341,7 @@ function scoreCandidates(input: {
     const { movie } = candidate;
     const vector = embedMovie(movie);
     // Ignore low similarities from collisions in the inexpensive hashed vectors.
-    const similarity = (other: number[]) => clamp01((cosine(vector, other) - 0.12) / 0.88);
+    const similarity = (other: number[]) => clamp01((cosine(vector, other) - 0.06) / 0.94);
     const content = Math.max(
       similarity(explicitVector) * 0.55 * onboardingWeight,
       ...profileVectors.map((interest) => similarity(interest.vector) * interest.strength)
@@ -397,6 +408,8 @@ function scoreCandidates(input: {
       contextMood: moodMatch?.score ?? 0,
       company,
       region: candidate.sources.has('regional') || movie.originCountry?.includes(country) ? 1 : 0,
+      // The first showing is free; each further ignored day pushes it down.
+      fatigue: clamp01(((exposure.get(movie.id) ?? 0) - 1) / (FATIGUE_DAYS - 1)),
     };
 
     const base =
@@ -416,7 +429,8 @@ function scoreCandidates(input: {
       parts.novelty * exploration +
       parts.pool * WEIGHTS.pool -
       parts.dislike * WEIGHTS.dislike -
-      parts.negative * WEIGHTS.negative +
+      parts.negative * WEIGHTS.negative -
+      parts.fatigue * WEIGHTS.fatigue +
       parts.region * WEIGHTS.region;
     const score = base + parts.contextMood * 0.42 + parts.company * 0.08;
     return {
@@ -433,13 +447,17 @@ function selectDiverse(items: Scored[], limit: number) {
   const languages = new Map<string, number>();
   const genres = new Map<number, number>();
   const filmmakers = new Map<string, number>();
+  // Similarity to the closest title already picked, so one lineup does not
+  // fill up with near-identical films that share different genre labels.
+  const closeness = new Map<Scored, number>();
   function adjustedScore(item: Scored) {
     const { genreIds, originalLanguage } = item.movie;
     const genreCount = genres.get(genreIds[0]) ?? 0;
     const languageCount = languages.get(originalLanguage) ?? 0;
     const filmmakerCount = filmmakers.get(item.candidate.filmmakerName ?? '') ?? 0;
     return item.score - Math.min(0.045, genreCount * 0.012)
-      - Math.min(0.03, languageCount * 0.006) - Math.min(0.025, filmmakerCount * 0.012);
+      - Math.min(0.03, languageCount * 0.006) - Math.min(0.025, filmmakerCount * 0.012)
+      - (closeness.get(item) ?? 0) * 0.08;
   }
   while (selected.size < Math.min(limit, items.length)) {
     let best: Scored | undefined;
@@ -453,6 +471,11 @@ function selectDiverse(items: Scored[], limit: number) {
     }
     if (!best) break;
     selected.add(best);
+    const picked = embedMovie(best.movie);
+    for (const item of items) {
+      if (selected.has(item)) continue;
+      closeness.set(item, Math.max(closeness.get(item) ?? 0, cosine(picked, embedMovie(item.movie))));
+    }
     const { genreIds, originalLanguage } = best.movie;
     const filmmaker = best.candidate.filmmakerName;
     languages.set(originalLanguage, (languages.get(originalLanguage) ?? 0) + 1);
@@ -547,8 +570,10 @@ async function buildCandidates(input: {
     const { industryKey, filmmakerName, seed, strength = 1, source } = options;
     const seedWeight = seed ? seedStrength(seed.signal) : 0;
     if (poolDeadlinePassed || poolSignal.aborted) return;
-    for (const movie of movies) {
+    for (const [index, movie] of movies.entries()) {
       if (!Number.isInteger(movie.id) || movie.id < 1 || movie.id > 2_147_483_647 || !movie.posterPath) continue;
+      // Recommend what can be watched tonight; upcoming films have the calendar.
+      if (isUnreleased(movie.releaseDate)) continue;
       if (movie.voteCount < 60 && !seed && !filmmakerName) continue;
       const candidate = candidates.get(movie.id) ?? {
         movie,
@@ -556,6 +581,7 @@ async function buildCandidates(input: {
         filmmakerName: null,
         seed: null,
         seedAffinity: 0,
+        seedVotes: new Map<number, number>(),
         poolStrength: 0,
         sources: new Set<string>(),
       };
@@ -566,10 +592,16 @@ async function buildCandidates(input: {
       if (filmmakerName && (!candidate.filmmakerName || filmmakerName < candidate.filmmakerName)) {
         candidate.filmmakerName = filmmakerName;
       }
-      if (seed && (seedWeight > candidate.seedAffinity ||
-        (seedWeight === candidate.seedAffinity && seed.movie.id < (candidate.seed?.movie.id ?? Infinity)))) {
-        candidate.seed = seed;
-        candidate.seedAffinity = seedWeight;
+      if (seed) {
+        // TMDB lists the closest matches first.
+        const vote = seedWeight * (1 - 0.4 * index / movies.length);
+        const strongest = Math.max(0, ...candidate.seedVotes.values());
+        if (vote > strongest || (vote === strongest && seed.movie.id < (candidate.seed?.movie.id ?? Infinity))) {
+          candidate.seed = seed;
+        }
+        candidate.seedVotes.set(seed.movie.id, Math.max(vote, candidate.seedVotes.get(seed.movie.id) ?? 0));
+        candidate.seedAffinity = 1 - [...candidate.seedVotes.values()]
+          .reduce((miss, value) => miss * (1 - clamp01(value)), 1);
       }
       candidate.poolStrength = Math.max(candidate.poolStrength, strength);
       candidate.sources.add(source);
@@ -618,7 +650,7 @@ async function buildCandidates(input: {
   const requestedSeeds = new Set<number>();
   function similarPools(seeds: Seed[]) {
     if (context?.maxRuntime) return [];
-    const remaining = seeds.filter((seed) => !requestedSeeds.has(seed.movie.id)).slice(0, 3 - requestedSeeds.size);
+    const remaining = seeds.filter((seed) => !requestedSeeds.has(seed.movie.id)).slice(0, MAX_SIMILAR_SEEDS - requestedSeeds.size);
     return remaining.map((seed) => {
       requestedSeeds.add(seed.movie.id);
       return remote(() => getMovieRecommendationPool(seed.movie.id, poolSignal)).then((movies) =>
@@ -964,10 +996,13 @@ async function rankRecommendations(
   }
 
   const watchlistIds = context ? [] : watchlist.map((item) => item.movieId);
-  const [{ excluded, saved }, community] = await Promise.all([
+  const [{ excluded, saved }, community, exposure] = await Promise.all([
     getRecommendationExclusions(userId, [...new Set([...candidates.keys(), ...watchlistIds])]),
     getCommunityFeatures([...new Set([...candidates.keys(), ...liked.map((seed) => seed.movie.id)])])
       .catch(() => ({ moods: new Map(), craft: new Map() })),
+    // Someone filtering by mood is asking now, so do not hold back good answers.
+    context ? new Map<number, number>()
+      : getRecentExposure(userId, [...candidates.keys()]).catch(() => new Map<number, number>()),
   ]);
   const profile = buildTasteProfile({ taste, signals, seeds, communityVibes: community.moods, updatedAt: taste?.updatedAt });
   const filtered = [...candidates.values()].filter(({ movie }) =>
@@ -982,6 +1017,7 @@ async function rankRecommendations(
     recentLikes,
     communityVibes: community.moods,
     genreCraft: community.craft,
+    exposure,
     country,
     context,
   });

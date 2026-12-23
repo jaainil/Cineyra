@@ -22,7 +22,7 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { confirmAction } from '@/lib/confirm';
 import { timeAgo } from '@/lib/format';
-import { useLibrary } from '@/lib/library-context';
+import { useLibraryActions } from '@/lib/library-context';
 import type { AppNotification } from '@/types/movie';
 
 function NotificationsSkeleton() {
@@ -52,7 +52,7 @@ export default function NotificationsScreen() {
 
 function NotificationsInbox({ signedIn, authLoading }: { signedIn: boolean; authLoading: boolean }) {
   const insets = useSafeAreaInsets();
-  const { refresh: refreshLibrary } = useLibrary();
+  const { refresh: refreshLibrary } = useLibraryActions();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

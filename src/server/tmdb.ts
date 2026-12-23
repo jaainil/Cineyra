@@ -1473,7 +1473,7 @@ export async function getShow(id: number, country: string = DEFAULT_COUNTRY_CODE
  */
 export async function getSeason(id: number, season: number) {
   try {
-    const raw = await tmdb<RawRecord>(`/tv/${id}/season/${season}`);
+    const raw = await tmdb<RawRecord>(`/tv/${id}/season/${season}`, {}, MOVIE_POOL_TTL);
     return ((raw.episodes ?? []) as RawRecord[]).map((episode) => ({
       number: Number(episode.episode_number), title: String(episode.name),
       airDate: (episode.air_date || null) as string | null,

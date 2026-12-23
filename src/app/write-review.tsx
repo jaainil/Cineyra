@@ -24,7 +24,7 @@ import { confirmAction } from '@/lib/confirm';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useAuth } from '@/lib/auth-context';
 import { releaseYear } from '@/lib/format';
-import { useLibrary } from '@/lib/library-context';
+import { useLibraryActions } from '@/lib/library-context';
 import { readVerdict, VERDICTS, type Verdict } from '@/lib/verdict';
 import { readVibes, VIBES, type Vibe } from '@/lib/vibes';
 import type { ReviewAuthor } from '@/types/movie';
@@ -68,7 +68,7 @@ function readTagged(value: string): ReviewAuthor[] {
 export default function WriteReviewScreen() {
   const params = useLocalSearchParams();
   const { user, isLoading: authLoading } = useAuth();
-  const { refresh: refreshLibrary } = useLibrary();
+  const { refresh: refreshLibrary } = useLibraryActions();
 
   const movieId = Number(param(params.movieId));
   const title = param(params.title);
