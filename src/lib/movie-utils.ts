@@ -1,6 +1,6 @@
-import type { LibraryEntry, MovieSummary } from '@/types/movie';
+import type { MovieSummary, PublicFavorite } from '@/types/movie';
 
-export function entryToMovie(entry: LibraryEntry): MovieSummary {
+export function entryToMovie(entry: PublicFavorite): MovieSummary {
   return {
     id: entry.movieId,
     mediaType: entry.mediaType,

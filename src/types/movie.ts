@@ -254,6 +254,13 @@ export type CollectionDetail = {
   movies: MovieSummary[];
 };
 
+/** A favourite as other people see it: no rating, watch date or library status. */
+export type PublicFavorite = Pick<
+  LibraryEntry,
+  'movieId' | 'mediaType' | 'title' | 'posterPath' | 'releaseDate'
+>;
+
+/** What anyone may see. Keep private library fields in OwnProfile. */
 export type PublicProfile = {
   id: string;
   username: string;
@@ -263,17 +270,24 @@ export type PublicProfile = {
   createdAt: string;
   stats: {
     watched: number;
-    watchlist: number;
     reviews: number;
     favorites: number;
     watchMinutes: number;
   };
   reviews: Review[];
-  favorites: LibraryEntry[];
-  taste: TasteProfile | null;
+  favorites: PublicFavorite[];
+  taste: Pick<TasteProfile, 'industries' | 'genres' | 'directors'> | null;
   /** False when the owner hid watch time; clients must hide the card, not show 0m. */
   showWatchTime?: boolean;
 };
+
+/** The owner's view of their own profile, including private library details. */
+export type OwnProfile = Omit<PublicProfile, 'stats' | 'favorites' | 'taste'> & {
+  stats: PublicProfile['stats'] & { watchlist: number };
+  favorites: LibraryEntry[];
+  taste: TasteProfile | null;
+};
+
 export type CommunityStats = {
   ratingCount: number;
   averageRating: number;

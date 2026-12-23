@@ -1,6 +1,7 @@
 import { parseJsonBody } from '@/server/body';
 import { getSql } from '@/server/db';
 import { enforceRateLimit } from '@/server/rate-limit';
+import { authOrigin } from '@/server/reauth';
 
 /**
  * Sign in with an email address or a profile username.
@@ -25,16 +26,6 @@ type SignInPayload = {
 
 const GENERIC_ERROR = 'That email or username and password don’t match.';
 const UPSTREAM_TIMEOUT_MS = 8_000;
-
-function authOrigin(request: Request) {
-  const configured = process.env.EXPO_PUBLIC_APP_ORIGIN;
-  if (configured) return configured;
-  try {
-    return new URL(request.url).origin;
-  } catch {
-    return 'http://localhost:8081';
-  }
-}
 
 /**
  * Burn one upstream sign-in attempt so the "username not found" path takes

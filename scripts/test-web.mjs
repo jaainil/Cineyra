@@ -66,6 +66,7 @@ try {
   };
   const settings = { profileVisibility: 'public', allowTagging: true, showWatchTime: true, emailNotifications: true, taggingNotifications: true, releaseReminders: true };
   let signedIn = false;
+  let signOutOffline = false;
   let accepted = false;
   let notificationsCleared = false;
   let reports = 0;
@@ -77,6 +78,7 @@ try {
       return route.fulfill({ json: { token: 'fixture-session', user } });
     }
     if (path.endsWith('/sign-out')) {
+      if (signOutOffline) return route.abort();
       signedIn = false;
       return route.fulfill({ json: { success: true } });
     }
@@ -101,6 +103,12 @@ try {
       assert.equal(route.request().postDataJSON().action, 'accept');
       accepted = true;
       return route.fulfill({ json: { accepted: true } });
+    }
+    if (path === '/api/account/export') {
+      assert.equal(route.request().method(), 'POST');
+      if (route.request().postDataJSON().password !== 'FixturePassword123!') {
+        return route.fulfill({ status: 403, json: { error: 'That password is incorrect.' } });
+      }
     }
     if (path === '/api/reports') {
       reports++;
@@ -319,8 +327,14 @@ try {
   await page.unroute('**/api/settings', settingsRead);
   await page.getByRole('button', { name: 'Retry loading privacy settings', exact: true }).click();
   await page.getByText('Release reminders', { exact: true }).waitFor();
-  const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Download my data/ }).click();
+  const confirmPassword = page.getByLabel('Confirm your password', { exact: true });
+  await confirmPassword.fill('wrong');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await page.getByText('That password is incorrect.', { exact: true }).waitFor();
+  await confirmPassword.fill('FixturePassword123!');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   const file = await download;
   assert.equal(file.suggestedFilename(), 'cineyra-export.json');
   const exported = JSON.parse(await readFile(await file.path(), 'utf8'));
@@ -329,12 +343,26 @@ try {
   await page.goto(`${origin}/library`);
   await page.getByText('Fixture film', { exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Profile' }).click();
+  signOutOffline = true;
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByText('Sign out', { exact: true }).click();
   await page.getByRole('tab', { name: 'Library' }).click();
   await page.getByText('Your watchlist, watched films and ratings.', { exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Library', selected: true }).waitFor();
   assert.equal(await page.getByText('Fixture film', { exact: true }).count(), 0);
+
+  // The server never heard about that sign-out: a reload must not undo it,
+  // and must finish it once the connection is back.
+  assert.equal(signedIn, true);
+  await page.reload();
+  await page.getByText('Your watchlist, watched films and ratings.', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Fixture film', { exact: true }).count(), 0);
+  signOutOffline = false;
+  const finished = page.waitForResponse((response) => response.url().endsWith('/sign-out'));
+  await page.reload();
+  await finished;
+  assert.equal(signedIn, false);
+  await page.getByText('Your watchlist, watched films and ratings.', { exact: true }).waitFor();
 
   for (const width of [320, 390, 840, 1280]) {
     await page.setViewportSize({ width, height: 900 });

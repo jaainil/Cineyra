@@ -95,8 +95,8 @@ export async function getUserId(request: Request): Promise<string | null> {
 
 /**
  * Sensitive account actions (export, deletion) require a recently issued
- * token. The client forces a fresh session token before calling them, so a
- * long-lived stolen/old bearer token cannot delete or exfiltrate an account.
+ * token, which rules out old bearer tokens. A live session can still mint a
+ * fresh one, so those routes also call confirmPassword (server/reauth.ts).
  */
 export async function requireRecentAuth(
   request: Request,

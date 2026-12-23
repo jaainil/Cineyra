@@ -11,6 +11,17 @@ function check(name, condition, detail) {
   if (!condition) failures.push(detail ? `${name}: ${detail}` : name);
 }
 
+/** Hostname of a configured URL, or '' when unset or an unresolved ${VAR} placeholder. */
+function hostnameOf(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  try {
+    return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`).hostname;
+  } catch {
+    return '';
+  }
+}
+
 const eas = JSON.parse(await readFile('eas.json', 'utf8'));
 const preview = eas.build?.preview ?? {};
 const production = eas.build?.production ?? {};
@@ -21,12 +32,12 @@ const previewAuth = previewEnv.EXPO_PUBLIC_NEON_AUTH_URL ?? '';
 check('preview profile exists', Boolean(eas.build?.preview));
 check(
   'preview must not point at the production API',
-  !String(previewEnv.EXPO_PUBLIC_API_URL ?? '').includes('https://cineyar.altctrlai.com'),
+  hostnameOf(previewEnv.EXPO_PUBLIC_API_URL) !== 'cineyar.altctrlai.com',
   'use a staging origin or EAS preview environment variables'
 );
 check(
   'preview must not point at the production auth URL',
-  !previewAuth || previewAuth === '${EXPO_PUBLIC_NEON_AUTH_URL}' || !previewAuth.includes('ap-southeast-1.aws.neon.tech'),
+  !hostnameOf(previewAuth).endsWith('.ap-southeast-1.aws.neon.tech'),
   'remove the production Neon Auth URL from eas.json preview'
 );
 check(

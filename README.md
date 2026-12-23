@@ -160,8 +160,8 @@ src/data/catalog.json  bundled offline TMDB snapshot
 | `GET/POST /api/blocks` | List blocked people or set a block |
 | `POST /api/tags` | Accept or decline a review tag |
 | `GET/PATCH /api/settings` | Privacy and notification settings |
-| `DELETE /api/account` | Delete the signed-in account and app data |
-| `GET /api/account/export` | Portable JSON export of your data |
+| `DELETE /api/account` | Delete the signed-in account and app data (requires `{ password }`) |
+| `POST /api/account/export` | Portable JSON export of your data (requires `{ password }`) |
 | `POST /api/account/backfill` | Owner-only watch-time runtime repair |
 | `GET /api/health` | Readiness probe: database + required env (cached ~30s, returns 503 when unhealthy, no secrets) |
 | `GET /api/health/live` | Liveness probe that never touches the database |
@@ -172,7 +172,7 @@ All write routes verify the Neon Auth JWT against the branch JWKS and resolve th
 
 - Reports are stored in `reports`; review reports are deduplicated per reporter and capped per rolling day (tighter for accounts newer than 7 days). Auto-hide requires at least three distinct reporters and a weighted score of five (established accounts weigh 2, new accounts 1), so five new-account reports still hide a review. Actions are recorded in `review_moderation_actions`; profile reports are deduplicated per reporter.
 - Set `ADMIN_USER_IDS` to a comma-separated list of user ids to read `GET /api/reports` and apply `PATCH /api/reports` (`hide`, `remove`, `dismiss`).
-- Review menus expose report, block and (for your own review) delete.
+- Review menus expose report, block and (for your own review) delete. Hidden or removed reviews cannot be deleted by their author, so a repost cannot clear the reports.
 - Tagged users receive an actionable notification; accepting adds the title to their watchlist, declining dismisses it.
 
 ### Database

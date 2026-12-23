@@ -8,10 +8,10 @@ import { AppState, Platform } from 'react-native';
 import { backdropUrl, posterUrl } from '@/constants/tokens';
 import { api, subscribeToApiMutations } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import type { PublicProfile, RecommendationFeed, TasteProfile } from '@/types/movie';
+import type { OwnProfile, RecommendationFeed, TasteProfile } from '@/types/movie';
 
 type AccountData = {
-  profile: PublicProfile | null;
+  profile: OwnProfile | null;
   profileLoading: boolean;
   profileError: string | null;
   recommendations: RecommendationFeed | null;
@@ -123,7 +123,7 @@ function createAccountStore(userId?: string) {
     const version = ++profileVersion;
     profileRequests++;
     try {
-      const { profile } = await api<{ profile: PublicProfile }>('/api/profile');
+      const { profile } = await api<{ profile: OwnProfile }>('/api/profile');
       if (active && profileVersion === version) {
         publish({ profile, profileLoading: false, profileError: null });
         if (baseFeed && recommendationTaste(baseFeed.taste) !== recommendationTaste(profile.taste)) {
@@ -253,7 +253,7 @@ function createAccountStore(userId?: string) {
       if (!active) return;
       if (path === '/api/profile') {
         profileVersion++;
-        publish({ profile: (result as { profile: PublicProfile }).profile, profileError: null });
+        publish({ profile: (result as { profile: OwnProfile }).profile, profileError: null });
         return;
       }
       if (path === '/api/preferences') {

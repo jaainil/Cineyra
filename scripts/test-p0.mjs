@@ -63,7 +63,7 @@ async function signUp(name) {
   const tokenBody = await tokenResponse.json().catch(() => null);
   const token = tokenBody?.token;
   if (!token) throw new Error('No JWT returned by the token endpoint');
-  return { email, token, id: data.user?.id };
+  return { email, password, token, id: data.user?.id };
 }
 
 async function call(token, path, options = {}) {
@@ -191,7 +191,10 @@ try {
   });
   check('visible review can be reported', visibleReport.status === 201);
 
-  const exported = await must(userA.token, '/api/account/export');
+  const exported = await must(userA.token, '/api/account/export', {
+    method: 'POST',
+    body: { password: userA.password },
+  });
   check('versioned data export', exported.schemaVersion === 2 && exported.settings?.profile_visibility === 'private' &&
     Array.isArray(exported.episodes) && Array.isArray(exported.likes) && Array.isArray(exported.blocks) &&
     Array.isArray(exported.reminders));
@@ -228,13 +231,21 @@ try {
   const backfill = await must(userA.token, '/api/account/backfill', { method: 'POST' });
   check('runtime backfill', typeof backfill.minutes === 'number');
 
-  const deleted = await must(userA.token, '/api/account', { method: 'DELETE' });
+  const wrongPassword = await call(userA.token, '/api/account', {
+    method: 'DELETE',
+    body: { password: 'not-the-password' },
+  });
+  check('deletion needs the right password', wrongPassword.status === 403, `status ${wrongPassword.status}`);
+  const deleted = await must(userA.token, '/api/account', {
+    method: 'DELETE',
+    body: { password: userA.password },
+  });
   check('account deleted', deleted.ok === true);
 
   const afterDelete = await call(userA.token, '/api/profile');
   check('deleted profile unavailable', afterDelete.status === 404 || afterDelete.status === 401, `status ${afterDelete.status}`);
 
-  await must(userB.token, '/api/account', { method: 'DELETE' });
+  await must(userB.token, '/api/account', { method: 'DELETE', body: { password: userB.password } });
   console.log(failures ? `\n${failures} check(s) failed.` : '\nAll P0 checks passed.');
   process.exit(failures ? 1 : 0);
 } catch (error) {

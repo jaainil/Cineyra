@@ -14,9 +14,11 @@ import {
   adoptAuthSession,
   authClient,
   AUTH_ORIGIN,
-  clearAuthSession,
+  endAuthSession,
+  finishPendingSignOut,
   friendlyAuthError,
   hydrateAuthStorage,
+  isSignOutPending,
   requestPasswordResetCode,
   resetPasswordWithEmailCode,
   sendEmailVerificationCode,
@@ -55,6 +57,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const refresh = useCallback(async () => {
     const generation = authGeneration.current;
+    if (isSignOutPending()) {
+      // The last sign-out never reached the server. Stay signed out and retry.
+      setUser(null);
+      setIsLoading(false);
+      await finishPendingSignOut();
+      return;
+    }
     try {
       await hydrateAuthStorage();
       const { data, error } = await authClient.getSession();
@@ -76,6 +85,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const signUp = useCallback<AuthContextValue['signUp']>(async ({ name, email, password }) => {
     const normalizedEmail = email.trim().toLowerCase();
+    await finishPendingSignOut();
     const result = await authClient.signUp.email({
       name: name.trim(),
       email: normalizedEmail,
@@ -109,6 +119,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const signIn = useCallback<AuthContextValue['signIn']>(async ({ identifier, password }) => {
     const trimmed = identifier.trim().replace(/^@/, '');
     const normalized = trimmed.toLowerCase();
+    await finishPendingSignOut();
 
     // Email sign-in stays on the Better Auth client. Usernames need a server
     // lookup, so those go through our own route (the email stays server-side).
@@ -234,6 +245,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const verifyEmailCode =
     useCallback<AuthContextValue['verifyEmailCode']>(async ({ email, code }) => {
+      await finishPendingSignOut();
       const result = await verifyEmailVerificationCode(
         email.trim().toLowerCase(),
         code.replace(/\s/g, '')
@@ -291,11 +303,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const signOut = useCallback(async () => {
     authGeneration.current += 1;
     try {
-      await authClient.signOut();
-    } catch {
-      // Local sign-out still needs to happen if the network is down.
+      await endAuthSession();
     } finally {
-      await clearAuthSession();
       setUser(null);
       setIsLoading(false);
     }

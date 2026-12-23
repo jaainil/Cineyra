@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { deleteAccount, exportAccount } from '@/server/account';
 import {
-  clearNotifications, deleteEntry, getLibrary, getMovieReviews, getMovieStats, getNotifications,
+  clearNotifications, deleteEntry, deleteReview, getLibrary, getMyProfile, getProfileByUsername, getMovieReviews, getMovieStats, getNotifications,
   respondToTag, saveEntry, saveReview, searchProfiles, setReviewLike,
 } from '@/server/community';
 import { reportContent, setBlock } from '@/server/moderation';
@@ -455,6 +455,53 @@ describe('P1 database integrity', () => {
       body: 'Still great on a rainy afternoon.',
     });
     expect(preserved.watchedAt).toBe(nextWatchedAt);
+  });
+
+  it('keeps library details out of the profile other people see', async () => {
+    const owner = '00000000-0000-4000-8000-000000000208';
+    await createFixtureUser(owner, 'Private details');
+    await saveEntry(owner, {
+      movieId: 305, title: 'Loved film', status: 'watched', favorite: true, rating: 9,
+    });
+    await db.query(`
+      insert into public.user_preferences (user_id, country, moods) values ($1, 'CA', '{tense}')
+      on conflict (user_id) do update set country = 'CA'
+    `, [owner]);
+
+    const own = await getMyProfile(owner, owner);
+    expect(own?.favorites[0]).toMatchObject({ rating: 9, status: 'watched' });
+    expect(own?.stats).toHaveProperty('watchlist');
+    expect(own?.taste).toMatchObject({ country: 'CA' });
+
+    for (const reader of [null, viewer]) {
+      const seen = await getProfileByUsername(own!.username, reader);
+      expect(seen?.favorites).toEqual([
+        { movieId: 305, mediaType: 'movie', title: 'Loved film', posterPath: null, releaseDate: null },
+      ]);
+      expect(Object.keys(seen!.stats).sort()).toEqual(['favorites', 'reviews', 'watchMinutes', 'watched']);
+      expect(Object.keys(seen!.taste!).sort()).toEqual(['directors', 'genres', 'industries']);
+    }
+  });
+
+  it('does not let an author clear moderation by deleting the review', async () => {
+    const writer = '00000000-0000-4000-8000-000000000209';
+    await createFixtureUser(writer, 'Moderated writer');
+    const input = { movieId: 306, title: 'Reported film', rating: 2, body: 'A reported review.' };
+    const { id } = await saveReview(writer, input);
+    await db.query('insert into public.reports (reporter_id, review_id, reason) values ($1, $2, $3)', [viewer, id, 'spam']);
+
+    for (const status of ['hidden', 'removed']) {
+      await db.query('update public.reviews set status = $2 where id = $1', [id, status]);
+      expect(await deleteReview(writer, id)).toBe('moderated');
+      await saveReview(writer, input);
+      expect((await db.query('select status from public.reviews where id = $1', [id])).rows).toEqual([{ status }]);
+    }
+    expect((await db.query('select 1 from public.reports where review_id = $1', [id])).rows).toHaveLength(1);
+
+    await db.query(`update public.reviews set status = 'published' where id = $1`, [id]);
+    expect(await deleteReview(viewer, id)).toBe('missing');
+    expect(await deleteReview(writer, id)).toBe('deleted');
+    expect(await deleteReview(writer, id)).toBe('missing');
   });
 
   it('includes the viewer’s old review when newer public reviews fill the page', async () => {

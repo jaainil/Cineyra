@@ -13,6 +13,8 @@ import type {
   AppNotification,
   CommunityStats,
   LibraryEntry,
+  OwnProfile,
+  PublicFavorite,
   PublicProfile,
   Review,
   ReviewAuthor,
@@ -158,7 +160,7 @@ export async function ensureProfile(userId: string) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const suffix = attempt === 0
       ? userId.replace(/-/g, '').slice(0, 4)
-      : Math.random().toString(36).slice(2, 6);
+      : globalThis.crypto.randomUUID().slice(0, 5);
     const username = `${seed.slice(0, 19)}${suffix}`.slice(0, 24);
     try {
       const created = await sql`
@@ -725,15 +727,33 @@ export async function getMovieStats(movieId: number, mediaType = 'movie'): Promi
   };
 }
 
-export async function deleteReview(userId: string, reviewId: number) {
+/**
+ * Hidden and removed reviews stay in place: deleting one would cascade its
+ * reports away and let the author repost it as a clean, published review.
+ */
+export async function deleteReview(
+  userId: string,
+  reviewId: number
+): Promise<'deleted' | 'moderated' | 'missing'> {
   const sql = getSql();
-  const rows = await sql`
-    delete from public.reviews
-    where id = ${reviewId} and user_id = ${userId}::uuid
-    returning id
-  `;
-  if (rows.length) await invalidateProfile(userId);
-  return rows.length > 0;
+  // Same lock as reporting, so a review cannot be auto-hidden mid-delete.
+  const [, rows] = await sql.transaction([
+    lockWrite(sql, `review:${reviewId}`),
+    sql`
+      with target as (
+        select id from public.reviews where id = ${reviewId} and user_id = ${userId}::uuid
+      ), deleted as (
+        delete from public.reviews r using target t
+        where r.id = t.id and r.status = 'published'
+        returning r.id
+      )
+      select exists(select 1 from deleted) as deleted from target
+    `,
+  ]);
+  if (!rows[0]) return 'missing';
+  if (rows[0].deleted !== true) return 'moderated';
+  await invalidateProfile(userId);
+  return 'deleted';
 }
 
 export async function setReviewLike(userId: string, reviewId: number, liked?: boolean) {
@@ -764,12 +784,48 @@ export async function setReviewLike(userId: string, reviewId: number, liked?: bo
   return rows[0] ? { liked: rows[0].liked === true, likeCount: Number(rows[0].like_count) } : null;
 }
 
-type ProfileBase = Omit<PublicProfile, 'reviews'>;
+type OwnProfileBase = Omit<OwnProfile, 'reviews'>;
+type PublicProfileBase = Omit<PublicProfile, 'reviews'>;
+
+function toPublicFavorite(entry: LibraryEntry): PublicFavorite {
+  return {
+    movieId: entry.movieId,
+    mediaType: entry.mediaType,
+    title: entry.title,
+    posterPath: entry.posterPath,
+    releaseDate: entry.releaseDate,
+  };
+}
+
+/** Lists each public field explicitly, so new private fields stay private. */
+function toPublicProfileBase(base: OwnProfileBase): PublicProfileBase {
+  return {
+    id: base.id,
+    username: base.username,
+    displayName: base.displayName,
+    bio: base.bio,
+    avatarUrl: base.avatarUrl,
+    createdAt: base.createdAt,
+    stats: {
+      watched: base.stats.watched,
+      reviews: base.stats.reviews,
+      favorites: base.stats.favorites,
+      watchMinutes: base.stats.watchMinutes,
+    },
+    favorites: base.favorites.map(toPublicFavorite),
+    taste: base.taste && {
+      industries: base.taste.industries,
+      genres: base.taste.genres,
+      directors: base.taste.directors,
+    },
+    showWatchTime: base.showWatchTime,
+  };
+}
 
 async function loadProfileBase(
   profile: Row,
   options: { owner: boolean }
-): Promise<ProfileBase> {
+): Promise<OwnProfileBase> {
   const sql = getSql();
   const id = profile.id as string;
 
@@ -826,15 +882,15 @@ async function loadProfileBase(
 async function buildProfile(
   profile: Row,
   viewerId: string | null
-): Promise<PublicProfile> {
+): Promise<OwnProfile | PublicProfile> {
   const id = profile.id as string;
   const owner = viewerId === id;
   const base = owner
     ? await loadProfileBase(profile, { owner: true })
-    : await cachedJson<ProfileBase>(
-        `profile:base:v1:${id}:${await profileRevision(id)}`,
+    : await cachedJson<PublicProfileBase>(
+        `profile:base:v2:${id}:${await profileRevision(id)}`,
         { ttlSeconds: PROFILE_CACHE_TTL_SECONDS, staleSeconds: PROFILE_CACHE_STALE_SECONDS },
-        () => loadProfileBase(profile, { owner: false })
+        async () => toPublicProfileBase(await loadProfileBase(profile, { owner: false }))
       );
   const reviews = await getReviewsByAuthor(id, viewerId, 12);
   return { ...base, reviews };
@@ -843,7 +899,7 @@ async function buildProfile(
 export async function getMyProfile(
   userId: string,
   viewerId: string | null
-): Promise<PublicProfile | null> {
+): Promise<OwnProfile | PublicProfile | null> {
   const [existing] = await getSql()`
     select id, username, display_name, bio, avatar_url, created_at
     from public.profiles where id = ${userId}::uuid
@@ -855,7 +911,7 @@ export async function getMyProfile(
 export async function getProfileByUsername(
   username: string,
   viewerId: string | null
-): Promise<PublicProfile | null> {
+): Promise<OwnProfile | PublicProfile | null> {
   const [profile] = await getSql()`
     select id, username, display_name, bio, avatar_url, created_at
     from public.profiles

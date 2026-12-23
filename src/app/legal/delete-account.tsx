@@ -29,7 +29,7 @@ export default function DeleteAccountScreen() {
         <LegalText>2. Open Profile → Settings.</LegalText>
         <LegalText>
           3. Under “Your data”, tap “Download my data” first if you want a copy (JSON), then tap
-          “Delete account” and confirm.
+          “Delete account”. Both ask for your password.
         </LegalText>
         <LegalText>
           Deletion is permanent and cannot be undone. You will be signed out on this device.

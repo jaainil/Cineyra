@@ -18,9 +18,18 @@ export async function DELETE(_request: Request, { id }: Record<string, string>) 
   }
 
   try {
-    const deleted = await deleteReview(userId, reviewId);
-    if (!deleted) {
+    const result = await deleteReview(userId, reviewId);
+    if (result === 'missing') {
       return Response.json({ error: 'Review not found' }, { status: 404 });
+    }
+    if (result === 'moderated') {
+      return Response.json(
+        {
+          error: 'This review was hidden by moderation and can’t be deleted. Contact support if you need help.',
+          code: 'review_moderated',
+        },
+        { status: 409, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
   } catch (error) {
     return apiError(_request, 'reviews.delete', error);

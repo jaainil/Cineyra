@@ -106,7 +106,63 @@ async function setAuthJwt(token: string | null) {
   ]);
 }
 
+/**
+ * Web only: the session lives in an HttpOnly cookie this app cannot delete, so
+ * a sign-out that never reached the server would be undone by the next reload.
+ * Remember it until the server confirms, and ignore the session meanwhile.
+ */
+const SIGN_OUT_PENDING_KEY = 'cineyra.signout.pending';
+let signOutRequest: Promise<boolean> | null = null;
+
+export function isSignOutPending() {
+  if (!isWeb) return false;
+  try {
+    return localStorage.getItem(SIGN_OUT_PENDING_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setSignOutPending(pending: boolean) {
+  if (!isWeb) return;
+  try {
+    if (pending) localStorage.setItem(SIGN_OUT_PENDING_KEY, '1');
+    else localStorage.removeItem(SIGN_OUT_PENDING_KEY);
+  } catch {
+    // Storage can be blocked; sign-out still clears this page's session.
+  }
+}
+
+function requestSignOut() {
+  signOutRequest ??= Promise.resolve()
+    .then(() => authClient.signOut())
+    .then(({ error }) => {
+      if (error) return false;
+      setSignOutPending(false);
+      return true;
+    })
+    .catch(() => false)
+    .finally(() => { signOutRequest = null; });
+  return signOutRequest;
+}
+
+/** Sign out here even when offline, and finish on the server when possible. */
+export async function endAuthSession() {
+  setSignOutPending(true);
+  await requestSignOut();
+  await clearAuthSession();
+}
+
+/**
+ * Retry an unconfirmed sign-out. Await this before starting a new session so
+ * a late sign-out cannot end the session that replaces it.
+ */
+export async function finishPendingSignOut() {
+  if (signOutRequest || isSignOutPending()) await requestSignOut();
+}
+
 function lookupSessionToken(force = false) {
+  if (isSignOutPending()) return Promise.resolve(null);
   if (!sessionLookup) {
     const generation = storageGeneration;
     const lookup = authClient
@@ -164,6 +220,9 @@ export const authClient = createAuthClient(AUTH_URL ?? 'http://localhost:8081', 
           | { token?: string; session?: { token?: string | null } }
           | null
           | undefined;
+        if (data?.token && /\/(?:sign-in|sign-up)\/email$/.test(ctx.request.url.toString())) {
+          setSignOutPending(false);
+        }
         const jwt = response.headers.get('set-auth-jwt') || data?.session?.token;
         const nativeToken = !isWeb && (sessionCookieValue(response.headers)
           || (/\/(?:sign-in|sign-up)\/email$/.test(ctx.request.url.toString()) ? data?.token : null));
@@ -216,6 +275,7 @@ export async function clearAuthSession() {
  */
 export async function adoptAuthSession(token: string, jwt?: string | null) {
   await hydrateAuthStorage();
+  setSignOutPending(false);
   await Promise.all([setSessionToken(token), setAuthJwt(jwt ?? null)]);
 }
 

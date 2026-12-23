@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AuthFeedback } from '@/components/ui/auth-page';
+import { AuthButton, AuthFeedback, AuthField, AuthLink } from '@/components/ui/auth-page';
 import { Avatar } from '@/components/ui/avatar';
 import { PressScale, triggerHaptic } from '@/components/ui/press-scale';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -33,6 +33,7 @@ export default function SettingsScreen() {
   const settings = settingsQuery.data?.settings;
   const [saving, setSaving] = useState(false);
   const [exportError, setExportError] = useState('');
+  const [confirming, setConfirming] = useState<'export' | 'delete' | null>(null);
   const [settingsError, setSettingsError] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
   const settingsWrite = useRef(false);
@@ -71,11 +72,23 @@ export default function SettingsScreen() {
     }
   }
 
-  async function exportData() {
+  function askPassword(action: 'export' | 'delete') {
+    setExportError('');
+    setActionError('');
+    setConfirming((current) => (current === action ? null : action));
+  }
+
+  async function exportData(password: string) {
+    if (saving) return;
     setSaving(true);
     setExportError('');
     try {
-      const data = await api<Record<string, unknown>>('/api/account/export', { freshAuth: true });
+      const data = await api<Record<string, unknown>>('/api/account/export', {
+        method: 'POST',
+        body: { password },
+        freshAuth: true,
+      });
+      setConfirming(null);
       await saveAccountExport(JSON.stringify(data, null, 2));
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Could not export. Try again in a moment.');
@@ -84,7 +97,8 @@ export default function SettingsScreen() {
     }
   }
 
-  async function confirmDelete() {
+  async function confirmDelete(password: string) {
+    if (deleting) return;
     setActionError('');
     // Keep the destructive confirmation behind an explicit alert dialog.
     const confirmed = await confirmAction({
@@ -93,14 +107,18 @@ export default function SettingsScreen() {
       confirmLabel: 'Delete account',
       destructive: true,
     });
-    if (confirmed) void deleteAccount();
+    if (confirmed) void deleteAccount(password);
   }
 
-  async function deleteAccount() {
+  async function deleteAccount(password: string) {
     if (deleting) return;
     setDeleting(true);
     try {
-      const result = await api<{ authDeleted: boolean }>('/api/account', { method: 'DELETE', freshAuth: true });
+      const result = await api<{ authDeleted: boolean }>('/api/account', {
+        method: 'DELETE',
+        body: { password },
+        freshAuth: true,
+      });
       await signOut();
       router.replace({
         pathname: '/legal/delete-account',
@@ -225,6 +243,8 @@ export default function SettingsScreen() {
   return (
     <View style={styles.root}>
       <ScrollView
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, contentInsets]}
         showsVerticalScrollIndicator={false}>
         <SettingsHeader
@@ -389,9 +409,17 @@ export default function SettingsScreen() {
             icon="download-outline"
             label="Download my data"
             hint="Download your account and activity as a JSON file"
-            onPress={() => void exportData()}
+            onPress={() => askPassword('export')}
             busy={saving}
           />
+          {confirming === 'export' ? (
+            <PasswordConfirm
+              label="Download"
+              busy={saving}
+              onConfirm={(password) => void exportData(password)}
+              onCancel={() => askPassword('export')}
+            />
+          ) : null}
           {exportError ? <View style={styles.insetFeedback}><AuthFeedback message={exportError} /></View> : null}
           <Divider />
           <ActionRow
@@ -399,9 +427,17 @@ export default function SettingsScreen() {
             label="Delete account"
             hint="Permanently remove your account and content"
             danger
-            onPress={() => void confirmDelete()}
+            onPress={() => askPassword('delete')}
             busy={deleting}
           />
+          {confirming === 'delete' ? (
+            <PasswordConfirm
+              label="Continue"
+              busy={deleting}
+              onConfirm={(password) => void confirmDelete(password)}
+              onCancel={() => askPassword('delete')}
+            />
+          ) : null}
           {actionError ? <View style={styles.insetFeedback}><AuthFeedback message={actionError} /></View> : null}
         </Section>
 
@@ -559,6 +595,42 @@ function ActionRow({
   );
 }
 
+function PasswordConfirm({
+  label,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  label: string;
+  busy: boolean;
+  onConfirm: (password: string) => void;
+  onCancel: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  return (
+    <View style={styles.passwordConfirm}>
+      <AuthField
+        label="Confirm your password"
+        value={password}
+        onChangeText={setPassword}
+        autoCapitalize="none"
+        autoComplete="current-password"
+        autoCorrect={false}
+        autoFocus
+        editable={!busy}
+        maxLength={256}
+        returnKeyType="done"
+        secureTextEntry
+        onSubmitEditing={() => {
+          if (password && !busy) onConfirm(password);
+        }}
+      />
+      <AuthButton label={label} busy={busy} disabled={!password} onPress={() => onConfirm(password)} />
+      <AuthLink label="Cancel" disabled={busy} onPress={onCancel} />
+    </View>
+  );
+}
+
 function Divider() {
   return <View style={styles.divider} />;
 }
@@ -621,6 +693,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   feedback: { alignItems: 'flex-start', gap: spacing.sm },
+  passwordConfirm: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: spacing.md },
   insetFeedback: { padding: spacing.md, gap: spacing.sm, alignItems: 'flex-start' },
   personRow: {
     flexDirection: 'row',
